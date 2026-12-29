@@ -3,6 +3,7 @@ import { boardSvg, drawPieces, markSpace, PLAYER_COLORS } from "./board.js";
 import { setMusic, setSound, sounds, unlockAudio } from "./audio.js";
 import { dieFace, showRoll } from "./dice.js";
 import { api } from "./backend.js";
+import { creditsHtml, helpHtml, wireHelp } from "./help.js";
 
 const app = document.getElementById("app");
 document.title = GAME_NAME;
@@ -36,7 +37,12 @@ const state = {
 setSound(state.sound);
 setMusic(state.music);
 const pace = () => (state.fast ? 0.4 : 1);
-const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms * pace()));
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+// Animations hold still while the pause menu or a page opened from it is showing.
+async function wait(ms) {
+  await sleep(ms * pace());
+  while (state.paused) await sleep(120);
+}
 const esc = (text) => String(text).replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch]));
 
 
@@ -50,6 +56,39 @@ function cardHtml(id, { tag = "div", extra = "", badge = "" } = {}) {
     ${badge ? `<span class="card-badge">${esc(badge)}</span>` : ""}
   </${tag}>`;
 }
+
+// --- pause menu, How to play, Credits: layered over whatever screen is showing ----------------
+const layer = document.createElement("div");
+layer.id = "layer";
+document.body.appendChild(layer);
+let layerStack = [];
+
+function drawLayer() {
+  const kind = layerStack[layerStack.length - 1];
+  const inMatch = Boolean(state.view) && state.screen !== "final";
+  state.paused = layerStack.length > 0 && inMatch;
+  if (!kind) { layer.innerHTML = ""; layer.hidden = true; return; }
+  layer.hidden = false;
+  const back = `<button class="chip-button" data-action="layer-back">${layerStack.length > 1 ? "Back" : "Close"}</button>`;
+  if (kind === "pause") {
+    layer.innerHTML = `<div class="sheet small" role="dialog" aria-modal="true" aria-label="Game menu"><h2>Paused</h2>
+      <div class="sheet-buttons">${speedButton()}</div>
+      <button class="big-button" data-action="layer-back">Resume</button>
+      <div class="sheet-buttons"><button class="chip-button" data-action="help">How to play</button><button class="chip-button" data-action="credits">Credits</button><button class="chip-button" data-action="quit">Quit to main menu</button></div></div>`;
+  } else {
+    layer.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-label="${kind === "help" ? "How to play" : "Credits"}"><div class="sheet-top">${back}</div>
+      <div class="sheet-body">${kind === "help" ? helpHtml(state.cast) : creditsHtml()}</div></div>`;
+    if (kind === "help") wireHelp(layer);
+  }
+  layer.querySelector(".big-button, .chip-button")?.focus();
+}
+function openLayer(kind) { layerStack.push(kind); drawLayer(); }
+function closeLayer(all = false) { if (all) layerStack = []; else layerStack.pop(); drawLayer(); }
+window.addEventListener("keydown", (event) => {
+  if (event.key !== "Escape") return;
+  if (layerStack.length) closeLayer();
+  else if (state.view && state.screen !== "final" && state.screen !== "title") openLayer("pause");
+});
 
 function speedButton() {
   return `<button class="chip-button" data-action="music" aria-pressed="${state.music}">Music: ${state.music ? "on" : "off"}</button><button class="chip-button" data-action="sound" aria-pressed="${state.sound}">Sound: ${state.sound ? "on" : "off"}</button><button class="chip-button" data-action="speed" aria-pressed="${state.fast}">Speed: ${state.fast ? "fast" : "normal"}</button>`;
@@ -155,7 +194,9 @@ function renderMenu() {
         <div class="stepper" role="group" aria-label="Getting your racers"><button data-draft="on" aria-pressed="${state.draft}">Draft them</button><button data-draft="off" aria-pressed="${!state.draft}">Quick deal</button></div>
       </div>
       <button class="big-button" data-action="start">Play</button>
-      <div class="menu-row">${speedButton()}<button class="chip-button" data-action="gallery">Meet the racers</button></div>
+      <div class="menu-row"><button class="chip-button" data-action="help">How to play</button><button class="chip-button" data-action="gallery">Meet the racers</button></div>
+      <div class="menu-row">${speedButton()}</div>
+      <div class="menu-row"><button class="link-button" data-action="credits">Credits</button></div>
       ${state.error ? `<p class="error" role="alert">${esc(state.error)}</p>` : ""}
     </section>
   </main>`;
@@ -174,7 +215,7 @@ function scoreboard(view) {
 function topbar(view) {
   return `<header class="topbar"><strong class="wordmark">${esc(GAME_NAME)}</strong>
     <span class="race-pips">${Array.from({ length: view.race.of }, (_, index) => `<i class="${index + 1 === view.race.number ? "now" : index + 1 < view.race.number ? "done" : ""}">${index + 1}</i>`).join("")}</span>
-    <span class="topbar-actions">${speedButton()}<button class="chip-button" data-action="quit">Quit</button></span></header>`;
+    <span class="topbar-actions"><button class="chip-button" data-action="help">How to play</button><button class="chip-button" data-action="pause">Menu</button></span></header>`;
 }
 
 function renderDraft(view) {
@@ -452,6 +493,7 @@ async function startMatch() {
 }
 
 function quit() {
+  closeLayer(true);
   clearTimeout(state.timer);
   if (state.view) api(`/api/match/${state.view.id}`, { method: "DELETE" }).catch(() => {});
   state.view = null;
@@ -459,7 +501,7 @@ function quit() {
   renderMenu();
 }
 
-app.addEventListener("click", (event) => {
+document.addEventListener("click", (event) => {
   const target = event.target.closest("button");
   if (!target && state.screen === "title") return climbRainbow();
   if (!target) return;
@@ -483,6 +525,8 @@ app.addEventListener("click", (event) => {
   if (target.dataset.decision) return act("decision", target.dataset.decision);
   if (target.classList.contains("pick")) return act("select", target.dataset.card);
   const action = target.dataset.action;
+  if (action === "pause" || action === "help" || action === "credits") return openLayer(action);
+  if (action === "layer-back") return closeLayer();
   if (action === "enter") renderMenu();
   else if (action === "start" || action === "again") startMatch();
   else if (action === "roll" || action === "continue") act(action, null);
@@ -493,7 +537,7 @@ app.addEventListener("click", (event) => {
     state.sound = !state.sound;
     setSound(state.sound);
     store.set("rollandtroll-sound", state.sound ? "on" : "off");
-    for (const button of app.querySelectorAll('[data-action="sound"]')) {
+    for (const button of document.querySelectorAll('[data-action="sound"]')) {
       button.setAttribute("aria-pressed", String(state.sound));
       button.textContent = `Sound: ${state.sound ? "on" : "off"}`;
     }
@@ -501,14 +545,14 @@ app.addEventListener("click", (event) => {
     state.music = !state.music;
     setMusic(state.music);
     store.set("rollandtroll-music", state.music ? "on" : "off");
-    for (const button of app.querySelectorAll('[data-action="music"]')) {
+    for (const button of document.querySelectorAll('[data-action="music"]')) {
       button.setAttribute("aria-pressed", String(state.music));
       button.textContent = `Music: ${state.music ? "on" : "off"}`;
     }
   } else if (action === "speed") {
     state.fast = !state.fast;
     store.set("rollandtroll-speed", state.fast ? "fast" : "normal");
-    for (const button of app.querySelectorAll('[data-action="speed"]')) {
+    for (const button of document.querySelectorAll('[data-action="speed"]')) {
       button.setAttribute("aria-pressed", String(state.fast));
       button.textContent = `Speed: ${state.fast ? "fast" : "normal"}`;
     }
