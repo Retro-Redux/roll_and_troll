@@ -1,6 +1,6 @@
 import { GAME_NAME, TAGLINE } from "./config.js";
 import { boardSvg, drawPieces, markSpace, PLAYER_COLORS } from "./board.js";
-import { setSound, sounds } from "./audio.js";
+import { setMusic, setSound, sounds, unlockAudio } from "./audio.js";
 import { dieFace, showRoll } from "./dice.js";
 import { api } from "./backend.js";
 
@@ -24,6 +24,7 @@ const state = {
   opponents: Number(store.get("rollandtroll-opponents", "3")),
   fast: store.get("rollandtroll-speed", "normal") === "fast",
   sound: store.get("rollandtroll-sound", "on") === "on",
+  music: store.get("rollandtroll-music", "on") === "on",
   draft: store.get("rollandtroll-draft", "on") === "on",
   lastPower: null,
   roll: null,
@@ -33,6 +34,8 @@ const state = {
 };
 
 setSound(state.sound);
+setMusic(state.music);
+for (const type of ["pointerdown", "keydown"]) window.addEventListener(type, unlockAudio, { once: true });
 const pace = () => (state.fast ? 0.4 : 1);
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms * pace()));
 const esc = (text) => String(text).replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch]));
@@ -50,7 +53,7 @@ function cardHtml(id, { tag = "div", extra = "", badge = "" } = {}) {
 }
 
 function speedButton() {
-  return `<button class="chip-button" data-action="sound" aria-pressed="${state.sound}">Sound: ${state.sound ? "on" : "off"}</button><button class="chip-button" data-action="speed" aria-pressed="${state.fast}">Speed: ${state.fast ? "fast" : "normal"}</button>`;
+  return `<button class="chip-button" data-action="music" aria-pressed="${state.music}">Music: ${state.music ? "on" : "off"}</button><button class="chip-button" data-action="sound" aria-pressed="${state.sound}">Sound: ${state.sound ? "on" : "off"}</button><button class="chip-button" data-action="speed" aria-pressed="${state.fast}">Speed: ${state.fast ? "fast" : "normal"}</button>`;
 }
 
 // --- screens -----------------------------------------------------------------
@@ -295,7 +298,7 @@ async function showPodium(view) {
     if (result.bonus) awards.push(`Bonus ${result.bonus > 0 ? "+" : "−"}${Math.abs(result.bonus)}`);
     for (const award of awards) {
       slot.insertAdjacentHTML("beforeend", `<em>${award}</em>`);
-      sounds.land();
+      sounds.point();
       await wait(650);
     }
     if (!awards.length) slot.innerHTML = "<em class=\"none\">No points</em>";
@@ -387,6 +390,7 @@ app.addEventListener("click", (event) => {
     store.set("rollandtroll-draft", state.draft ? "on" : "off");
     return renderMenu();
   }
+  if (target.classList.contains("draft-pick") || target.classList.contains("pick")) sounds.card(); else sounds.click();
   if (target.classList.contains("draft-pick")) return act("draft", target.dataset.card);
   if (target.dataset.decision) return act("decision", target.dataset.decision);
   if (target.classList.contains("pick")) return act("select", target.dataset.card);
@@ -403,6 +407,14 @@ app.addEventListener("click", (event) => {
     for (const button of app.querySelectorAll('[data-action="sound"]')) {
       button.setAttribute("aria-pressed", String(state.sound));
       button.textContent = `Sound: ${state.sound ? "on" : "off"}`;
+    }
+  } else if (action === "music") {
+    state.music = !state.music;
+    setMusic(state.music);
+    store.set("rollandtroll-music", state.music ? "on" : "off");
+    for (const button of app.querySelectorAll('[data-action="music"]')) {
+      button.setAttribute("aria-pressed", String(state.music));
+      button.textContent = `Music: ${state.music ? "on" : "off"}`;
     }
   } else if (action === "speed") {
     state.fast = !state.fast;

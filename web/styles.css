@@ -54,17 +54,17 @@ h1, h2, p { margin: 0; }
 .scores.final strong { flex: 1; }
 
 /* Cards: sized and shaped like real playing cards */
-.card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 22px; }
-.card-grid.hand { grid-template-columns: repeat(auto-fit, minmax(190px, 220px)); justify-content: center; }
+.card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 22px; }
+.card-grid.hand { grid-template-columns: repeat(auto-fit, minmax(205px, 240px)); justify-content: center; }
 .card { position: relative; display: flex; flex-direction: column; aspect-ratio: 5 / 7; padding: 10px; gap: 4px; text-align: center; color: var(--ink);
   border: 1px solid #c9bfa3; border-radius: 14px; background: linear-gradient(160deg, #fffdf5, #f6eed8);
   box-shadow: inset 0 0 0 5px #fff, inset 0 0 0 6px #e2d6b5, 0 2px 0 #b9ad8c, 0 10px 18px #0006; }
-.card-art { display: grid; flex: 0 0 52%; min-height: 0; place-items: center; padding: 6px; border: 2px solid var(--ink); border-radius: 9px; overflow: hidden; background: repeating-radial-gradient(circle at 50% 50%, #ffe9a8 0 14px, #ffd9e6 14px 28px, #d6f3ff 28px 42px); }
+.card-art { display: grid; flex: 0 0 44%; min-height: 0; place-items: center; padding: 6px; border: 2px solid var(--ink); border-radius: 9px; overflow: hidden; background: repeating-radial-gradient(circle at 50% 50%, #ffe9a8 0 14px, #ffd9e6 14px 28px, #d6f3ff 28px 42px); }
 .card-art { position: relative; }
 .card-art img { position: absolute; inset: 6px; width: calc(100% - 12px); height: calc(100% - 12px); object-fit: contain; }
-.card-name { margin-top: 4px; font-family: var(--display); font-size: 1.05rem; line-height: 1.1; }
-.card-power { color: #b3123f; font-size: .68rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
-.card-text { font-size: .72rem; line-height: 1.35; }
+.card-name { margin-top: 4px; font-family: var(--display); font-size: 1.5rem; line-height: 1.1; }
+.card-power { color: #b3123f; font-size: .82rem; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; }
+.card-text { font-size: 1rem; line-height: 1.3; }
 .card-badge { position: absolute; top: 34%; left: 50%; padding: 4px 12px; border: 3px solid var(--ink); border-radius: 8px; background: var(--ink); color: #fff; font-size: .72rem; font-weight: 800; white-space: nowrap; transform: translate(-50%, -50%) rotate(-8deg); }
 .card.spent { filter: grayscale(1); opacity: .6; }
 button.card { transition: transform .15s, box-shadow .15s; }
@@ -148,8 +148,8 @@ button.card:hover, button.card:focus-visible { transform: translateY(-10px) rota
 
 /* Draft */
 .draft { display: grid; grid-template-columns: minmax(0, 1fr) 250px; gap: 24px; align-items: start; }
-.card-grid.pool { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 16px; }
-.pool .card-name { font-size: .9rem; } .pool .card-text { font-size: .64rem; } .pool .card-power { font-size: .58rem; }
+.card-grid.pool { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 16px; }
+.pool .card-name { font-size: 1.2rem; } .pool .card-text { font-size: .84rem; } .pool .card-power { font-size: .72rem; }
 .teams { position: sticky; top: 16px; display: grid; gap: 8px; }
 .team { display: grid; padding: 10px 12px; gap: 6px; border: 3px solid var(--ink); border-radius: 14px; background: var(--paper); color: var(--ink); }
 .team.active { background: var(--yellow); box-shadow: 0 4px 0 var(--ink); }
