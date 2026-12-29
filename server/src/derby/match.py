@@ -20,23 +20,54 @@ from magsim.core.agent import Agent
 from magsim.core.registry import RACER_ABILITIES
 from magsim.core.state import GameRules, GameState, LogContext, RacerState
 from magsim.engine import ENGINE_ID_COUNTER
-from magsim.engine.board import BOARD_DEFINITIONS, MoveDeltaTile, TripTile, VictoryPointTile
+from magsim.engine.board import BOARD_DEFINITIONS, MoveDeltaTile, TripTile, VictoryPointTile, WarpTile
 from magsim.engine.game_engine import GameEngine
 
 from derby.cast import CAST, ENGINE_NAMES, card_id, display_name
 
-RACES = (
-    {"track": "Standard", "title": "Sunny Sprint", "rewards": (3, 1)},
-    {"track": "Standard", "title": "Sunny Sprint", "rewards": (4, 2)},
-    {"track": "WildWilds", "title": "Tangle Trail", "rewards": (4, 2)},
-    {"track": "WildWilds", "title": "Tangle Trail", "rewards": (5, 3)},
-)
+# The name of the second set of racers and tracks, as players see it.
+SECOND_SET_NAME = "Second Spin"
+TRACK_TITLES = {"Standard": "Sunny Sprint", "WildWilds": "Tangle Trail",
+                "TwistyTwirl": "Wildcard Way", "WhirlyWorld": "Portal Parade"}
+REWARDS = ((3, 1), (4, 2), (4, 2), (5, 3))
+# Which tracks a match visits, by the "tracks" choice on the menu.
+TRACK_PLANS = {
+    "base": ("Standard", "Standard", "WildWilds", "WildWilds"),
+    "second": ("TwistyTwirl", "TwistyTwirl", "WhirlyWorld", "WhirlyWorld"),
+    "both": ("Standard", "WildWilds", "TwistyTwirl", "WhirlyWorld"),
+}
+
+
+def plan_races(tracks: str) -> tuple[dict[str, Any], ...]:
+    return tuple({"track": track, "title": TRACK_TITLES[track], "rewards": rewards}
+                 for track, rewards in zip(TRACK_PLANS[tracks], REWARDS, strict=True))
+
+
+RACES = plan_races("base")
+# The surprise cards of Wildcard Way: what the rules engine calls each one, and our name and wording for it.
+WILDCARDS = {
+    "Roast Chicken": ("Pep Talk", "Every racer in last place moves 7."),
+    "Time Imp": ("Trapdoor", "The racer who turned this card over is out of the race."),
+    "Bonkbug": ("Rubber Wall", "Stopping on either of the last two spaces before the finish bounces a racer back 5."),
+    "Pinata": ("Confetti Cannon", "Every empty space after the first corner gets a 1-point star. The first racer to stop there takes it."),
+    "Conveyor Belt": ("Fresh Start", "Every racer warps to space 1, and all main moves get +3 for the rest of the race."),
+    "Scrying Pool": ("Speed Trap", "For the rest of the race, a main move of 6 or more knocks that racer out instead."),
+    "Randomness Ceased": ("Stuck Dice", "Every racer rolls once. That number is every roll they make for the rest of the race."),
+    "Curse Wands": ("Musical Chairs", "After every turn a die is rolled and that many players are skipped."),
+    "Alchemy Lab": ("Loose Beast", "A beast sets off from Start and moves a die roll after every turn. Racers it passes are out of the race."),
+    "Mirror World": ("Flip Side", "When this turn ends the track flips end to end: a racer on space 10 lands on space 20, and so on."),
+    "Season Finale": ("Encore", "When the race ends, the top two race each other again from the second corner to settle 1st and 2nd."),
+    "Fans Demand Chaos": ("Double Feature", "Two more cards are turned over, one after the other."),
+}
+ABILITY_CARDS = {ability: card_id(engine_name) for engine_name, abilities in RACER_ABILITIES.items()
+                 for ability in abilities if engine_name in ENGINE_NAMES}
 HAND_SIZE = 5
 STATS = {entry["racer_name"]: entry for entry in json.loads(
     (Path(__file__).resolve().parents[1] / "magsim" / "data" / "racer_stats.json").read_text())}
 CPU_NAMES = ("Dot", "Fizz", "Moxie", "Pip", "Juno")
 # Powers whose question must be answered with one of the options.
-MUST_CHOOSE = frozenset({"EggCopy", "TwinCopy", "CopyLead"})
+MUST_CHOOSE = frozenset({"EggCopy", "TwinCopy", "CopyLead", "MastermindPredict", "SoulmateWarp",
+                         "UnderstudyMethod"})
 
 
 class MatchClosed(Exception):
@@ -84,7 +115,13 @@ class HumanAgent(Agent):
 
 class Match:
     def __init__(self, human_name: str, opponents: int, seed: int | None = None, *, draft: bool = False,
-                 cpu_delay: float = 0.0) -> None:
+                 cpu_delay: float = 0.0, racers: str = "base", tracks: str = "base") -> None:
+        self.racer_set = racers if racers in TRACK_PLANS else "base"
+        self.track_set = tracks if tracks in TRACK_PLANS else "base"
+        self.races = plan_races(self.track_set)
+        self.deck = sorted(card for card, entry in CAST.items() if self.racer_set in ("both", entry["set"]))
+        self._board_shown: dict[str, Any] = {}
+        self._wildcards_shown = 0
         self.id = uuid.uuid4().hex[:12]
         self.rng = random.Random(seed)
         self.players = [Player(0, human_name or "Player", human=True)]
@@ -163,23 +200,45 @@ class Match:
             return described
         return {"label": str(option)}
 
+    def _decision_note(self, ctx: Any) -> str:
+        """The facts the person needs to answer: mostly the roll the question is about."""
+        source, engine = ctx.source, self.engine
+        if source.name == "ShowOffGuysWatch":
+            return (f"Last roll {source.last}, total so far {source.total}. Roll again? "
+                    "The same number or lower means no move at all.")
+        if source.name == "MrDiceGuyMore":
+            return "Pick one of the numbers that came up more than once."
+        if source.name == "CheatahSleightOfPaw":
+            return "Set your die in secret, or pass to roll normally."
+        event = ctx.event
+        if engine is None or type(event).__name__ not in ("RollModificationWindowEvent", "RollResultEvent"):
+            return ""
+        roller = getattr(event, "target_racer_idx", None)
+        dice = engine.state.roll_state.dice_values
+        if roller is None or not dice:
+            return ""
+        who = "You" if roller == ctx.source_racer_idx else self._name(roller)
+        return f"{who} rolled {', '.join(str(die) for die in dice)}."
+
     def ask_decision(self, ctx: Any, options: list[dict[str, Any]]) -> str:
         return self._ask({
             "type": "decision",
             "power": ctx.source.name,
             "racer": ctx.source_racer_idx,
+            "card": ABILITY_CARDS.get(ctx.source.name),
+            "note": self._decision_note(ctx),
             "options": options,
         })
 
     # --- match flow ------------------------------------------------------------
     def _deal(self) -> None:
-        deck = sorted(CAST)
+        deck = list(self.deck)
         self.rng.shuffle(deck)
         for player in self.players:
             player.hand = sorted(deck.pop() for _ in range(HAND_SIZE))
 
     def _prepare_draft(self) -> None:
-        deck = sorted(CAST)
+        deck = list(self.deck)
         self.rng.shuffle(deck)
         seats = [player.id for player in self.players]
         self.rng.shuffle(seats)
@@ -236,7 +295,7 @@ class Match:
     def _run(self) -> None:
         if self.draft is not None:
             self._run_draft()
-        for race_index in range(len(RACES)):
+        for race_index in range(len(self.races)):
             self.race_index = race_index
             self._play_race(race_index)
             self._ask({"type": "continue"})
@@ -245,7 +304,7 @@ class Match:
             self.lock.notify_all()
 
     def _play_race(self, race_index: int) -> None:
-        race = RACES[race_index]
+        race = self.races[race_index]
         with self.lock:
             self.status = "select"
         picked = self._ask({"type": "select"})
@@ -260,8 +319,12 @@ class Match:
         racers = [RacerState(idx, CAST[picks[player.id]]["engine"]) for idx, player in enumerate(order)]
         board = BOARD_DEFINITIONS[race["track"]]()
         state = GameState(racers, board=board, rules=GameRules(winner_vp=race["rewards"]))
-        # Keep powers that draw extra racers inside this game's cast.
-        state.remove_racers([name for name in RACER_ABILITIES if name not in ENGINE_NAMES])
+        # A racer brings its player's points into the race: some powers count them or take them.
+        for idx, player in enumerate(order):
+            racers[idx].victory_points = racers[idx].starting_vp = player.score
+        # Keep powers that draw extra racers inside the set of racers this match is played with.
+        in_play = {CAST[card]["engine"] for card in self.deck}
+        state.remove_racers([name for name in RACER_ABILITIES if name not in in_play])
 
         human = HumanAgent(self)
         human_idx = next(idx for idx, player in enumerate(order) if player.human)
@@ -269,6 +332,8 @@ class Match:
             self.lineup = [{"idx": idx, "player": player.id, "card": picks[player.id]} for idx, player in enumerate(order)]
             self.frames = []
             self._last_snapshot = None
+            self._board_shown = {}
+            self._wildcards_shown = 0
             self.status = "racing"
         self.engine = None
         engine = GameEngine(
@@ -294,9 +359,10 @@ class Match:
             racer = state.racers[idx]
             place = racer.finish_position
             placing = race["rewards"][place - 1] if place in (1, 2) else 0
-            player.score += racer.victory_points
-            results.append({"player": player.id, "card": picks[player.id], "points": racer.victory_points,
-                            "place": place, "placing": placing, "bonus": racer.victory_points - placing})
+            points = racer.victory_points - player.score
+            player.score = racer.victory_points
+            results.append({"player": player.id, "card": picks[player.id], "points": points,
+                            "place": place, "placing": placing, "bonus": points - placing})
         self.history.append({"race": race_index + 1, "title": race["title"], "results": results})
         self._frame("race_over", text="The race is over.", force=True, results=results)
         with self.lock:
@@ -311,16 +377,51 @@ class Match:
             "pos": None if racer.position is None else max(0, min(racer.position, length)),
             "tripped": racer.tripped,
             "place": racer.finish_position,
-            "out": racer.eliminated,
+            "out": racer.eliminated or racer.sidelined,
             "points": racer.victory_points,
             "card": card_id(racer.name),
+            "steed": any(modifier.name == "HogKnightHog" for modifier in racer.modifiers),
+            "beast": "WeremouthRampage" in racer.abilities,
         } for racer in self.engine.state.racers]
+
+    @staticmethod
+    def _tiles(board: Any) -> dict[int, dict[str, Any]]:
+        """The marked spaces of a track, including ones a surprise card added during the race."""
+        tiles: dict[int, dict[str, Any]] = {}
+        for tile in sorted({*board.static_features, *board.dynamic_modifiers}):
+            for feature in board.get_modifiers_at(tile):
+                if isinstance(feature, MoveDeltaTile):
+                    tiles[tile] = {"kind": "move", "amount": feature.delta}
+                elif isinstance(feature, TripTile):
+                    tiles[tile] = {"kind": "trip"}
+                elif isinstance(feature, VictoryPointTile):
+                    tiles[tile] = {"kind": "star", "amount": feature.amount}
+                elif isinstance(feature, WarpTile):
+                    tiles[tile] = {"kind": "warp", "to": feature.target}
+                else:
+                    continue
+                break
+        return tiles
+
+    def _board_view(self) -> dict[str, Any]:
+        assert self.engine is not None
+        state = self.engine.state
+        beast = next((modifier.position for racer in state.racers for modifier in racer.modifiers
+                      if modifier.name == "WeremouthPiece"), None)
+        if beast is not None and beast >= state.board.length:
+            beast = None
+        return {"tiles": self._tiles(state.board), "beast": beast}
 
     def _frame(self, kind: str, *, text: str = "", force: bool = False, **extra: Any) -> None:
         snapshot = self._snapshot()
-        if not force and snapshot == self._last_snapshot:
+        if not force and snapshot == self._last_snapshot and self._board_view() == self._board_shown:
             return
         self._last_snapshot = snapshot
+        board = self._board_view()
+        if board != self._board_shown:
+            # Only sent when a space or the beast changed, so most frames stay small.
+            self._board_shown = board
+            extra = {**extra, "board": board}
         with self.lock:
             self.frames.append({"seq": len(self.frames), "kind": kind, "text": text, "racers": snapshot,
                                 "turn": self.engine.state.current_racer_idx if self.engine else 0, **extra})
@@ -336,6 +437,11 @@ class Match:
             return
         kind = type(event).__name__
         target = getattr(event, "target_racer_idx", None)
+        drawn = engine.state.board.twists
+        while self._wildcards_shown < len(drawn):
+            title, rule = WILDCARDS.get(drawn[self._wildcards_shown], (drawn[self._wildcards_shown], ""))
+            self._wildcards_shown += 1
+            self._frame("wildcard", text=f"Wildcard: {title}. {rule}", force=True, title=title, rule=rule)
         if kind == "TurnStartEvent":
             self._frame("turn", text=f"{self._name(target)}'s turn.", force=True, racer=target)
         elif kind == "RollResultEvent":
@@ -371,25 +477,18 @@ class Match:
     def view(self, since: int = 0) -> dict[str, Any]:
         with self.lock:
             self.touched = time.monotonic()
-            race = RACES[min(self.race_index, len(RACES) - 1)]
+            race = self.races[min(self.race_index, len(self.races) - 1)]
             board = BOARD_DEFINITIONS[race["track"]]()
-            tiles = {}
-            for tile, features in board.static_features.items():
-                for feature in features:
-                    if isinstance(feature, MoveDeltaTile):
-                        tiles[tile] = {"kind": "move", "amount": feature.delta}
-                    elif isinstance(feature, TripTile):
-                        tiles[tile] = {"kind": "trip"}
-                    elif isinstance(feature, VictoryPointTile):
-                        tiles[tile] = {"kind": "star", "amount": feature.amount}
+            tiles = self._tiles(board)
             me = self.players[0]
             return {
                 "id": self.id,
                 "status": self.status,
                 "error": self.error,
-                "race": {"number": self.race_index + 1, "of": len(RACES), "title": race["title"],
+                "race": {"number": self.race_index + 1, "of": len(self.races), "title": race["title"],
                          "rewards": list(race["rewards"]), "length": board.length, "tiles": tiles,
-                         "secondCorner": board.second_turn},
+                         "secondCorner": board.second_turn, "wildcardAfter": board.twist_after_tile},
+                "sets": {"racers": self.racer_set, "tracks": self.track_set},
                 "players": [{"id": p.id, "name": p.name, "human": p.human, "score": p.score,
                              "used": p.used if p.human else len(p.used)} for p in self.players],
                 "hand": me.hand,

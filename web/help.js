@@ -1,5 +1,5 @@
 // How to play and Credits. All wording is our own and describes how this game's engine resolves things.
-import { GAME_NAME } from "./config.js";
+import { GAME_NAME, MIX_NAME, SECOND_SET_NAME } from "./config.js";
 
 const esc = (text) => String(text).replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch]));
 
@@ -9,12 +9,13 @@ const TILES = [
   [tile("#ff9140", '<text class="tile-mark" x="50" y="56">−2</text><text class="tile-sub" x="50" y="80">back</text>'), "Arrow back", "Stop here and you move back that many spaces."],
   [tile("#4aa8ff", '<text class="tile-mark" x="50" y="59">TRIP</text>'), "Trip", "Stop here and you trip."],
   [tile("#ff5fa2", '<path class="tile-star" transform="translate(50 50)" d="M0 -30 9 -10 31 -8 14 7 19 29 0 17 -19 29 -14 7 -31 -8 -9 -10z"/><text class="tile-num" x="50" y="58">1</text>'), "Star", "Stop here and you gain that many points."],
+  [tile("#ffd23f", '<circle class="tile-portal" cx="50" cy="50" r="30"/><circle class="tile-portal inner" cx="50" cy="50" r="17"/><text class="tile-num portal" x="50" y="58">A</text>'), "Portal", "Stop here and you warp to the portal with the same letter. Arriving by portal does not send you back."],
 ];
 
-export function helpHtml(cast) {
+export function helpHtml(cast, wildcards = []) {
   const racers = Object.entries(cast).sort((a, b) => a[1].name.localeCompare(b[1].name));
   return `<h2>How to play</h2>
-  <nav class="help-nav"><a href="#help-goal">Goal</a><a href="#help-match">A match</a><a href="#help-turn">Your turn</a><a href="#help-track">The track</a><a href="#help-points">Points</a><a href="#help-words">Card words</a><a href="#help-clash">When powers clash</a><a href="#help-racers">Racer notes</a></nav>
+  <nav class="help-nav"><a href="#help-goal">Goal</a><a href="#help-match">A match</a><a href="#help-turn">Your turn</a><a href="#help-track">The track</a><a href="#help-second">${esc(SECOND_SET_NAME)}</a><a href="#help-points">Points</a><a href="#help-words">Card words</a><a href="#help-clash">When powers clash</a><a href="#help-racers">Racer notes</a></nav>
 
   <section id="help-goal"><h3>Goal</h3>
     <p>Score the most points over four races. Every racer has one power that bends the rules, and the fun is in how those powers collide.</p></section>
@@ -36,6 +37,15 @@ export function helpHtml(cast) {
   <section id="help-track"><h3>The track</h3>
     <p>The track runs once around the board from Start to Finish. Any number of racers can share a space. Some spaces do something when a racer <b>stops</b> on them. Passing over them does nothing.</p>
     <div class="help-tiles">${TILES.map(([svg, name, text]) => `<div>${svg}<b>${name}</b><span>${text}</span></div>`).join("")}</div></section>
+
+  <section id="help-second"><h3>${esc(SECOND_SET_NAME)}</h3>
+    <p>${esc(SECOND_SET_NAME)} is a second set of racers and two more tracks. On the main menu, <b>Racers</b> chooses which racers are dealt: ${esc(GAME_NAME)} for the first set, ${esc(SECOND_SET_NAME)} for the second, or ${esc(MIX_NAME)} for both shuffled together. <b>Tracks</b> chooses where you race: the first two tracks, the two ${esc(SECOND_SET_NAME)} tracks, or one race on each of the four.</p>
+    <dl class="help-words">
+      <dt>Portal Parade</dt><dd>Six pairs of portals. Stopping on a portal warps you to its partner, forwards or backwards.</dd>
+      <dt>Wildcard Way</dt><dd>A plain track with one surprise. The first racer to move past space 13 turns over a wildcard, and its rule changes the rest of the race.</dd>
+    </dl>
+    ${wildcards.length ? `<h4 class="help-sub">The wildcards</h4><dl class="help-words">${wildcards.map((card) => `<dt>${esc(card.title)}</dt><dd>${esc(card.rule)}</dd>`).join("")}</dl>` : ""}
+    <p class="help-note">Points now travel with your racers: powers that count or take a player's points use your score in the match so far.</p></section>
 
   <section id="help-points"><h3>Points</h3>
     <div class="help-pair"><img src="assets/chips/gold-trophy-4.svg" alt="" /><div>

@@ -20,6 +20,7 @@ function centre(position) {
 
 function tileMark(tile, x, y) {
   if (!tile) return "";
+  if (tile.kind === "warp") return `<circle class="tile-portal" cx="${x}" cy="${y}" r="30"/><circle class="tile-portal inner" cx="${x}" cy="${y}" r="17"/><text class="tile-num portal" x="${x}" y="${y + 8}">${tile.pair}</text><text class="tile-sub" x="${x}" y="${y + 46}">to ${tile.to}</text>`;
   if (tile.kind === "trip") return `<text class="tile-mark" x="${x}" y="${y + 9}">TRIP</text>`;
   if (tile.kind === "star") return `<path class="tile-star" transform="translate(${x} ${y})" d="M0 -30 9 -10 31 -8 14 7 19 29 0 17 -19 29 -14 7 -31 -8 -9 -10z"/><text class="tile-num" x="${x}" y="${y + 8}">${tile.amount}</text>`;
   const forward = tile.amount > 0;
@@ -36,13 +37,45 @@ export function boardSvg(race) {
     spaces += `<rect class="space" data-pos="${position}" x="${x + 3}" y="${y + 3}" width="${CELL - 6}" height="${CELL - 6}" rx="14" fill="${fill}"/>`;
     if (position === 0) spaces += `<text class="tile-mark start" x="${x + 50}" y="${y + 92}">START</text>`;
     else if (position === race.length) spaces += `<text class="tile-mark finish" x="${x + 50}" y="${y + 58}">FINISH</text>`;
-    else if (tile) spaces += tileMark(tile, x + 50, y + 50);
-    else spaces += `<text class="space-num" x="${x + 14}" y="${y + 26}">${position}</text>`;
   }
   return `<svg class="board" viewBox="0 0 ${COLS * CELL} ${ROWS * CELL}" role="img" aria-label="Race track">
     <rect class="board-base" x="0" y="0" width="${COLS * CELL}" height="${ROWS * CELL}" rx="26"/>
     <rect class="infield" x="${CELL + 6}" y="${CELL + 6}" width="${(COLS - 2) * CELL - 12}" height="${(ROWS - 2) * CELL - 12}" rx="20"/>
-    ${spaces}<g class="pieces"></g></svg>`;
+    ${spaces}<g class="tile-layer">${tileLayer(race, race.tiles, null, race.wildcardAfter != null)}</g><g class="pieces"></g></svg>`;
+}
+
+/** Everything drawn on the spaces. Redrawn when a surprise card changes the track mid-race. */
+function tileLayer(race, tiles, beast, wildcardWaiting) {
+  // Portals come in pairs: give each pair a letter so it is clear which two belong together.
+  const pairs = new Map();
+  let marks = "";
+  for (let position = 1; position < race.length; position += 1) {
+    const [col, row] = cellOf(position);
+    const x = col * CELL, y = row * CELL;
+    let tile = tiles[position];
+    if (tile?.kind === "warp") {
+      const key = Math.min(position, tile.to);
+      if (!pairs.has(key)) pairs.set(key, String.fromCharCode(65 + pairs.size));
+      tile = { ...tile, pair: pairs.get(key) };
+    }
+    marks += `<text class="space-num" x="${x + 14}" y="${y + 26}">${position}</text>`;
+    if (tile) marks += tileMark(tile, x + 50, y + 50);
+  }
+  if (wildcardWaiting && race.wildcardAfter != null) {
+    // The first racer to move past this space turns over the surprise card.
+    const [cx, cy] = centre(race.wildcardAfter);
+    marks += `<g class="wildcard-mark" transform="translate(${cx} ${cy + 50})"><rect x="-46" y="-13" width="92" height="26" rx="13"/><text y="6">WILDCARD</text></g>`;
+  }
+  if (beast != null) {
+    const [bx, by] = centre(beast);
+    marks += `<g class="beast-mark" transform="translate(${bx + 26} ${by + 26})"><circle r="22"/><path d="M-13 -3 l5 9 5 -9 5 9 5 -9 5 9"/><circle class="eye" cx="-8" cy="-10" r="3"/><circle class="eye" cx="8" cy="-10" r="3"/></g>`;
+  }
+  return marks;
+}
+
+export function drawTiles(svg, race, board, wildcardWaiting) {
+  const layer = svg.querySelector(".tile-layer");
+  if (layer) layer.innerHTML = tileLayer(race, board?.tiles ?? race.tiles, board?.beast ?? null, wildcardWaiting);
 }
 
 /** Where each piece sits, sharing a space evenly when several racers are on it. */
@@ -97,6 +130,8 @@ export function drawPieces(svg, racers, lineup, length, highlight, roll = null) 
     const spot = placed.get(racer.idx);
     piece.classList.toggle("gone", !spot);
     piece.classList.toggle("tripped", !!racer.tripped);
+    piece.classList.toggle("beast", !!racer.beast);
+    piece.classList.toggle("steed", !!racer.steed);
     piece.classList.toggle("active", racer.idx === highlight);
     piece.querySelector(".piece-flag").textContent = racer.place ? (racer.place === 1 ? "1st" : "2nd") : racer.tripped ? "×" : "";
     piece.querySelector(".piece-roll").textContent = roll && roll.racer === racer.idx ? roll.text : "";
