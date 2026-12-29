@@ -4,7 +4,7 @@ run:
 	cd server && uv run uvicorn derby.app:app --reload --port 8000
 
 test:
-	cd server && uv run pytest
+	cd server && uv run --extra dev pytest
 
 art:
 	python3 tools/make_art.py
