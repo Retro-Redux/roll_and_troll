@@ -21,7 +21,11 @@ h1, h2, p { margin: 0; }
 
 /* Menu */
 .menu { display: grid; min-height: 100vh; padding: 32px 20px; place-content: center; justify-items: center; gap: 28px;
-  background: repeating-radial-gradient(circle at 50% 118%, var(--pink) 0 60px, var(--orange) 60px 120px, var(--yellow) 120px 180px, var(--green) 180px 240px, var(--blue) 240px 300px, #a45cff 300px 360px); }
+  background: repeating-radial-gradient(circle at 50% 118%, var(--pink) var(--shift) calc(var(--shift) + 60px), var(--orange) calc(var(--shift) + 60px) calc(var(--shift) + 120px), var(--yellow) calc(var(--shift) + 120px) calc(var(--shift) + 180px), var(--green) calc(var(--shift) + 180px) calc(var(--shift) + 240px), var(--blue) calc(var(--shift) + 240px) calc(var(--shift) + 300px), #a45cff calc(var(--shift) + 300px) calc(var(--shift) + 360px)); }
+/* Clicking the background on the title screen or main menu moves the bands up one step (see climbRainbow). */
+@property --shift { syntax: "<length>"; inherits: true; initial-value: 0px; }
+#app { --shift: 0px; transition: --shift .45s cubic-bezier(.3, 1.4, .5, 1); }
+#app.no-ease { transition: none; }
 .menu-title { text-align: center; color: #fff; }
 .menu-title h1 { font-family: var(--display); font-size: clamp(3rem, 10vw, 6.5rem); line-height: .95; -webkit-text-stroke: 3px var(--ink); paint-order: stroke fill; text-shadow: 0 7px 0 var(--ink); }
 .menu-title p { margin-top: 14px; display: inline-block; padding: 6px 16px; border-radius: 999px; background: var(--ink); font-weight: 700; }
@@ -211,10 +215,7 @@ button.card:hover, button.card:focus-visible { transform: translateY(-10px) rota
 @font-face { font-family: "Rye"; src: url("assets/fonts/rye.woff2") format("woff2"); font-display: swap; }
 @font-face { font-family: "Modak"; src: url("assets/fonts/modak.woff2") format("woff2"); font-display: swap; }
 @font-face { font-family: "Fascinate"; src: url("assets/fonts/fascinate.woff2") format("woff2"); font-display: swap; }
-@property --shift { syntax: "<length>"; inherits: false; initial-value: 0px; }
-.title-screen { place-items: center; gap: 18px; color: #fff; text-align: center; --shift: 0px; transition: --shift .45s cubic-bezier(.3, 1.4, .5, 1);
-  background: repeating-radial-gradient(circle at 50% 118%, var(--pink) var(--shift) calc(var(--shift) + 60px), var(--orange) calc(var(--shift) + 60px) calc(var(--shift) + 120px), var(--yellow) calc(var(--shift) + 120px) calc(var(--shift) + 180px), var(--green) calc(var(--shift) + 180px) calc(var(--shift) + 240px), var(--blue) calc(var(--shift) + 240px) calc(var(--shift) + 300px), #a45cff calc(var(--shift) + 300px) calc(var(--shift) + 360px)); }
-.title-screen.no-ease { transition: none; }
+.title-screen { place-items: center; gap: 18px; color: #fff; text-align: center; }
 .title-screen h1 { margin: 0; }
 .title-logo { width: min(720px, 86vw); max-height: 45vh; object-fit: contain; filter: drop-shadow(0 12px 0 #0005); --lift: 10px; --lean: 1.6deg; animation: drift-y 2.9s ease-in-out infinite alternate, drift-tilt 4.3s ease-in-out infinite alternate; }
 .title-word { padding: 0 .1em; border: 0; background: none; color: #fff; cursor: pointer; font-family: var(--display); font-size: clamp(3.5rem, 13vw, 9rem); font-weight: 400; line-height: 1.1; -webkit-text-stroke: 4px var(--ink); paint-order: stroke fill; text-shadow: 0 9px 0 var(--ink); white-space: nowrap; }
