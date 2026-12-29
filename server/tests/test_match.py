@@ -20,6 +20,8 @@ def play_to_end(match: Match, limit: float = 60.0) -> None:
         if pending["type"] == "select":
             me = view["players"][0]
             match.act("select", next(card for card in view["hand"] if card not in me["used"]))
+        elif pending["type"] == "draft":
+            match.act("draft", view["draft"]["pool"][0])
         elif pending["type"] == "decision":
             match.act("decision", pending["options"][0]["id"])
         else:
@@ -55,3 +57,25 @@ def test_rejects_actions_that_are_not_expected() -> None:
     with pytest.raises(ValueError):
         match.act("select", "not-a-card")
     match.close()
+
+
+@pytest.mark.parametrize("seed", range(4))
+def test_a_drafted_match_gives_everyone_a_full_team_and_plays_to_the_end(seed: int) -> None:
+    match = Match("Tester", opponents=2 + seed, seed=seed, draft=True)
+    assert match.view()["status"] == "draft"
+    match.start()
+    play_to_end(match)
+    assert match.error is None and match.status == "finished"
+    hands = [card for player in match.players for card in player.hand]
+    assert len(hands) == len(set(hands)) == len(match.players) * HAND_SIZE
+    assert match.draft["pool"] == []
+
+
+def test_scores_are_explained_race_by_race() -> None:
+    match = Match("Tester", opponents=3, seed=5)
+    match.start()
+    play_to_end(match)
+    assert len(match.history) == len(RACES)
+    for player in match.players:
+        rows = [row for race in match.history for row in race["results"] if row["player"] == player.id]
+        assert sum(row["placing"] + row["bonus"] for row in rows) == player.score

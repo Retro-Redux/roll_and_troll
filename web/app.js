@@ -23,6 +23,8 @@ const state = {
   opponents: Number(store.get("rollandtroll-opponents", "3")),
   fast: store.get("rollandtroll-speed", "normal") === "fast",
   sound: store.get("rollandtroll-sound", "on") === "on",
+  draft: store.get("rollandtroll-draft", "on") === "on",
+  lastPower: null,
   roll: null,
   turn: null,
   chain: 0,
@@ -68,6 +70,9 @@ function renderMenu() {
       <div class="field"><span>Computer opponents</span>
         <div class="stepper" role="group" aria-label="Computer opponents">${[1, 2, 3, 4, 5].map((count) => `<button data-opponents="${count}" aria-pressed="${count === state.opponents}">${count}</button>`).join("")}</div>
       </div>
+      <div class="field"><span>Getting your racers</span>
+        <div class="stepper" role="group" aria-label="Getting your racers"><button data-draft="on" aria-pressed="${state.draft}">Draft them</button><button data-draft="off" aria-pressed="${!state.draft}">Quick deal</button></div>
+      </div>
       <button class="big-button" data-action="start">Play</button>
       <div class="menu-row">${speedButton()}<button class="chip-button" data-action="gallery">Meet the racers</button></div>
       ${state.error ? `<p class="error" role="alert">${esc(state.error)}</p>` : ""}
@@ -89,6 +94,22 @@ function topbar(view) {
   return `<header class="topbar"><strong class="wordmark">${esc(GAME_NAME)}</strong>
     <span class="race-pips">${Array.from({ length: view.race.of }, (_, index) => `<i class="${index + 1 === view.race.number ? "now" : index + 1 < view.race.number ? "done" : ""}">${index + 1}</i>`).join("")}</span>
     <span class="topbar-actions">${speedButton()}<button class="chip-button" data-action="quit">Quit</button></span></header>`;
+}
+
+function renderDraft(view) {
+  const draft = view.draft;
+  const key = `draft-${draft.pool.length}-${draft.picker}`;
+  if (state.screen === key) return;
+  state.screen = key;
+  const mine = draft.picker === 0;
+  const picker = view.players.find((player) => player.id === draft.picker);
+  const last = draft.last && `${view.players.find((player) => player.id === draft.last.player).name} took ${state.cast[draft.last.card].name}.`;
+  app.innerHTML = `${topbar(view)}<main class="page">
+    <header class="page-head"><div><h2>${mine ? "Your pick" : picker ? `${esc(picker.name)} is picking…` : "Draft complete"}</h2>
+      <p>${esc(last || "Take turns picking racers until everyone has " + draft.size + ". The order reverses each round.")}</p></div></header>
+    <div class="draft"><div class="card-grid pool">${draft.pool.map((id) => cardHtml(id, mine ? { tag: "button", extra: "draft-pick" } : {})).join("")}</div>
+    <aside class="teams">${view.players.map((player) => `<div class="team ${player.id === draft.picker ? "active" : ""}"><strong><i style="background:${PLAYER_COLORS[player.id]}"></i>${esc(player.name)}${player.human ? " (you)" : ""}</strong>
+      <span>${draft.teams[player.id].map((id) => `<img src="assets/racers/${id}.svg" alt="${esc(state.cast[id].name)}" title="${esc(state.cast[id].name)}" />`).join("")}${"<b></b>".repeat(draft.size - draft.teams[player.id].length)}</span></div>`).join("")}</aside></div></main>`;
 }
 
 function renderSelect(view) {
@@ -144,9 +165,18 @@ function renderFinal(view) {
   state.screen = "final";
   const ranked = view.players.slice().sort((a, b) => b.score - a.score);
   const youWon = ranked[0].human;
+  const cell = (player, race) => {
+    const row = race.results.find((result) => result.player === player.id);
+    const parts = [];
+    if (row.placing) parts.push(`${row.place === 1 ? "1st" : "2nd"} +${row.placing}`);
+    if (row.bonus) parts.push(`bonus ${row.bonus > 0 ? "+" : "−"}${Math.abs(row.bonus)}`);
+    return `<td><img src="assets/racers/${row.card}.svg" alt="" title="${esc(state.cast[row.card].name)}" /><span>${esc(state.cast[row.card].name)}</span><small>${parts.join(", ") || "no points"}</small></td>`;
+  };
   app.innerHTML = `<main class="menu"><header class="menu-title"><h1>${youWon ? "You win!" : `${esc(ranked[0].name)} wins`}</h1><p>Final scores after ${view.race.of} races</p></header>
-    <section class="menu-panel"><ol class="scores final">${ranked.map((player) => `<li><i style="background:${PLAYER_COLORS[player.id]}"></i><strong>${esc(player.name)}${player.human ? " (you)" : ""}</strong><b>${player.score}</b></li>`).join("")}</ol>
-    <button class="big-button" data-action="again">Play again</button><button class="chip-button" data-action="menu">Main menu</button></section></main>`;
+    <section class="menu-panel wide"><table class="breakdown"><thead><tr><th>Player</th>${view.history.map((race) => `<th>Race ${race.race}</th>`).join("")}<th>Total</th></tr></thead>
+      <tbody>${ranked.map((player) => `<tr><th><i style="background:${PLAYER_COLORS[player.id]}"></i>${esc(player.name)}${player.human ? " (you)" : ""}</th>${view.history.map((race) => cell(player, race)).join("")}<td class="total">${player.score}</td></tr>`).join("")}</tbody></table>
+    <p class="hint">Bonus points come from star spaces and racer powers.</p>
+    <div class="menu-row"><button class="big-button" data-action="again">Play again</button><button class="chip-button" data-action="menu">Main menu</button></div></section></main>`;
 }
 
 // --- race playback -----------------------------------------------------------
@@ -171,7 +201,22 @@ function say(html) {
 async function playFrame(view, frame) {
   const before = state.shown;
   const svg = app.querySelector(".board");
-  if (frame.kind === "turn") { state.turn = frame.racer; state.roll = null; state.chain = 0; }
+  if (frame.kind === "turn") { state.turn = frame.racer; state.roll = null; state.chain = 0; state.lastPower = null; }
+  if (frame.kind === "power") {
+    // The same power firing again straight away is folded into the caption already showing.
+    const key = `${frame.racer}:${frame.source}`;
+    if (state.lastPower?.key === key) {
+      state.lastPower.count += 1;
+      state.shown = frame.racers;
+      draw(view, frame.racers, state.turn);
+      say(`<p class="status power">${esc(frame.text.replace(/\.$/, ""))} ×${state.lastPower.count}.</p>`);
+      const latest = document.querySelector("#log p.latest");
+      if (latest) { state.log[0] = `${frame.text.replace(/\.$/, "")} ×${state.lastPower.count}.`; latest.textContent = state.log[0]; }
+      await wait(160);
+      return;
+    }
+    state.lastPower = { key, count: 1 };
+  } else if (!["move", "state", "warp"].includes(frame.kind)) state.lastPower = null;
   if (frame.kind === "roll") {
     say(`<p class="status">${esc(frame.text)}</p>`);
     sounds.roll();
@@ -228,13 +273,41 @@ function showPending(view) {
     say(`<p class="status"><b>${esc(racer.name)}: ${esc(racer.power)}</b><br />${esc(racer.summary)}</p>
       <div class="choices">${pending.options.map((option) => `<button class="choice" data-decision="${esc(option.id)}">${option.card ? `<img src="assets/racers/${option.card}.svg" alt="" />` : ""}${esc(option.label)}</button>`).join("")}</div>`);
   } else if (pending.type === "continue") {
-    const frame = view.frames.at(-1);
-    const results = (frame?.results ?? []).slice().sort((a, b) => b.points - a.points);
-    say(`<p class="status"><b>Race ${view.race.number} results</b></p><ol class="results">${results.map((result) => {
-      const player = view.players.find((entry) => entry.id === result.player);
-      return `<li>${esc(state.cast[result.card].name)} <small>(${esc(player.name)})</small><b>+${result.points}</b></li>`;
-    }).join("")}</ol><button class="big-button" data-action="continue">${view.race.number < view.race.of ? "Next race" : "Final scores"}</button>`);
+    showPodium(view);
   }
+}
+
+async function showPodium(view) {
+  const race = view.history.at(-1);
+  if (!race || document.querySelector(".podium")) return;
+  const ordered = race.results.slice().sort((a, b) => (a.place ?? 9) - (b.place ?? 9) || b.points - a.points);
+  const overlay = document.createElement("div");
+  overlay.className = "podium";
+  overlay.innerHTML = `<div class="podium-card"><h2>Race ${race.race} results</h2>
+    <div class="podium-steps">${ordered.map((result) => {
+      const player = view.players.find((entry) => entry.id === result.player);
+      return `<div class="podium-step place-${result.place ?? 0}" data-player="${result.player}"><img src="assets/racers/${result.card}.svg" alt="" />
+        <strong>${esc(state.cast[result.card].name)}</strong><small>${esc(player.name)}${player.human ? " (you)" : ""}</small>
+        <span class="podium-points"></span><div class="plinth" style="background:${PLAYER_COLORS[result.player]}">${result.place === 1 ? "1st" : result.place === 2 ? "2nd" : ""}</div></div>`;
+    }).join("")}</div>
+    <button class="big-button" data-action="continue" hidden>${view.race.number < view.race.of ? "Next race" : "Final scores"}</button></div>`;
+  document.querySelector(".board-wrap").appendChild(overlay);
+  say("");
+  await wait(700);
+  // Hand out the points one at a time so it is clear where each came from.
+  for (const result of ordered) {
+    const slot = overlay.querySelector(`[data-player="${result.player}"] .podium-points`);
+    const awards = [];
+    if (result.placing) awards.push(`${result.place === 1 ? "1st place" : "2nd place"} +${result.placing}`);
+    if (result.bonus) awards.push(`Bonus ${result.bonus > 0 ? "+" : "−"}${Math.abs(result.bonus)}`);
+    for (const award of awards) {
+      slot.insertAdjacentHTML("beforeend", `<em>${award}</em>`);
+      sounds.land();
+      await wait(650);
+    }
+    if (!awards.length) slot.innerHTML = "<em class=\"none\">No points</em>";
+  }
+  overlay.querySelector("button").hidden = false;
 }
 
 async function sync() {
@@ -251,7 +324,9 @@ async function sync() {
   state.view = view;
   if (view.status === "error") { state.error = `The game hit a problem: ${view.error}`; state.view = null; return renderMenu(); }
   if (view.status === "finished") return renderFinal(view);
-  if (view.status === "select") {
+  if (view.status === "draft") {
+    renderDraft(view);
+  } else if (view.status === "select") {
     if (state.screen !== `select-${view.race.number}`) renderSelect(view);
   } else if (view.status === "racing" || view.status === "race_over") {
     if (state.screen !== `race-${view.race.number}`) renderRace(view);
@@ -265,14 +340,14 @@ async function sync() {
     if (state.view !== view) return;
     if (view.pending && state.played >= view.frameCount) showPending(view);
   }
-  state.timer = setTimeout(sync, view.pending ? 900 : 200);
+  state.timer = setTimeout(sync, view.status === "draft" ? 300 : view.pending ? 900 : 200);
 }
 
 async function act(type, value) {
   if (!state.view) return;
   try {
     await api(`/api/match/${state.view.id}/act`, { body: { type, value } });
-    if (type !== "select") say(`<p class="status">…</p>`);
+    if (type !== "select" && type !== "draft") say(`<p class="status">…</p>`);
   } catch (error) {
     addLog(error.message);
   }
@@ -286,7 +361,7 @@ async function startMatch() {
   store.set("rollandtroll-opponents", String(state.opponents));
   state.error = "";
   try {
-    state.view = await api("/api/match", { body: { name: state.name || "Player", opponents: state.opponents } });
+    state.view = await api("/api/match", { body: { name: state.name || "Player", opponents: state.opponents, draft: state.draft } });
     state.played = 0; state.shown = []; state.log = []; state.screen = "";
     sync();
   } catch (error) {
@@ -312,6 +387,14 @@ app.addEventListener("click", (event) => {
     state.opponents = Number(target.dataset.opponents);
     return renderMenu();
   }
+  if (target.dataset.draft) {
+    const input = document.getElementById("name");
+    if (input) state.name = input.value;
+    state.draft = target.dataset.draft === "on";
+    store.set("rollandtroll-draft", state.draft ? "on" : "off");
+    return renderMenu();
+  }
+  if (target.classList.contains("draft-pick")) return act("draft", target.dataset.card);
   if (target.dataset.decision) return act("decision", target.dataset.decision);
   if (target.classList.contains("pick")) return act("select", target.dataset.card);
   const action = target.dataset.action;

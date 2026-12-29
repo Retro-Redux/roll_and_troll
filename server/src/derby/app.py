@@ -22,6 +22,7 @@ matches: dict[str, Match] = {}
 class NewMatch(BaseModel):
     name: str = Field(default="Player", max_length=24)
     opponents: int = Field(default=3, ge=1, le=5)
+    draft: bool = False
 
 
 class Action(BaseModel):
@@ -53,7 +54,7 @@ def cast() -> dict[str, dict[str, str]]:
 @app.post("/api/match")
 def new_match(body: NewMatch) -> dict[str, Any]:
     _sweep()
-    match = Match(body.name.strip(), body.opponents)
+    match = Match(body.name.strip(), body.opponents, draft=body.draft, cpu_delay=0.7 if body.draft else 0.0)
     matches[match.id] = match
     match.start()
     return match.view()

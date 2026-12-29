@@ -7,11 +7,13 @@ of frames the client replays in order.
 """
 from __future__ import annotations
 
+import json
 import random
 import threading
 import time
 import uuid
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
 from magsim.core.agent import Agent
@@ -30,6 +32,8 @@ RACES = (
     {"track": "WildWilds", "title": "Tangle Trail", "rewards": (5, 3)},
 )
 HAND_SIZE = 5
+STATS = {entry["racer_name"]: entry for entry in json.loads(
+    (Path(__file__).resolve().parents[1] / "magsim" / "data" / "racer_stats.json").read_text())}
 CPU_NAMES = ("Dot", "Fizz", "Moxie", "Pip", "Juno")
 # Powers whose question must be answered with one of the options.
 MUST_CHOOSE = frozenset({"EggCopy", "TwinCopy", "CopyLead"})
@@ -79,7 +83,8 @@ class HumanAgent(Agent):
 
 
 class Match:
-    def __init__(self, human_name: str, opponents: int, seed: int | None = None) -> None:
+    def __init__(self, human_name: str, opponents: int, seed: int | None = None, *, draft: bool = False,
+                 cpu_delay: float = 0.0) -> None:
         self.id = uuid.uuid4().hex[:12]
         self.rng = random.Random(seed)
         self.players = [Player(0, human_name or "Player", human=True)]
@@ -96,7 +101,13 @@ class Match:
         self.engine: GameEngine | None = None
         self._last_snapshot: list[dict[str, Any]] | None = None
         self.error: str | None = None
-        self._deal()
+        self.history: list[dict[str, Any]] = []
+        self.cpu_delay = cpu_delay
+        self.draft: dict[str, Any] | None = None
+        if draft:
+            self._prepare_draft()
+        else:
+            self._deal()
         self.thread = threading.Thread(target=self._run_guarded, name=f"match-{self.id}", daemon=True)
 
     def start(self) -> None:
@@ -125,6 +136,8 @@ class Match:
                 me = self.players[0]
                 if value not in me.hand or value in me.used:
                     raise ValueError("Pick a racer from your hand that has not raced yet.")
+            if kind == "draft" and (self.draft is None or value not in self.draft["pool"]):
+                raise ValueError("Pick a racer that is still in the pool.")
             if kind == "decision" and value not in {option["id"] for option in pending["options"]}:
                 raise ValueError("Pick one of the offered options.")
             self._answer = value if value is not None else True
@@ -162,6 +175,45 @@ class Match:
         for player in self.players:
             player.hand = sorted(deck.pop() for _ in range(HAND_SIZE))
 
+    def _prepare_draft(self) -> None:
+        deck = sorted(CAST)
+        self.rng.shuffle(deck)
+        seats = [player.id for player in self.players]
+        self.rng.shuffle(seats)
+        # Snake order: the last to pick in one round picks first in the next.
+        order = [seat for round_number in range(HAND_SIZE)
+                 for seat in (seats if round_number % 2 == 0 else seats[::-1])]
+        self.draft = {"pool": sorted(deck[: len(self.players) * HAND_SIZE]), "order": order, "turn": 0}
+        self.status = "draft"
+
+    def _cpu_draft_pick(self, pool: list[str]) -> str:
+        # Look at a few cards and take the one with the best track record, so CPU teams are decent but varied.
+        seen = self.rng.sample(pool, k=min(3, len(pool)))
+        return max(seen, key=lambda card: STATS.get(CAST[card]["engine"], {}).get("avg_vp", 0))
+
+    def _run_draft(self) -> None:
+        assert self.draft is not None
+        draft = self.draft
+        while draft["turn"] < len(draft["order"]):
+            player = self.players[draft["order"][draft["turn"]]]
+            if player.human:
+                card = self._ask({"type": "draft"})
+            else:
+                if self.cpu_delay:
+                    time.sleep(self.cpu_delay)
+                if self.closed:
+                    raise MatchClosed
+                card = self._cpu_draft_pick(draft["pool"])
+            with self.lock:
+                draft["pool"].remove(card)
+                player.hand.append(card)
+                draft["last"] = {"player": player.id, "card": card}
+                draft["turn"] += 1
+                self.lock.notify_all()
+        with self.lock:
+            for player in self.players:
+                player.hand.sort()
+
     def _run_guarded(self) -> None:
         try:
             self._run()
@@ -174,6 +226,8 @@ class Match:
                 self.lock.notify_all()
 
     def _run(self) -> None:
+        if self.draft is not None:
+            self._run_draft()
         for race_index in range(len(RACES)):
             self.race_index = race_index
             self._run_race(race_index)
@@ -229,9 +283,12 @@ class Match:
         results = []
         for idx, player in enumerate(order):
             racer = state.racers[idx]
+            place = racer.finish_position
+            placing = race["rewards"][place - 1] if place in (1, 2) else 0
             player.score += racer.victory_points
             results.append({"player": player.id, "card": picks[player.id], "points": racer.victory_points,
-                            "place": racer.finish_position})
+                            "place": place, "placing": placing, "bonus": racer.victory_points - placing})
+        self.history.append({"race": race_index + 1, "title": race["title"], "results": results})
         self._frame("race_over", text="The race is over.", force=True, results=results)
         with self.lock:
             self.status = "race_over"
@@ -328,6 +385,15 @@ class Match:
                 "players": [{"id": p.id, "name": p.name, "human": p.human, "score": p.score,
                              "used": p.used if p.human else len(p.used)} for p in self.players],
                 "hand": me.hand,
+                "draft": self.draft and {
+                    "pool": list(self.draft["pool"]),
+                    "picker": (self.draft["order"][self.draft["turn"]]
+                               if self.draft["turn"] < len(self.draft["order"]) else None),
+                    "last": self.draft.get("last"),
+                    "teams": {player.id: list(player.hand) for player in self.players},
+                    "size": HAND_SIZE,
+                },
+                "history": self.history,
                 "lineup": self.lineup,
                 "pending": self.pending,
                 "frames": self.frames[since:],
