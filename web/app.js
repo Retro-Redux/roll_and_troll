@@ -59,11 +59,21 @@ function speedButton() {
 // --- screens -----------------------------------------------------------------
 // The first screen. Browsers only allow sound after a click, tap or key press, so this one asks for it
 // and the music starts as the menu opens. Drop a logo at web/assets/logo.png and it replaces the text title.
+// Each letter floats on its own rhythm, so the title drifts without one obvious repeating swing.
+function titleLetters() {
+  return [...GAME_NAME].map((letter, index) => {
+    if (letter === " ") return "<i>&nbsp;</i>";
+    const seed = Math.sin((index + 1) * 12.9898) * 43758.5453;
+    const pick = (n) => { const v = Math.sin(seed + n * 78.233) * 43758.5453; return v - Math.floor(v); };
+    return `<i style="--bob:${(2.3 + pick(1) * 1.9).toFixed(2)}s;--tilt:${(3.1 + pick(2) * 2.6).toFixed(2)}s;--lift:${(5 + pick(3) * 9).toFixed(1)}px;--lean:${(1.5 + pick(4) * 3).toFixed(1)}deg;--wait:${(-pick(5) * 4).toFixed(2)}s">${esc(letter)}</i>`;
+  }).join("");
+}
+
 function renderTitle() {
   state.screen = "title";
   app.innerHTML = `<main class="menu title-screen"><button class="title-start" data-action="enter" aria-label="Start ${esc(GAME_NAME)}">
     <img class="title-logo" src="assets/logo.png" alt="${esc(GAME_NAME)}" hidden />
-    <span class="title-word">${esc(GAME_NAME)}</span>
+    <span class="title-word" aria-hidden="true">${titleLetters()}</span>
     <span class="title-tag">${esc(TAGLINE)}</span>
     <span class="title-prompt">Click to start</span></button></main>`;
   const logo = app.querySelector(".title-logo");
@@ -448,5 +458,5 @@ try {
   state.cast = await api("/api/cast");
   renderTitle();
 } catch (error) {
-  app.innerHTML = `<main class="loading"><h1>${esc(GAME_NAME)}</h1><p>The game could not start: ${esc(error.message)}</p></main>`;
+  app.innerHTML = `<main class="menu loading"><h1>${esc(GAME_NAME)}</h1><p>The game could not start: ${esc(error.message)}</p></main>`;
 }
