@@ -20,3 +20,19 @@ def test_new_match_deals_a_hand_and_can_be_left() -> None:
     assert client.delete(f"/api/match/{view['id']}").status_code == 200
     assert view["id"] not in matches
     assert client.get(f"/api/match/{view['id']}").status_code == 404
+
+
+def test_racer_portraits_and_hover_sheets():
+    for racer_id in client.get("/api/cast").json():
+        for suffix, size in (("-idle", (512, 512)), ("", (2048, 1024))):
+            response = client.get(f"/assets/racers/{racer_id}{suffix}.webp")
+            assert response.status_code == 200
+            assert response.headers["content-type"] == "image/webp"
+            data = response.content
+            assert data[8:12] == b"WEBP"
+            if data[12:16] == b"VP8X":  # Extended WebP stores dimensions minus one.
+                actual = tuple(int.from_bytes(data[i:i+3], "little") + 1 for i in (24, 27))
+            else:
+                assert data[12:16] == b"VP8 " and data[23:26] == b"\x9d\x01\x2a"
+                actual = tuple(int.from_bytes(data[i:i+2], "little") & 0x3FFF for i in (26, 28))
+            assert actual == size, racer_id
