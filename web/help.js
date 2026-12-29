@@ -10,7 +10,7 @@ const TILES = [
   [tile("#ff9140", '<text class="tile-mark" x="50" y="56">−2</text><text class="tile-sub" x="50" y="80">back</text>'), "Arrow back", "Stop here and you move back that many spaces."],
   [tile("#4aa8ff", '<text class="tile-mark" x="50" y="59">TRIP</text>'), "Trip", "Stop here and you trip."],
   [tile("#ff5fa2", '<path class="tile-star" transform="translate(50 50)" d="M0 -30 9 -10 31 -8 14 7 19 29 0 17 -19 29 -14 7 -31 -8 -9 -10z"/><text class="tile-num" x="50" y="58">1</text>'), "Star", "Stop here and you gain that many points."],
-  [tile("#ffd23f", '<circle class="tile-portal" cx="50" cy="50" r="30"/><circle class="tile-portal inner" cx="50" cy="50" r="17"/><text class="tile-num portal" x="50" y="58">A</text>'), "Portal", "Stop here and you warp to the portal with the same letter. Arriving by portal does not send you back."],
+  [tile("#ffd23f", '<circle class="tile-portal" cx="50" cy="50" r="25"/><circle class="tile-portal inner" cx="50" cy="50" r="14"/><text class="tile-num portal" x="50" y="58">A</text>'), "Portal", "Stop here and you warp to the portal with the same letter. Arriving by portal does not send you back."],
 ];
 
 export function helpHtml(cast, wildcards = []) {

@@ -22,7 +22,7 @@ function centre(position) {
 
 function tileMark(tile, x, y) {
   if (!tile) return "";
-  if (tile.kind === "warp") return `<circle class="tile-portal" cx="${x}" cy="${y}" r="30"/><circle class="tile-portal inner" cx="${x}" cy="${y}" r="17"/><text class="tile-num portal" x="${x}" y="${y + 8}">${tile.pair}</text><text class="tile-sub" x="${x}" y="${y + 46}">to ${tile.to}</text>`;
+  if (tile.kind === "warp") return `<circle class="tile-portal" cx="${x}" cy="${y}" r="25"/><circle class="tile-portal inner" cx="${x}" cy="${y}" r="14"/><text class="tile-num portal" x="${x}" y="${y + 7}">${tile.pair}</text><text class="tile-sub" x="${x}" y="${y + 42}">to ${tile.to}</text>`;
   if (tile.kind === "trip") return `<text class="tile-mark" x="${x}" y="${y + 9}">TRIP</text>`;
   if (tile.kind === "star") return `<path class="tile-star" transform="translate(${x} ${y})" d="M0 -30 9 -10 31 -8 14 7 19 29 0 17 -19 29 -14 7 -31 -8 -9 -10z"/><text class="tile-num" x="${x}" y="${y + 8}">${tile.amount}</text>`;
   const forward = tile.amount > 0;
