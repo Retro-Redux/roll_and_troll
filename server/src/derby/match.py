@@ -126,20 +126,23 @@ class Match:
             answer, self._answer, self.pending = self._answer, None, None
             return answer
 
+    def _check(self, kind: str, value: Any) -> None:
+        pending = self.pending
+        if pending is None or pending["type"] != kind:
+            raise ValueError("That action is not expected right now.")
+        if kind == "select":
+            me = self.players[0]
+            if value not in me.hand or value in me.used:
+                raise ValueError("Pick a racer from your hand that has not raced yet.")
+        if kind == "draft" and (self.draft is None or value not in self.draft["pool"]):
+            raise ValueError("Pick a racer that is still in the pool.")
+        if kind == "decision" and value not in {option["id"] for option in pending["options"]}:
+            raise ValueError("Pick one of the offered options.")
+
     def act(self, kind: str, value: Any) -> None:
         with self.lock:
             self.touched = time.monotonic()
-            pending = self.pending
-            if pending is None or pending["type"] != kind:
-                raise ValueError("That action is not expected right now.")
-            if kind == "select":
-                me = self.players[0]
-                if value not in me.hand or value in me.used:
-                    raise ValueError("Pick a racer from your hand that has not raced yet.")
-            if kind == "draft" and (self.draft is None or value not in self.draft["pool"]):
-                raise ValueError("Pick a racer that is still in the pool.")
-            if kind == "decision" and value not in {option["id"] for option in pending["options"]}:
-                raise ValueError("Pick one of the offered options.")
+            self._check(kind, value)
             self._answer = value if value is not None else True
             self.lock.notify_all()
 
@@ -204,15 +207,20 @@ class Match:
                 if self.closed:
                     raise MatchClosed
                 card = self._cpu_draft_pick(draft["pool"])
-            with self.lock:
-                draft["pool"].remove(card)
-                player.hand.append(card)
-                draft["last"] = {"player": player.id, "card": card}
-                draft["turn"] += 1
-                self.lock.notify_all()
+            self._draft_take(player, card)
+
+    def _draft_take(self, player: Player, card: str) -> None:
+        assert self.draft is not None
+        draft = self.draft
         with self.lock:
-            for player in self.players:
-                player.hand.sort()
+            draft["pool"].remove(card)
+            player.hand.append(card)
+            draft["last"] = {"player": player.id, "card": card}
+            draft["turn"] += 1
+            if draft["turn"] >= len(draft["order"]):
+                for each in self.players:
+                    each.hand.sort()
+            self.lock.notify_all()
 
     def _run_guarded(self) -> None:
         try:
@@ -230,12 +238,13 @@ class Match:
             self._run_draft()
         for race_index in range(len(RACES)):
             self.race_index = race_index
-            self._run_race(race_index)
+            self._play_race(race_index)
+            self._ask({"type": "continue"})
         with self.lock:
             self.status = "finished"
             self.lock.notify_all()
 
-    def _run_race(self, race_index: int) -> None:
+    def _play_race(self, race_index: int) -> None:
         race = RACES[race_index]
         with self.lock:
             self.status = "select"
@@ -292,7 +301,6 @@ class Match:
         self._frame("race_over", text="The race is over.", force=True, results=results)
         with self.lock:
             self.status = "race_over"
-        self._ask({"type": "continue"})
 
     # --- recording what the engine does -------------------------------------
     def _snapshot(self) -> list[dict[str, Any]]:

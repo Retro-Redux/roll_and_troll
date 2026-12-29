@@ -186,3 +186,8 @@ button.card:hover, button.card:focus-visible { transform: translateY(-10px) rota
 .breakdown td small { display: block; opacity: .75; white-space: nowrap; }
 .breakdown .total { font-family: var(--display); font-size: 1.5rem; text-align: right; }
 .hint { font-size: .75rem; opacity: .7; text-align: center; }
+
+/* Shown while the engine loads */
+.loading { min-height: 100vh; display: grid; place-content: center; text-align: center; gap: 12px; }
+.loading p { font-size: 1.2rem; opacity: 0.85; animation: loading-pulse 1.2s ease-in-out infinite; }
+@keyframes loading-pulse { 50% { opacity: 0.35; } }

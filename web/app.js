@@ -2,6 +2,7 @@ import { GAME_NAME, TAGLINE } from "./config.js";
 import { boardSvg, drawPieces, markSpace, PLAYER_COLORS } from "./board.js";
 import { setSound, sounds } from "./audio.js";
 import { dieFace, showRoll } from "./dice.js";
+import { api } from "./backend.js";
 
 const app = document.getElementById("app");
 document.title = GAME_NAME;
@@ -36,14 +37,6 @@ const pace = () => (state.fast ? 0.4 : 1);
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms * pace()));
 const esc = (text) => String(text).replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch]));
 
-async function api(path, options) {
-  const response = await fetch(path, options && { method: options.method ?? "POST", headers: { "Content-Type": "application/json" }, body: options.body ? JSON.stringify(options.body) : undefined });
-  if (!response.ok) {
-    const detail = await response.json().catch(() => ({}));
-    throw new Error(detail.detail ?? "Something went wrong.");
-  }
-  return response.json();
-}
 
 function cardHtml(id, { tag = "div", extra = "", badge = "" } = {}) {
   const racer = state.cast[id];
@@ -421,5 +414,9 @@ app.addEventListener("click", (event) => {
   }
 });
 
-state.cast = await api("/api/cast");
-renderMenu();
+try {
+  state.cast = await api("/api/cast");
+  renderMenu();
+} catch (error) {
+  app.innerHTML = `<main class="loading"><h1>${esc(GAME_NAME)}</h1><p>The game could not start: ${esc(error.message)}</p></main>`;
+}

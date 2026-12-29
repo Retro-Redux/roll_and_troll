@@ -2,6 +2,14 @@
 
 A dice race where every racer bends the rules. Play solo in the browser against one to five computer players: get dealt five racers, send one into each of four races, and score points for finishing first or second.
 
+## Play it in a browser
+
+https://retro-redux.github.io/roll_and_troll/
+
+The whole game runs inside the page: the Python rules engine is loaded with Pyodide, so there is
+no server. Every push to `main` rebuilds and republishes the page (`.github/workflows/pages.yml`).
+`make site` builds the same static site into `_site/`.
+
 ## Play it locally
 
 You need [uv](https://docs.astral.sh/uv/) and Python 3.12 or newer.
