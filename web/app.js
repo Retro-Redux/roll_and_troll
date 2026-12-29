@@ -57,6 +57,23 @@ function speedButton() {
 }
 
 // --- screens -----------------------------------------------------------------
+// The first screen. Browsers only allow sound after a click, tap or key press, so this one asks for it
+// and the music starts as the menu opens. Drop a logo at web/assets/logo.png and it replaces the text title.
+function renderTitle() {
+  state.screen = "title";
+  app.innerHTML = `<main class="menu title-screen"><button class="title-start" data-action="enter" aria-label="Start ${esc(GAME_NAME)}">
+    <img class="title-logo" src="assets/logo.png" alt="${esc(GAME_NAME)}" hidden />
+    <span class="title-word">${esc(GAME_NAME)}</span>
+    <span class="title-tag">${esc(TAGLINE)}</span>
+    <span class="title-prompt">Click to start</span></button></main>`;
+  const logo = app.querySelector(".title-logo");
+  logo.addEventListener("load", () => { logo.hidden = false; app.querySelector(".title-word").hidden = true; });
+  app.querySelector(".title-start").focus();
+}
+window.addEventListener("keydown", (event) => {
+  if (state.screen === "title" && !event.metaKey && !event.ctrlKey && !event.altKey) { event.preventDefault(); sounds.click(); renderMenu(); }
+});
+
 function renderMenu() {
   state.screen = "menu";
   app.innerHTML = `<main class="menu">
@@ -395,7 +412,8 @@ app.addEventListener("click", (event) => {
   if (target.dataset.decision) return act("decision", target.dataset.decision);
   if (target.classList.contains("pick")) return act("select", target.dataset.card);
   const action = target.dataset.action;
-  if (action === "start" || action === "again") startMatch();
+  if (action === "enter") renderMenu();
+  else if (action === "start" || action === "again") startMatch();
   else if (action === "roll" || action === "continue") act(action, null);
   else if (action === "gallery") renderGallery();
   else if (action === "menu") quit();
@@ -428,7 +446,7 @@ app.addEventListener("click", (event) => {
 
 try {
   state.cast = await api("/api/cast");
-  renderMenu();
+  renderTitle();
 } catch (error) {
   app.innerHTML = `<main class="loading"><h1>${esc(GAME_NAME)}</h1><p>The game could not start: ${esc(error.message)}</p></main>`;
 }
