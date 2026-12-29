@@ -195,16 +195,41 @@ button.card:hover, button.card:focus-visible { transform: translateY(-10px) rota
 @keyframes loading-pulse { 50% { opacity: 0.35; } }
 
 /* Title screen */
-.title-screen { place-items: center; }
-.title-start { display: grid; justify-items: center; gap: 18px; padding: 0; border: 0; background: none; color: #fff; font: inherit; cursor: pointer; text-align: center; }
-.title-start:focus-visible { outline: none; }
-.title-logo { width: min(720px, 86vw); max-height: 60vh; object-fit: contain; filter: drop-shadow(0 12px 0 #0005); }
-.title-word { font-family: var(--display); font-size: clamp(3.5rem, 13vw, 9rem); line-height: .95; -webkit-text-stroke: 4px var(--ink); paint-order: stroke fill; text-shadow: 0 9px 0 var(--ink); white-space: nowrap; }
-.title-word i { display: inline-block; font-style: normal; animation: drift-y var(--bob) ease-in-out var(--wait) infinite alternate, drift-tilt var(--tilt) ease-in-out var(--wait) infinite alternate; }
-.title-logo { --lift: 10px; --lean: 1.6deg; animation: drift-y 2.9s ease-in-out infinite alternate, drift-tilt 4.3s ease-in-out infinite alternate; }
+@font-face { font-family: "Shrikhand"; src: url("assets/fonts/shrikhand.woff2") format("woff2"); font-display: swap; }
+@font-face { font-family: "Monoton"; src: url("assets/fonts/monoton.woff2") format("woff2"); font-display: swap; }
+@font-face { font-family: "Bungee Shade"; src: url("assets/fonts/bungee-shade.woff2") format("woff2"); font-display: swap; }
+@font-face { font-family: "Righteous"; src: url("assets/fonts/righteous.woff2") format("woff2"); font-display: swap; }
+@font-face { font-family: "Lobster"; src: url("assets/fonts/lobster.woff2") format("woff2"); font-display: swap; }
+@font-face { font-family: "Rye"; src: url("assets/fonts/rye.woff2") format("woff2"); font-display: swap; }
+@font-face { font-family: "Modak"; src: url("assets/fonts/modak.woff2") format("woff2"); font-display: swap; }
+@font-face { font-family: "Fascinate"; src: url("assets/fonts/fascinate.woff2") format("woff2"); font-display: swap; }
+@property --shift { syntax: "<length>"; inherits: false; initial-value: 0px; }
+.title-screen { place-items: center; gap: 18px; color: #fff; text-align: center; --shift: 0px; transition: --shift .45s cubic-bezier(.3, 1.4, .5, 1);
+  background: repeating-radial-gradient(circle at 50% 118%, var(--pink) var(--shift) calc(var(--shift) + 60px), var(--orange) calc(var(--shift) + 60px) calc(var(--shift) + 120px), var(--yellow) calc(var(--shift) + 120px) calc(var(--shift) + 180px), var(--green) calc(var(--shift) + 180px) calc(var(--shift) + 240px), var(--blue) calc(var(--shift) + 240px) calc(var(--shift) + 300px), #a45cff calc(var(--shift) + 300px) calc(var(--shift) + 360px)); }
+.title-screen.no-ease { transition: none; }
+.title-screen h1 { margin: 0; }
+.title-logo { width: min(720px, 86vw); max-height: 45vh; object-fit: contain; filter: drop-shadow(0 12px 0 #0005); --lift: 10px; --lean: 1.6deg; animation: drift-y 2.9s ease-in-out infinite alternate, drift-tilt 4.3s ease-in-out infinite alternate; }
+.title-word { padding: 0 .1em; border: 0; background: none; color: #fff; cursor: pointer; font-family: var(--display); font-size: clamp(3.5rem, 13vw, 9rem); font-weight: 400; line-height: 1.1; -webkit-text-stroke: 4px var(--ink); paint-order: stroke fill; text-shadow: 0 9px 0 var(--ink); white-space: nowrap; }
+.title-word:focus-visible { outline: 4px dashed #fff; outline-offset: 8px; border-radius: 16px; }
+.has-logo .title-word { font-size: clamp(2rem, 6vw, 4rem); -webkit-text-stroke-width: 3px; text-shadow: 0 5px 0 var(--ink); }
+.title-word i { display: inline-block; font-style: normal; --step: calc(var(--n) * -0.13s); }
+.title-word[data-move="drift"] i { animation: drift-y var(--bob) ease-in-out var(--wait) infinite alternate, drift-tilt var(--tilt) ease-in-out var(--wait) infinite alternate; }
+.title-word[data-move="wave"] i { animation: move-wave 1.5s ease-in-out var(--step) infinite; }
+.title-word[data-move="swing"] i { transform-origin: 50% 0; animation: move-swing var(--bob) ease-in-out var(--wait) infinite alternate; }
+.title-word[data-move="jelly"] i { transform-origin: 50% 100%; animation: move-jelly 1.3s ease-in-out var(--step) infinite; }
+.title-word[data-move="pulse"] i { animation: move-pulse var(--bob) ease-in-out var(--wait) infinite alternate; }
+.title-word[data-move="hop"] i { animation: move-hop 2.2s cubic-bezier(.3, 0, .3, 1) var(--step) infinite; }
+.title-word[data-move="twirl"] i { animation: move-twirl 3.4s ease-in-out var(--step) infinite; }
 @keyframes drift-y { from { translate: 0 calc(var(--lift) * -1); } to { translate: 0 var(--lift); } }
 @keyframes drift-tilt { from { rotate: calc(var(--lean) * -1); } to { rotate: var(--lean); } }
+@keyframes move-wave { 0%, 100% { translate: 0 10px; } 50% { translate: 0 -16px; } }
+@keyframes move-swing { from { rotate: -9deg; } to { rotate: 9deg; } }
+@keyframes move-jelly { 0%, 100% { scale: 1 1; } 30% { scale: 1.18 .82; } 60% { scale: .88 1.14; } }
+@keyframes move-pulse { from { scale: .88; rotate: calc(var(--lean) * -1); } to { scale: 1.12; rotate: var(--lean); } }
+@keyframes move-hop { 0%, 55%, 100% { translate: 0 0; rotate: 0deg; } 20% { translate: 0 -30px; rotate: -8deg; } 35% { translate: 0 0; rotate: 0deg; } 42% { translate: 0 -8px; } }
+@keyframes move-twirl { 0%, 60%, 100% { rotate: y 0deg; } 30% { rotate: y 360deg; } }
 .title-tag { padding: 6px 18px; border-radius: 999px; background: var(--ink); font-size: clamp(1rem, 2.2vw, 1.4rem); font-weight: 700; }
-.title-prompt { margin-top: 18px; padding: 14px 34px; border: 4px solid var(--ink); border-radius: 999px; background: var(--pink); color: #fff; font-family: var(--display); font-size: clamp(1.3rem, 3vw, 2rem); box-shadow: 0 7px 0 var(--ink); animation: title-pulse 1.2s ease-in-out infinite; }
+.title-prompt { margin-top: 18px; padding: 14px 34px; border: 4px solid var(--ink); border-radius: 999px; background: var(--pink); color: #fff; cursor: pointer; font-family: var(--display); font-size: clamp(1.3rem, 3vw, 2rem); box-shadow: 0 7px 0 var(--ink); animation: title-pulse 1.2s ease-in-out infinite; }
+.title-prompt:focus-visible { outline: 4px solid #fff; outline-offset: 4px; }
 @keyframes title-pulse { 50% { transform: scale(1.07); } }
-@media (prefers-reduced-motion: reduce) { .title-word i, .title-logo, .title-prompt { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .title-word i, .title-logo, .title-prompt { animation: none !important; } }

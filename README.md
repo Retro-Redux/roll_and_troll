@@ -55,3 +55,5 @@ The tests play complete matches through the same calls the browser makes.
 The rules engine in `server/src/magsim` is from [pschonev/magsim](https://github.com/pschonev/magsim) by Philipp Schoneville, used under the MIT license. Its license text is in `THIRD_PARTY_LICENSES/magsim-LICENSE`. The analysis, simulation and command-line parts of magsim are not included.
 
 The game's name, racers, card text, artwork and screens are original to this project.
+
+The title screen's alternate fonts in `web/assets/fonts` (Shrikhand, Monoton, Bungee Shade, Righteous, Lobster, Rye, Modak, Fascinate) are used under the SIL Open Font License 1.1. Their license texts are in `THIRD_PARTY_LICENSES/fonts`.

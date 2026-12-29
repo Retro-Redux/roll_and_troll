@@ -35,7 +35,6 @@ const state = {
 
 setSound(state.sound);
 setMusic(state.music);
-for (const type of ["pointerdown", "keydown"]) window.addEventListener(type, unlockAudio, { once: true });
 const pace = () => (state.fast ? 0.4 : 1);
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms * pace()));
 const esc = (text) => String(text).replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch]));
@@ -57,32 +56,91 @@ function speedButton() {
 }
 
 // --- screens -----------------------------------------------------------------
-// The first screen. Browsers only allow sound after a click, tap or key press, so this one asks for it
-// and the music starts as the menu opens. Drop a logo at web/assets/logo.png and it replaces the text title.
-// Each letter floats on its own rhythm, so the title drifts without one obvious repeating swing.
+// The first screen. Browsers only allow sound after a click, so the Start button is the one thing that
+// opens the menu and starts the music. Drop a logo at web/assets/logo.png and it appears above the title.
+// Easter egg: clicking the title gives it a random new font and a random new way of moving.
+const TITLE_FONTS = ["", "Shrikhand", "Monoton", "Bungee Shade", "Righteous", "Lobster", "Rye", "Modak", "Fascinate"];
+const TITLE_MOVES = ["drift", "wave", "swing", "jelly", "pulse", "hop", "twirl"];
+const titleLook = { font: 0, move: 0 };
+
 function titleLetters() {
   return [...GAME_NAME].map((letter, index) => {
     if (letter === " ") return "<i>&nbsp;</i>";
     const seed = Math.sin((index + 1) * 12.9898) * 43758.5453;
     const pick = (n) => { const v = Math.sin(seed + n * 78.233) * 43758.5453; return v - Math.floor(v); };
-    return `<i style="--bob:${(2.3 + pick(1) * 1.9).toFixed(2)}s;--tilt:${(3.1 + pick(2) * 2.6).toFixed(2)}s;--lift:${(5 + pick(3) * 9).toFixed(1)}px;--lean:${(1.5 + pick(4) * 3).toFixed(1)}deg;--wait:${(-pick(5) * 4).toFixed(2)}s">${esc(letter)}</i>`;
+    return `<i style="--n:${index};--bob:${(2.3 + pick(1) * 1.9).toFixed(2)}s;--tilt:${(3.1 + pick(2) * 2.6).toFixed(2)}s;--lift:${(5 + pick(3) * 9).toFixed(1)}px;--lean:${(1.5 + pick(4) * 3).toFixed(1)}deg;--wait:${(-pick(5) * 4).toFixed(2)}s">${esc(letter)}</i>`;
   }).join("");
+}
+
+function applyTitleLook() {
+  const word = app.querySelector(".title-word");
+  if (!word) return;
+  word.style.fontFamily = TITLE_FONTS[titleLook.font] ? `"${TITLE_FONTS[titleLook.font]}", var(--display)` : "";
+  word.dataset.move = TITLE_MOVES[titleLook.move];
+  fitTitle();
+  if (TITLE_FONTS[titleLook.font]) document.fonts.load(`40px "${TITLE_FONTS[titleLook.font]}"`).then(fitTitle, () => {});
+}
+
+// Some fonts are much wider than others: shrink the title until it fits the screen.
+function fitTitle() {
+  const word = app.querySelector(".title-word");
+  if (!word) return;
+  word.style.fontSize = "";
+  const room = window.innerWidth * 0.9;
+  if (word.offsetWidth > room) word.style.fontSize = `${parseFloat(getComputedStyle(word).fontSize) * room / word.offsetWidth}px`;
+}
+window.addEventListener("resize", fitTitle);
+
+// Both easter eggs ignore clicks until the last one has finished, so rapid clicking cannot pile up.
+let titleBusy = false;
+function titleCooldown(ms) {
+  if (titleBusy) return false;
+  titleBusy = true;
+  setTimeout(() => { titleBusy = false; }, ms);
+  return true;
+}
+
+// Clicking the background moves every rainbow band up by one, so the colours seem to climb.
+let rainbowStep = 0;
+function climbRainbow() {
+  const screen = app.querySelector(".title-screen");
+  if (!screen || !titleCooldown(520)) return;
+  rainbowStep += 1;
+  screen.style.setProperty("--shift", `${rainbowStep * 60}px`);
+  if (rainbowStep >= 6) {
+    // Six steps is one full cycle of colours: snap back to the start, which looks identical.
+    setTimeout(() => {
+      if (!screen.isConnected) return;
+      rainbowStep = 0;
+      screen.classList.add("no-ease");
+      screen.style.setProperty("--shift", "0px");
+      void screen.offsetWidth;
+      screen.classList.remove("no-ease");
+    }, 480);
+  }
+}
+
+function shuffleTitle() {
+  if (!titleCooldown(350)) return;
+  const other = (count, current) => (current + 1 + Math.floor(Math.random() * (count - 1))) % count;
+  titleLook.font = other(TITLE_FONTS.length, titleLook.font);
+  titleLook.move = other(TITLE_MOVES.length, titleLook.move);
+  applyTitleLook();
 }
 
 function renderTitle() {
   state.screen = "title";
-  app.innerHTML = `<main class="menu title-screen"><button class="title-start" data-action="enter" aria-label="Start ${esc(GAME_NAME)}">
-    <img class="title-logo" src="assets/logo.png" alt="${esc(GAME_NAME)}" hidden />
-    <span class="title-word" aria-hidden="true">${titleLetters()}</span>
-    <span class="title-tag">${esc(TAGLINE)}</span>
-    <span class="title-prompt">Click to start</span></button></main>`;
+  rainbowStep = 0;
+  app.innerHTML = `<main class="menu title-screen">
+    <img class="title-logo" src="assets/logo.png" alt="" hidden />
+    <h1><button class="title-word" data-action="title" aria-label="${esc(GAME_NAME)}">${titleLetters()}</button></h1>
+    <p class="title-tag">${esc(TAGLINE)}</p>
+    <button class="title-prompt" data-action="enter">Click to start</button></main>`;
   const logo = app.querySelector(".title-logo");
-  logo.addEventListener("load", () => { logo.hidden = false; app.querySelector(".title-word").hidden = true; });
-  app.querySelector(".title-start").focus();
+  logo.addEventListener("load", () => { logo.hidden = false; app.querySelector(".title-screen").classList.add("has-logo"); });
+  applyTitleLook();
+  app.querySelector(".title-prompt").focus();
 }
-window.addEventListener("keydown", (event) => {
-  if (state.screen === "title" && !event.metaKey && !event.ctrlKey && !event.altKey) { event.preventDefault(); sounds.click(); renderMenu(); }
-});
 
 function renderMenu() {
   state.screen = "menu";
@@ -403,6 +461,7 @@ function quit() {
 
 app.addEventListener("click", (event) => {
   const target = event.target.closest("button");
+  if (!target && state.screen === "title") return climbRainbow();
   if (!target) return;
   if (target.dataset.opponents) {
     const input = document.getElementById("name");
@@ -417,6 +476,8 @@ app.addEventListener("click", (event) => {
     store.set("rollandtroll-draft", state.draft ? "on" : "off");
     return renderMenu();
   }
+  if (target.dataset.action === "title") return shuffleTitle(); // silent: sound waits for Start
+  if (target.dataset.action === "enter") unlockAudio();
   if (target.classList.contains("draft-pick") || target.classList.contains("pick")) sounds.card(); else sounds.click();
   if (target.classList.contains("draft-pick")) return act("draft", target.dataset.card);
   if (target.dataset.decision) return act("decision", target.dataset.decision);
