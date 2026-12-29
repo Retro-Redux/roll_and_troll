@@ -237,7 +237,11 @@ button.card:hover, button.card:focus-visible { transform: translateY(-10px) rota
 @keyframes move-hop { 0%, 55%, 100% { translate: 0 0; rotate: 0deg; } 20% { translate: 0 -30px; rotate: -8deg; } 35% { translate: 0 0; rotate: 0deg; } 42% { translate: 0 -8px; } }
 @keyframes move-twirl { 0%, 60%, 100% { rotate: y 0deg; } 30% { rotate: y 360deg; } }
 .title-tag { padding: 6px 18px; border-radius: 999px; background: var(--ink); font-size: clamp(1rem, 2.2vw, 1.4rem); font-weight: 700; }
-.title-prompt { margin-top: 18px; padding: 14px 34px; border: 4px solid var(--ink); border-radius: 999px; background: var(--pink); color: #fff; cursor: pointer; font-family: var(--display); font-size: clamp(1.3rem, 3vw, 2rem); box-shadow: 0 7px 0 var(--ink); animation: title-pulse 1.2s ease-in-out infinite; }
+/* The button is one solid dark shape with the pink face laid on top of it, leaving a dark rim and a deeper dark
+   edge below. A border plus a box-shadow would be two shapes, and while the button scales a hairline of
+   background can show between them (seen in Firefox). */
+.title-prompt { position: relative; z-index: 0; margin-top: 18px; padding: 18px 38px 25px; border: 0; border-radius: 999px; background: var(--ink); color: #fff; cursor: pointer; font-family: var(--display); font-size: clamp(1.3rem, 3vw, 2rem); animation: title-pulse 1.2s ease-in-out infinite; }
+.title-prompt::before { content: ""; position: absolute; z-index: -1; inset: 4px 4px 11px; border-radius: 999px; background: var(--pink); }
 .title-prompt:focus-visible { outline: 4px solid #fff; outline-offset: 4px; }
 @keyframes title-pulse { 50% { transform: scale(1.07); } }
 @media (prefers-reduced-motion: reduce) { .title-word i, .title-logo, .title-prompt { animation: none !important; } }
