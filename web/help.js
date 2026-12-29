@@ -77,6 +77,7 @@ export function helpHtml(cast) {
 
 export function wireHelp(root) {
   const search = root.querySelector(".help-search");
+  const empty = root.querySelector(".help-empty");
   search?.addEventListener("input", () => {
     const words = search.value.toLowerCase().split(/\s+/).filter(Boolean);
     let shown = 0;
@@ -84,7 +85,7 @@ export function wireHelp(root) {
       entry.hidden = !words.every((word) => entry.dataset.text.includes(word));
       if (!entry.hidden) shown += 1;
     }
-    root.querySelector(".help-empty").hidden = shown > 0;
+    if (empty) empty.hidden = shown > 0;
   });
   for (const link of root.querySelectorAll(".help-nav a")) {
     link.addEventListener("click", (event) => { event.preventDefault(); root.querySelector(link.getAttribute("href"))?.scrollIntoView({ behavior: "smooth", block: "start" }); });

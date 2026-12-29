@@ -253,7 +253,7 @@ button.card:hover, button.card:focus-visible { transform: translateY(-10px) rota
 .help-nav a { padding: 4px 12px; border: 2px solid var(--ink); border-radius: 999px; background: var(--yellow); color: var(--ink); font-size: .9rem; text-decoration: none; }
 .help-steps, .help-list { margin: 0; padding-left: 22px; display: grid; gap: 8px; }
 .help-pair { display: grid; grid-template-columns: 96px 1fr; gap: 18px; align-items: start; }
-.help-pair .portrait { width: 96px; height: 96px; }
+.help-pair img, .help-pair .portrait { width: 96px; height: 96px; }
 .help-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 14px; margin-top: 12px; }
 .help-tiles div { display: grid; justify-items: center; gap: 4px; text-align: center; font-size: .95rem; }
 .help-tile { width: 84px; height: 84px; }
@@ -271,4 +271,4 @@ button.card:hover, button.card:focus-visible { transform: translateY(-10px) rota
 .help-racers p { margin: 2px 0 0; }
 .help-racers .fine { font-size: .93rem; opacity: .8; }
 .link-button { border: 0; background: none; color: var(--ink); font-weight: 700; text-decoration: underline; opacity: .75; }
-@media (max-width: 560px) { .help-words { grid-template-columns: 1fr; gap: 2px; } .help-words dd { margin-bottom: 8px; } .help-pair { grid-template-columns: 64px 1fr; } .help-pair .portrait { width: 64px; height: 64px; } .sheet-body { padding: 0 16px 20px; } }
+@media (max-width: 560px) { .help-words { grid-template-columns: 1fr; gap: 2px; } .help-words dd { margin-bottom: 8px; } .help-pair { grid-template-columns: 64px 1fr; } .help-pair img, .help-pair .portrait { width: 64px; height: 64px; } .sheet-body { padding: 0 16px 20px; } }

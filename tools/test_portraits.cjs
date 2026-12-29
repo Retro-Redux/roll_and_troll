@@ -15,7 +15,7 @@ async function check(browser) {
   });
   await page.goto(process.argv[2]);
   await page.locator('[data-action="enter"]').press("Enter", { timeout: 120000 });
-  await page.click('[data-action="gallery"]');
+  await page.locator('[data-action="gallery"]').press('Enter');
   const cards = page.locator(".card");
   assert.equal(await cards.count(), 36);
   assert.equal(sheets.size, 0);
@@ -50,7 +50,7 @@ async function check(browser) {
   await page.click('[data-action="menu"]');
   await page.click('[data-action="help"]');
   assert.equal(await page.locator(".help-racers article .portrait").count(), 36);
-  for (const host of [page.locator(".help-pair"), page.locator(".help-racers article").first()]) {
+  for (const host of [page.locator("#help-turn .help-pair"), page.locator(".help-racers article").first()]) {
     await host.hover();
     await host.locator(moving + "[x]").waitFor({ timeout: 5000 });
     await page.mouse.move(1, 1);

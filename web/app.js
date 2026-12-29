@@ -62,6 +62,7 @@ function cardHtml(id, { tag = "div", extra = "", badge = "" } = {}) {
 // --- pause menu, How to play, Credits: layered over whatever screen is showing ----------------
 const layer = document.createElement("div");
 layer.id = "layer";
+layer.hidden = true;
 document.body.appendChild(layer);
 let layerStack = [];
 
