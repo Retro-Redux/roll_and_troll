@@ -1,9 +1,30 @@
 // Each portrait has a square viewport, including the ones inside the SVG board.
 // The idle stays underneath so a missing or slow sheet never blanks the card.
-export function portrait(id, { label, token = false } = {}) {
+// Where each racer's face is in its 512px portrait: [centre x, centre y, size of the square to show].
+// Small round spots (board pieces, the racer list) zoom in on this so the racer is recognisable.
+const FACES = {
+  alchemist: [240, 220, 260], baba_yaga: [208, 250, 260], banana: [296, 230, 240], blimp: [314, 200, 260],
+  centaur: [212, 260, 300], cheerleader: [260, 250, 270], coach: [250, 200, 260], copycat: [238, 148, 230],
+  dicemonger: [256, 298, 270], duelist: [254, 238, 270], egg: [272, 288, 270], flip_flop: [220, 212, 300],
+  genius: [260, 226, 270], gunk: [248, 256, 270], hare: [276, 216, 300], heckler: [244, 140, 230],
+  huge_baby: [262, 216, 280], hypnotist: [240, 296, 270], inchworm: [390, 224, 240], lackey: [238, 204, 270],
+  leaptoad: [256, 150, 230], legs: [224, 150, 240], lovable_loser: [322, 184, 270], magician: [230, 234, 270],
+  mastermind: [250, 212, 280], mouth: [238, 252, 300], party_animal: [256, 232, 270], rocket_scientist: [284, 252, 270],
+  romantic: [252, 232, 270], scoocher: [260, 212, 260], sisyphus: [260, 260, 270], skipper: [308, 210, 250],
+  stickler: [256, 240, 270], suckerfish: [264, 220, 280], third_wheel: [302, 210, 250], twin: [230, 240, 270],
+};
+const DEFAULT_FACE = [256, 230, 300];
+
+function faceBox(id) {
+  const [x, y, size] = FACES[id] ?? DEFAULT_FACE;
+  const clamp = (centre) => Math.min(Math.max(centre - size / 2, 0), 512 - size);
+  return `${clamp(x)} ${clamp(y)} ${size} ${size}`;
+}
+
+export function portrait(id, { label, token = false, face = token } = {}) {
   const position = token ? 'x="-44" y="-44" width="88" height="88"' : "";
   const access = label ? 'tabindex="0" role="img"' : 'aria-hidden="true"';
-  return `<svg class="portrait" data-racer="${id}" viewBox="0 0 512 512" ${position} ${access}>
+  return `<svg class="portrait" data-racer="${id}" viewBox="${face ? faceBox(id) : "0 0 512 512"}" ${position} ${access}>
     ${label ? `<title>${label}</title>` : ""}
     <image href="assets/racers/${id}-idle.webp" width="512" height="512"/>
   </svg>`;

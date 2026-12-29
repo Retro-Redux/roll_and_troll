@@ -309,7 +309,7 @@ function renderLineup(view) {
     row.classList.toggle("active", seat.idx === state.turn);
     if (row.dataset.racer !== seat.card) {
       row.dataset.racer = seat.card;
-      row.innerHTML = `<summary><i style="background:${PLAYER_COLORS[seat.player]}"></i>${portrait(seat.card)}
+      row.innerHTML = `<summary><i style="background:${PLAYER_COLORS[seat.player]}"></i>${portrait(seat.card, { face: true })}
       <span><strong>${esc(racer.name)}</strong><small></small></span><em></em></summary>
       <p><b>${esc(racer.power)}.</b> ${esc(racer.summary)} ${esc(racer.details)}</p>`;
     }
