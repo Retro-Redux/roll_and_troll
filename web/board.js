@@ -1,0 +1,106 @@
+// The flat board: every space the same size, seen from straight above, with pieces drawn to scale.
+const CELL = 100;
+export const COLS = 13;
+export const ROWS = 5;
+export const PLAYER_COLORS = ["#ff3d7f", "#19b5fe", "#ffc914", "#3ecf6e", "#a45cff", "#ff8a1f"];
+const SPACE_COLORS = ["#ff5fa2", "#ffd23f", "#4cd187", "#4aa8ff", "#ff9140"];
+
+/** Grid cell for a track position. 0 is Start, `length` is the finish. */
+export function cellOf(position) {
+  if (position <= 12) return [position, 0];
+  if (position <= 15) return [12, position - 12];
+  if (position <= 28) return [12 - (position - 16), 4];
+  return [0, 4 - (position - 28)];
+}
+
+function centre(position) {
+  const [col, row] = cellOf(position);
+  return [col * CELL + CELL / 2, row * CELL + CELL / 2];
+}
+
+function tileMark(tile, x, y) {
+  if (!tile) return "";
+  if (tile.kind === "trip") return `<text class="tile-mark" x="${x}" y="${y + 9}">TRIP</text>`;
+  if (tile.kind === "star") return `<path class="tile-star" transform="translate(${x} ${y})" d="M0 -30 9 -10 31 -8 14 7 19 29 0 17 -19 29 -14 7 -31 -8 -9 -10z"/><text class="tile-num" x="${x}" y="${y + 8}">${tile.amount}</text>`;
+  const forward = tile.amount > 0;
+  return `<text class="tile-mark" x="${x}" y="${y + 9}">${forward ? "+" : "−"}${Math.abs(tile.amount)}</text><text class="tile-sub" x="${x}" y="${y + 34}">${forward ? "ahead" : "back"}</text>`;
+}
+
+export function boardSvg(race) {
+  let spaces = "";
+  for (let position = 0; position <= race.length; position += 1) {
+    const [col, row] = cellOf(position);
+    const x = col * CELL, y = row * CELL;
+    const tile = race.tiles[position];
+    const fill = position === 0 ? "#fff7e0" : position === race.length ? "#1b1b2f" : SPACE_COLORS[(position - 1) % SPACE_COLORS.length];
+    spaces += `<rect class="space" data-pos="${position}" x="${x + 3}" y="${y + 3}" width="${CELL - 6}" height="${CELL - 6}" rx="14" fill="${fill}"/>`;
+    if (position === 0) spaces += `<text class="tile-mark start" x="${x + 50}" y="${y + 92}">START</text>`;
+    else if (position === race.length) spaces += `<text class="tile-mark finish" x="${x + 50}" y="${y + 58}">FINISH</text>`;
+    else if (tile) spaces += tileMark(tile, x + 50, y + 50);
+    else spaces += `<text class="space-num" x="${x + 14}" y="${y + 26}">${position}</text>`;
+  }
+  return `<svg class="board" viewBox="0 0 ${COLS * CELL} ${ROWS * CELL}" role="img" aria-label="Race track">
+    <rect class="board-base" x="0" y="0" width="${COLS * CELL}" height="${ROWS * CELL}" rx="26"/>
+    <rect class="infield" x="${CELL + 6}" y="${CELL + 6}" width="${(COLS - 2) * CELL - 12}" height="${(ROWS - 2) * CELL - 12}" rx="20"/>
+    ${spaces}<g class="pieces"></g></svg>`;
+}
+
+/** Where each piece sits, sharing a space evenly when several racers are on it. */
+export function layoutPieces(racers, length) {
+  const groups = new Map();
+  for (const racer of racers) {
+    if (racer.pos == null) continue;
+    const position = Math.min(racer.pos, length);
+    if (!groups.has(position)) groups.set(position, []);
+    groups.get(position).push(racer.idx);
+  }
+  const placed = new Map();
+  for (const [position, members] of groups) {
+    const [cx, cy] = centre(position);
+    const count = members.length;
+    const radius = count === 1 ? 38 : count === 2 ? 24 : count <= 4 ? 22 : 16;
+    members.forEach((idx, slot) => {
+      let dx = 0, dy = 0;
+      if (count === 2) dx = slot === 0 ? -24 : 24;
+      else if (count > 2) {
+        const perRow = count <= 4 ? 2 : 3;
+        const rows = Math.ceil(count / perRow);
+        const gap = count <= 4 ? 46 : 32;
+        dx = ((slot % perRow) - (perRow - 1) / 2) * gap;
+        dy = (Math.floor(slot / perRow) - (rows - 1) / 2) * gap;
+      }
+      placed.set(idx, { x: cx + dx, y: cy + dy, radius });
+    });
+  }
+  return placed;
+}
+
+/** Light up the space a piece is about to move to, or clear the light with `null`. */
+export function markSpace(svg, position) {
+  for (const space of svg.querySelectorAll(".space.target")) space.classList.remove("target");
+  if (position != null) svg.querySelector(`.space[data-pos="${position}"]`)?.classList.add("target");
+}
+
+export function drawPieces(svg, racers, lineup, length, highlight, roll = null) {
+  const layer = svg.querySelector(".pieces");
+  const placed = layoutPieces(racers, length);
+  for (const racer of racers) {
+    let piece = layer.querySelector(`[data-idx="${racer.idx}"]`);
+    if (!piece) {
+      const seat = lineup.find((entry) => entry.idx === racer.idx);
+      piece = document.createElementNS("http://www.w3.org/2000/svg", "g");
+      piece.setAttribute("class", "piece");
+      piece.dataset.idx = racer.idx;
+      piece.innerHTML = `<circle class="piece-ring" r="50" fill="${PLAYER_COLORS[seat?.player ?? 0]}"/><image href="assets/racers/${racer.card}.svg" x="-44" y="-44" width="88" height="88"/><text class="piece-flag" y="-34"></text><text class="piece-roll" y="-64"></text>`;
+      layer.appendChild(piece);
+    }
+    const spot = placed.get(racer.idx);
+    piece.classList.toggle("gone", !spot);
+    piece.classList.toggle("tripped", !!racer.tripped);
+    piece.classList.toggle("active", racer.idx === highlight);
+    piece.querySelector(".piece-flag").textContent = racer.place ? (racer.place === 1 ? "1st" : "2nd") : racer.tripped ? "×" : "";
+    piece.querySelector(".piece-roll").textContent = roll && roll.racer === racer.idx ? roll.text : "";
+    if (roll && roll.racer === racer.idx) layer.appendChild(piece);
+    if (spot) piece.style.transform = `translate(${spot.x}px, ${spot.y}px) scale(${spot.radius / 50})`;
+  }
+}

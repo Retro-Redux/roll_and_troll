@@ -1,0 +1,85 @@
+"""HTTP API and static site for the game."""
+from __future__ import annotations
+
+import time
+from pathlib import Path
+from typing import Any
+
+from fastapi import FastAPI, HTTPException
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
+
+from derby.cast import CAST
+from derby.match import Match
+
+WEB_ROOT = Path(__file__).resolve().parents[3] / "web"
+IDLE_SECONDS = 2 * 60 * 60
+
+app = FastAPI(title="Roll & Troll")
+matches: dict[str, Match] = {}
+
+
+class NewMatch(BaseModel):
+    name: str = Field(default="Player", max_length=24)
+    opponents: int = Field(default=3, ge=1, le=5)
+
+
+class Action(BaseModel):
+    type: str
+    value: Any = None
+
+
+def _sweep() -> None:
+    now = time.monotonic()
+    for match_id, match in list(matches.items()):
+        if now - match.touched > IDLE_SECONDS:
+            match.close()
+            del matches[match_id]
+
+
+def _match(match_id: str) -> Match:
+    match = matches.get(match_id)
+    if match is None:
+        raise HTTPException(status_code=404, detail="That game no longer exists.")
+    return match
+
+
+@app.get("/api/cast")
+def cast() -> dict[str, dict[str, str]]:
+    return {racer_id: {key: entry[key] for key in ("name", "power", "summary", "details")}
+            for racer_id, entry in CAST.items()}
+
+
+@app.post("/api/match")
+def new_match(body: NewMatch) -> dict[str, Any]:
+    _sweep()
+    match = Match(body.name.strip(), body.opponents)
+    matches[match.id] = match
+    match.start()
+    return match.view()
+
+
+@app.get("/api/match/{match_id}")
+def get_match(match_id: str, since: int = 0) -> dict[str, Any]:
+    return _match(match_id).view(max(0, since))
+
+
+@app.post("/api/match/{match_id}/act")
+def act(match_id: str, action: Action) -> dict[str, Any]:
+    match = _match(match_id)
+    try:
+        match.act(action.type, action.value)
+    except ValueError as error:
+        raise HTTPException(status_code=409, detail=str(error)) from error
+    return {"ok": True}
+
+
+@app.delete("/api/match/{match_id}")
+def leave(match_id: str) -> dict[str, Any]:
+    match = matches.pop(match_id, None)
+    if match:
+        match.close()
+    return {"ok": True}
+
+
+app.mount("/", StaticFiles(directory=WEB_ROOT, html=True), name="web")
