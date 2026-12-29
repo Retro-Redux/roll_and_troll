@@ -59,9 +59,10 @@ h1, h2, p { margin: 0; }
 .card { position: relative; display: flex; flex-direction: column; aspect-ratio: 5 / 7; padding: 10px; gap: 4px; text-align: center; color: var(--ink);
   border: 1px solid #c9bfa3; border-radius: 14px; background: linear-gradient(160deg, #fffdf5, #f6eed8);
   box-shadow: inset 0 0 0 5px #fff, inset 0 0 0 6px #e2d6b5, 0 2px 0 #b9ad8c, 0 10px 18px #0006; }
-.card-art { display: grid; flex: 0 0 44%; min-height: 0; place-items: center; padding: 6px; border: 2px solid var(--ink); border-radius: 9px; overflow: hidden; background: repeating-radial-gradient(circle at 50% 50%, #ffe9a8 0 14px, #ffd9e6 14px 28px, #d6f3ff 28px 42px); }
-.card-art { position: relative; }
-.card-art img { position: absolute; inset: 6px; width: calc(100% - 12px); height: calc(100% - 12px); object-fit: contain; }
+.portrait { display: block; overflow: hidden; }
+.portrait:focus-visible, .card:focus-visible, .podium-step:focus-visible { outline: 3px solid var(--yellow); outline-offset: 3px; }
+.card-art { width: 100%; aspect-ratio: 1; flex: none; border: 2px solid var(--ink); border-radius: 9px; overflow: hidden; }
+.card-art .portrait { width: 100%; height: 100%; }
 .card-name { margin-top: 4px; font-family: var(--display); font-size: 1.5rem; line-height: 1.1; }
 .card-power { color: #b3123f; font-size: .82rem; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; }
 .card-text { font-size: 1rem; line-height: 1.3; }
@@ -88,7 +89,7 @@ button.card:hover, button.card:focus-visible { transform: translateY(-10px) rota
 .piece.gone { display: none; }
 .piece-ring { stroke: var(--ink); stroke-width: 5; }
 .piece.active .piece-ring { stroke: #fff; stroke-width: 8; }
-.piece.tripped image { transform: rotate(90deg); }
+.piece.tripped g { transform: rotate(90deg); }
 .piece-flag { fill: #fff; stroke: var(--ink); stroke-width: 5; paint-order: stroke fill; text-anchor: middle; font: 900 26px "Trebuchet MS", sans-serif; }
 .infield-ui { position: absolute; left: 9%; right: 9%; top: 23%; bottom: 23%; display: grid; grid-template-rows: auto 1fr; gap: 6px; }
 .infield-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
@@ -108,7 +109,7 @@ button.card:hover, button.card:focus-visible { transform: translateY(-10px) rota
 .status.power { color: #7a1fd1; } .status.trip { color: #b3123f; } .status.finish { color: #0a7d3c; }
 .choices { display: flex; gap: 8px; flex-wrap: wrap; }
 .choice { display: inline-flex; min-height: 42px; padding: 4px 14px; gap: 8px; align-items: center; border: 3px solid var(--ink); border-radius: 999px; background: var(--yellow); font-weight: 800; }
-.choice img { width: 30px; height: 30px; }
+.choice .portrait { width: 30px; height: 30px; }
 .choice:hover { background: #ffe066; }
 .results { display: grid; flex: 1 1 100%; margin: 0; padding: 0; gap: 2px 18px; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); list-style: none; font-size: .85rem; }
 .results li { display: flex; gap: 6px; justify-content: space-between; border-bottom: 2px dotted #1b1b2f44; }
@@ -118,7 +119,7 @@ button.card:hover, button.card:focus-visible { transform: translateY(-10px) rota
 .seat summary { display: grid; padding: 6px 10px; grid-template-columns: 12px 38px 1fr auto; gap: 8px; align-items: center; cursor: pointer; list-style: none; }
 .seat summary::-webkit-details-marker { display: none; }
 .seat summary i { width: 12px; height: 34px; border: 2px solid var(--ink); border-radius: 6px; }
-.seat summary img { width: 38px; height: 38px; }
+.seat summary .portrait { width: 38px; height: 38px; }
 .seat summary span { display: grid; min-width: 0; }
 .seat small { opacity: .7; font-size: .7rem; }
 .seat em { font-style: normal; font-size: .7rem; font-weight: 800; }
@@ -156,7 +157,7 @@ button.card:hover, button.card:focus-visible { transform: translateY(-10px) rota
 .team strong { display: flex; gap: 8px; align-items: center; font-size: .85rem; }
 .team i { width: 14px; height: 14px; border: 2px solid var(--ink); border-radius: 50%; }
 .team span { display: flex; gap: 4px; }
-.team img, .team b { width: 36px; height: 36px; border-radius: 50%; }
+.team .portrait, .team b { width: 36px; height: 36px; border-radius: 50%; }
 .team b { border: 2px dashed #1b1b2f55; }
 @media (max-width: 900px) { .draft { grid-template-columns: 1fr; } .teams { position: static; order: -1; } }
 
@@ -166,7 +167,7 @@ button.card:hover, button.card:focus-visible { transform: translateY(-10px) rota
 .podium-card h2 { font-family: var(--display); }
 .podium-steps { display: flex; width: 100%; gap: 10px; align-items: end; justify-content: center; }
 .podium-step { display: grid; flex: 1; max-width: 150px; gap: 2px; justify-items: center; text-align: center; font-size: .8rem; }
-.podium-step img { width: 62px; height: 62px; }
+.podium-step .portrait { width: 62px; height: 62px; }
 .podium-step small { opacity: .7; font-size: .7rem; }
 .podium-points { display: grid; min-height: 44px; gap: 2px; align-content: end; }
 .podium-points em { padding: 1px 8px; border-radius: 999px; background: var(--yellow); font-style: normal; font-weight: 800; font-size: .72rem; animation: land .3s ease-out; }
@@ -181,7 +182,7 @@ button.card:hover, button.card:focus-visible { transform: translateY(-10px) rota
 .breakdown thead th { font-size: .7rem; text-transform: uppercase; letter-spacing: .05em; }
 .breakdown tbody th i { display: inline-block; width: 12px; height: 12px; margin-right: 6px; border: 2px solid var(--ink); border-radius: 50%; }
 .breakdown td:not(.total) { display: table-cell; }
-.breakdown td img { width: 34px; height: 34px; float: left; margin: 0 8px 0 0; }
+.breakdown td .portrait { width: 34px; height: 34px; float: left; margin: 0 8px 0 0; }
 .breakdown td span { display: block; font-weight: 700; white-space: nowrap; }
 .breakdown td small { display: block; opacity: .75; white-space: nowrap; }
 .breakdown .total { font-family: var(--display); font-size: 1.5rem; text-align: right; }
@@ -252,7 +253,7 @@ button.card:hover, button.card:focus-visible { transform: translateY(-10px) rota
 .help-nav a { padding: 4px 12px; border: 2px solid var(--ink); border-radius: 999px; background: var(--yellow); color: var(--ink); font-size: .9rem; text-decoration: none; }
 .help-steps, .help-list { margin: 0; padding-left: 22px; display: grid; gap: 8px; }
 .help-pair { display: grid; grid-template-columns: 96px 1fr; gap: 18px; align-items: start; }
-.help-pair img { width: 96px; height: 96px; }
+.help-pair img, .help-pair .portrait { width: 96px; height: 96px; }
 .help-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 14px; margin-top: 12px; }
 .help-tiles div { display: grid; justify-items: center; gap: 4px; text-align: center; font-size: .95rem; }
 .help-tile { width: 84px; height: 84px; }
@@ -264,10 +265,10 @@ button.card:hover, button.card:focus-visible { transform: translateY(-10px) rota
 .help-racers { display: grid; gap: 10px; margin-top: 12px; }
 .help-racers article { display: grid; grid-template-columns: 56px 1fr; gap: 12px; padding: 10px 12px; border: 2px solid #1b1b2f33; border-radius: 14px; background: #fff; }
 .help-racers article[hidden] { display: none; }
-.help-racers img { width: 56px; height: 56px; }
+.help-racers .portrait { width: 56px; height: 56px; }
 .help-racers h4 { margin: 0; font-family: var(--display); font-size: 1.15rem; }
 .help-racers h4 small { margin-left: 6px; color: #b3123f; font: 800 .72rem/1 inherit; font-family: inherit; letter-spacing: .05em; text-transform: uppercase; }
 .help-racers p { margin: 2px 0 0; }
 .help-racers .fine { font-size: .93rem; opacity: .8; }
 .link-button { border: 0; background: none; color: var(--ink); font-weight: 700; text-decoration: underline; opacity: .75; }
-@media (max-width: 560px) { .help-words { grid-template-columns: 1fr; gap: 2px; } .help-words dd { margin-bottom: 8px; } .help-pair { grid-template-columns: 64px 1fr; } .help-pair img { width: 64px; height: 64px; } .sheet-body { padding: 0 16px 20px; } }
+@media (max-width: 560px) { .help-words { grid-template-columns: 1fr; gap: 2px; } .help-words dd { margin-bottom: 8px; } .help-pair { grid-template-columns: 64px 1fr; } .help-pair img, .help-pair .portrait { width: 64px; height: 64px; } .sheet-body { padding: 0 16px 20px; } }

@@ -36,11 +36,12 @@ Then open http://localhost:8000.
 | `web/config.js` | The game's name and tagline, in one place |
 | `web/dice.js` | How a dice roll is shown, separate so it can be restyled on its own |
 | `web/board.js` | The flat board, drawn top-down with pieces to scale |
-| `web/assets/` | Racer and chip art. Replace any file with your own, keeping the file name |
+| `web/assets/` | Racer portraits, animation sheets, fonts and scoring chips |
+| `web/portraits.js` | Shared racer artwork and hover controls |
 | `server/src/derby/` | The play layer: match flow, the person's turns and choices, the HTTP API |
 | `server/src/derby/cast.json` | Racer names, power titles and card text |
 | `server/src/magsim/` | The rules engine (third-party, see below) |
-| `tools/make_art.py` | Draws the placeholder art. Run `make art` to regenerate it |
+| `tools/make_art.py` | Regenerates the legacy SVG placeholders and chips. Leaves WebP artwork untouched |
 
 ## Tests
 
@@ -57,3 +58,20 @@ The rules engine in `server/src/magsim` is from [pschonev/magsim](https://github
 The game's name, racers, card text, artwork and screens are original to this project.
 
 The title screen's alternate fonts in `web/assets/fonts` (Shrikhand, Monoton, Bungee Shade, Righteous, Lobster, Rye, Modak, Fascinate) are used under the SIL Open Font License 1.1. Their license texts are in `THIRD_PARTY_LICENSES/fonts`.
+
+## Racer artwork
+
+Use each key from `server/src/derby/cast.json` as the filename stem in
+`web/assets/racers/`. The game displays `<id>-idle.webp` (512 × 512) and
+loads `<id>.webp` on demand. The sheet contains four columns and two rows
+of 512 × 512 frames in reading order. Hover, keyboard focus or touch plays
+one loop per second until you leave. Reduced motion keeps the idle portrait.
+Peacock uses `hare` and Stunt Double uses `twin`.
+
+With Playwright and its browsers installed, run the following against a
+running local game to check all 36 cards and the playback controls.
+
+```
+node tools/test_portraits.cjs http://localhost:8000 chromium
+node tools/test_portraits.cjs http://localhost:8000 firefox
+```

@@ -1,3 +1,5 @@
+import { portrait } from "./portraits.js";
+
 // The flat board: every space the same size, seen from straight above, with pieces drawn to scale.
 const CELL = 100;
 export const COLS = 13;
@@ -40,6 +42,7 @@ export function boardSvg(race) {
     else spaces += `<text class="space-num" x="${x + 14}" y="${y + 26}">${position}</text>`;
   }
   return `<svg class="board" viewBox="0 0 ${COLS * CELL} ${ROWS * CELL}" role="img" aria-label="Race track">
+    <defs><clipPath id="token-circle"><circle r="44"/></clipPath></defs>
     <rect class="board-base" x="0" y="0" width="${COLS * CELL}" height="${ROWS * CELL}" rx="26"/>
     <rect class="infield" x="${CELL + 6}" y="${CELL + 6}" width="${(COLS - 2) * CELL - 12}" height="${(ROWS - 2) * CELL - 12}" rx="20"/>
     ${spaces}<g class="pieces"></g></svg>`;
@@ -91,7 +94,7 @@ export function drawPieces(svg, racers, lineup, length, highlight, roll = null) 
       piece = document.createElementNS("http://www.w3.org/2000/svg", "g");
       piece.setAttribute("class", "piece");
       piece.dataset.idx = racer.idx;
-      piece.innerHTML = `<circle class="piece-ring" r="50" fill="${PLAYER_COLORS[seat?.player ?? 0]}"/><image href="assets/racers/${racer.card}.svg" x="-44" y="-44" width="88" height="88"/><text class="piece-flag" y="-34"></text><text class="piece-roll" y="-64"></text>`;
+      piece.innerHTML = `<circle class="piece-ring" r="50" fill="${PLAYER_COLORS[seat?.player ?? 0]}"/><g clip-path="url(#token-circle)">${portrait(racer.card, { token: true })}</g><text class="piece-flag" y="-34"></text><text class="piece-roll" y="-64"></text>`;
       layer.appendChild(piece);
     }
     const spot = placed.get(racer.idx);
