@@ -19,6 +19,15 @@ async function check(browser) {
   const cards = page.locator(".card");
   assert.equal(await cards.count(), 36);
   assert.equal(sheets.size, 0);
+  await page.evaluate(() => document.fonts.ready);
+  assert.match(await cards.first().evaluate(el => getComputedStyle(el, "::before").backgroundImage), /cards\/frame\.webp/);
+  for (const width of [390, 768, 1440]) {
+    await page.setViewportSize({ width, height: 960 });
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    const overflow = await page.locator(".card-name, .card-power, .card-text").evaluateAll(labels =>
+      labels.filter(el => el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight).map(el => el.textContent));
+    assert.deepEqual(overflow, []);
+  }
   const moving = ".portrait image:nth-of-type(2)";
   for (const card of await cards.all()) {
     await card.locator(".card-name").hover();
@@ -60,8 +69,20 @@ async function check(browser) {
   assert.equal(await page.locator(".help-racers article:visible").count(), 1);
   await page.keyboard.press("Escape");
   assert.equal(await page.locator(".sheet:visible").count(), 0);
+  await page.click('[data-draft="off"]');
+  await page.click('[data-action="start"]');
+  await page.waitForSelector(".hand .pick");
+  await page.waitForFunction(() => document.getAnimations().every(a => a.animationName !== "deal"));
+  const hand = await cards.evaluateAll(els => els.map(el => {
+    const back = getComputedStyle(el, "::after");
+    return { top: el.offsetTop, image: back.backgroundImage, hidden: back.visibility === "hidden" };
+  }));
+  assert.equal(hand.length, 5);
+  assert.ok(hand.every(card => card.top === hand[0].top && card.hidden && card.image.includes("cards/back.webp")));
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  assert.equal(await cards.first().evaluate(el => getComputedStyle(el, "::after").animationName), "none");
   assert.deepEqual(errors, []);
-  console.log("36 racers, lazy loading, hover reset, keyboard loop and reduced motion passed");
+  console.log("Card frame, back, 36 racers, lazy loading, hover reset, keyboard loop and reduced motion passed");
 }
 
 (async () => {

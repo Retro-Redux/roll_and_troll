@@ -231,11 +231,26 @@ function renderMenu() {
   </main>`;
 }
 
+// The ribbon and rules box have fixed bounds in the printed frame. Shrink
+// only overflowing labels, measuring all cards together on each pass.
+function fitCards() {
+  let labels = [...app.querySelectorAll(".card-name, .card-power, .card-text")];
+  for (const label of labels) label.style.removeProperty("font-size");
+  for (let step = 1; labels.length && step <= 12; step++) {
+    labels = labels.filter(el => el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight);
+    const sizes = labels.map(el => parseFloat(getComputedStyle(el).fontSize) * 0.96);
+    labels.forEach((el, i) => { el.style.fontSize = sizes[i] + "px"; });
+  }
+}
+window.addEventListener("resize", fitCards);
+document.fonts.addEventListener("loadingdone", fitCards);
+
 function renderGallery() {
   state.screen = "gallery";
   app.innerHTML = `<main class="page"><header class="page-head"><h2>The racers</h2><button class="chip-button" data-action="menu">Back</button></header>
     ${[["base", "The first set"], ["second", SECOND_SET_NAME]].map(([set, title]) => `<h3 class="set-head">${esc(title)}</h3>
     <div class="card-grid">${Object.keys(state.cast).filter((id) => state.cast[id].set === set).map((id) => cardHtml(id)).join("")}</div>`).join("")}</main>`;
+  fitCards();
 }
 
 function scoreboard(view) {
@@ -262,6 +277,7 @@ function renderDraft(view) {
     <div class="draft"><div class="card-grid pool">${draft.pool.map((id) => cardHtml(id, mine ? { tag: "button", extra: "draft-pick" } : {})).join("")}</div>
     <aside class="teams">${view.players.map((player) => `<div class="team ${player.id === draft.picker ? "active" : ""}"><strong><i style="background:${PLAYER_COLORS[player.id]}"></i>${esc(player.name)}${player.human ? " (you)" : ""}</strong>
       <span>${draft.teams[player.id].map((id) => portrait(id, { label: esc(state.cast[id].name) })).join("")}${"<b></b>".repeat(draft.size - draft.teams[player.id].length)}</span></div>`).join("")}</aside></div></main>`;
+  fitCards();
 }
 
 function renderSelect(view) {
@@ -280,6 +296,7 @@ function renderSelect(view) {
     <div class="card-grid hand">${view.hand.map((id) => me.used.includes(id)
       ? cardHtml(id, { extra: "spent", badge: "Already raced" })
       : cardHtml(id, { tag: "button", extra: "pick" })).join("")}</div></main>`;
+  fitCards();
 }
 
 function renderRace(view) {

@@ -56,20 +56,25 @@ h1, h2, p { margin: 0; }
 /* Cards: sized and shaped like real playing cards */
 .card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 22px; }
 .card-grid.hand { grid-template-columns: repeat(auto-fit, minmax(205px, 240px)); justify-content: center; }
-.card { position: relative; display: flex; flex-direction: column; aspect-ratio: 5 / 7; padding: 10px; gap: 4px; text-align: center; color: var(--ink);
-  border: 1px solid #c9bfa3; border-radius: 14px; background: linear-gradient(160deg, #fffdf5, #f6eed8);
-  box-shadow: inset 0 0 0 5px #fff, inset 0 0 0 6px #e2d6b5, 0 2px 0 #b9ad8c, 0 10px 18px #0006; }
+@media (min-width: 1153px) { .card-grid.hand { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+.card { position: relative; container-type: inline-size; width: 100%; aspect-ratio: 5 / 7; padding: 0; border: 0;
+  border-radius: 5% / 3.6%; text-align: center; color: #120c0a; background: var(--cream); box-shadow: 0 3px 0 #100827, 0 10px 18px #0006; }
+/* The transparent window sits over the square portrait, masking its corners. */
+.card::before, .hand .card::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; background: url("assets/cards/frame.webp") center / cover; }
+.card::before { z-index: 1; }
+.card-art { position: absolute; width: 68.2%; top: 8%; left: 15.8%; aspect-ratio: 1; }
+.card-art .portrait { width: 100%; height: 100%; }
 .portrait { display: block; overflow: hidden; }
 .portrait:focus-visible, .card:focus-visible, .podium-step:focus-visible { outline: 3px solid var(--yellow); outline-offset: 3px; }
-.card-art { width: 100%; aspect-ratio: 1; flex: none; border: 2px solid var(--ink); border-radius: 9px; overflow: hidden; }
-.card-art .portrait { width: 100%; height: 100%; }
-.card-name { margin-top: 4px; font-family: var(--display); font-size: 1.5rem; line-height: 1.1; }
-.card-power { color: #b3123f; font-size: .82rem; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; }
-.card-text { font-size: 1rem; line-height: 1.3; }
-.card-badge { position: absolute; top: 34%; left: 50%; padding: 4px 12px; border: 3px solid var(--ink); border-radius: 8px; background: var(--ink); color: #fff; font-size: .72rem; font-weight: 800; white-space: nowrap; transform: translate(-50%, -50%) rotate(-8deg); }
+.card-name, .card-power, .card-text { position: absolute; z-index: 1; display: grid; place-items: center; left: 10%; width: 80%; }
+.card-name, .card-power { font: 6cqw/1 Shrikhand, var(--display); white-space: nowrap; }
+.card-name { left: 13%; width: 74%; top: 59.7%; height: 9.3%; font-size: 10cqw; padding-top: 1%; }
+.card-power { top: 73%; height: 5%; color: #782041; }
+.card-text { top: 78%; height: 15.5%; font: bold 4.6cqw/1.12 Arial, sans-serif; text-wrap: balance; }
+.card-badge { z-index: 1; position: absolute; top: 34%; left: 50%; padding: 4px 12px; border: 3px solid var(--ink); border-radius: 8px; background: var(--ink); color: #fff; font-size: .72rem; font-weight: 800; white-space: nowrap; transform: translate(-50%, -50%) rotate(-8deg); }
 .card.spent { filter: grayscale(1); opacity: .6; }
 button.card { transition: transform .15s, box-shadow .15s; }
-button.card:hover, button.card:focus-visible { transform: translateY(-10px) rotate(-1.5deg); box-shadow: inset 0 0 0 5px #fff, inset 0 0 0 6px var(--pink), 0 2px 0 #b9ad8c, 0 22px 26px #0008; }
+button.card:hover, button.card:focus-visible { transform: translateY(-10px) rotate(-1.5deg); box-shadow: 0 0 0 3px var(--pink), 0 2px 0 #b9ad8c, 0 22px 26px #0008; }
 
 /* Race table */
 .race { padding-top: 34px !important; display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 18px; padding: 18px; align-items: start; }
@@ -140,17 +145,19 @@ button.card:hover, button.card:focus-visible { transform: translateY(-10px) rota
 .board-wrap.shake { animation: shake .45s; }
 @keyframes shake { 20% { transform: translate(-6px, 3px); } 40% { transform: translate(6px, -3px); } 60% { transform: translate(-4px, -2px); } 80% { transform: translate(3px, 2px); } }
 /* Dealt cards slide in and settle slightly tilted, like cards put down by hand */
-.hand .card { animation: deal .45s cubic-bezier(.2, .9, .3, 1.2) both; }
+.hand .card { animation: deal .55s ease-in-out backwards; }
+.hand .card::after { z-index: 2; background-image: url("assets/cards/back.webp"); visibility: hidden;
+  animation: reveal .55s step-end both; animation-delay: inherit; }
+@keyframes reveal { from { visibility: visible; } 55%, to { visibility: hidden; } }
 .hand .card:nth-child(odd) { --tilt: -1.6deg; } .hand .card:nth-child(even) { --tilt: 1.4deg; }
 .hand .card:nth-child(2) { animation-delay: .07s; } .hand .card:nth-child(3) { animation-delay: .14s; } .hand .card:nth-child(4) { animation-delay: .21s; } .hand .card:nth-child(5) { animation-delay: .28s; }
 .hand .card { rotate: var(--tilt, 0deg); }
-@keyframes deal { from { opacity: 0; transform: translate(-40vw, -30vh) rotate(-25deg); } }
-@media (prefers-reduced-motion: reduce) { .hand .card, .seat.pulse, .board-wrap.shake { animation: none; } }
+@keyframes deal { from { opacity: 0; transform: translate(-40vw, -30vh) rotate(-25deg); } 55% { transform: perspective(800px) rotateY(90deg); } to { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .hand .card, .hand .card::after, .seat.pulse, .board-wrap.shake { animation: none; } }
 
 /* Draft */
 .draft { display: grid; grid-template-columns: minmax(0, 1fr) 250px; gap: 24px; align-items: start; }
 .card-grid.pool { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 16px; }
-.pool .card-name { font-size: 1.2rem; } .pool .card-text { font-size: .84rem; } .pool .card-power { font-size: .72rem; }
 .teams { position: sticky; top: 16px; display: grid; gap: 8px; }
 .team { display: grid; padding: 10px 12px; gap: 6px; border: 3px solid var(--ink); border-radius: 14px; background: var(--paper); color: var(--ink); }
 .team.active { background: var(--yellow); box-shadow: 0 4px 0 var(--ink); }
@@ -158,7 +165,7 @@ button.card:hover, button.card:focus-visible { transform: translateY(-10px) rota
 .team i { width: 14px; height: 14px; border: 2px solid var(--ink); border-radius: 50%; }
 .team span { display: flex; gap: 4px; }
 .team .portrait, .team b { width: 36px; height: 36px; border-radius: 50%; }
-.team b { border: 2px dashed #1b1b2f55; }
+.team b { border-radius: 0; background: url("assets/cards/back.webp") center / contain no-repeat; }
 @media (max-width: 900px) { .draft { grid-template-columns: 1fr; } .teams { position: static; order: -1; } }
 
 /* Podium */
