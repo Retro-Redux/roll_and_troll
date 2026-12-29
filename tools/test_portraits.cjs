@@ -46,6 +46,20 @@ async function check(browser) {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await first.hover();
   assert.equal(await page.locator(moving).count(), 0);
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.click('[data-action="menu"]');
+  await page.click('[data-action="help"]');
+  assert.equal(await page.locator(".help-racers article .portrait").count(), 36);
+  for (const host of [page.locator(".help-pair"), page.locator(".help-racers article").first()]) {
+    await host.hover();
+    await host.locator(moving + "[x]").waitFor({ timeout: 5000 });
+    await page.mouse.move(1, 1);
+    assert.equal(await page.locator(moving).count(), 0);
+  }
+  await page.fill(".help-search", "Tinker");
+  assert.equal(await page.locator(".help-racers article:visible").count(), 1);
+  await page.keyboard.press("Escape");
+  assert.equal(await page.locator(".sheet:visible").count(), 0);
   assert.deepEqual(errors, []);
   console.log("36 racers, lazy loading, hover reset, keyboard loop and reduced motion passed");
 }
