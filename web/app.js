@@ -148,21 +148,20 @@ function titleCooldown(ms) {
 }
 
 // Clicking the background moves every rainbow band up by one, so the colours seem to climb.
+// The position lives on #app, so it carries over from the title screen to the main menu.
 let rainbowStep = 0;
 function climbRainbow() {
-  const screen = app.querySelector(".title-screen");
-  if (!screen || !titleCooldown(520)) return;
+  if (!titleCooldown(520)) return;
   rainbowStep += 1;
-  screen.style.setProperty("--shift", `${rainbowStep * 60}px`);
+  app.style.setProperty("--shift", `${rainbowStep * 60}px`);
   if (rainbowStep >= 6) {
     // Six steps is one full cycle of colours: snap back to the start, which looks identical.
     setTimeout(() => {
-      if (!screen.isConnected) return;
       rainbowStep = 0;
-      screen.classList.add("no-ease");
-      screen.style.setProperty("--shift", "0px");
-      void screen.offsetWidth;
-      screen.classList.remove("no-ease");
+      app.classList.add("no-ease");
+      app.style.setProperty("--shift", "0px");
+      void app.offsetWidth;
+      app.classList.remove("no-ease");
     }, 480);
   }
 }
@@ -177,7 +176,6 @@ function shuffleTitle() {
 
 function renderTitle() {
   state.screen = "title";
-  rainbowStep = 0;
   app.innerHTML = `<main class="menu title-screen">
     <img class="title-logo" src="assets/logo.png" alt="" hidden />
     <h1><button class="title-word" data-action="title" aria-label="${esc(GAME_NAME)}">${titleLetters()}</button></h1>
@@ -587,7 +585,8 @@ function quit() {
 
 document.addEventListener("click", (event) => {
   const target = event.target.closest("button");
-  if (!target && state.screen === "title") return climbRainbow();
+  // Background clicks: anywhere off the buttons on the title screen, and the bare rainbow on the main menu.
+  if (!target && (state.screen === "title" || (state.screen === "menu" && event.target.matches("main.menu")))) return climbRainbow();
   if (!target) return;
   if (target.dataset.opponents) {
     const input = document.getElementById("name");
