@@ -1,3 +1,4 @@
+import { enablePortraits, portrait } from "./portraits.js";
 import { GAME_NAME, MIX_NAME, SECOND_SET_NAME, TAGLINE } from "./config.js";
 import { boardSvg, drawPieces, drawTiles, markSpace, PLAYER_COLORS } from "./board.js";
 import { setMusic, setSound, sounds, unlockAudio } from "./audio.js";
@@ -6,6 +7,7 @@ import { api } from "./backend.js";
 import { creditsHtml, helpHtml, wireHelp } from "./help.js";
 
 const app = document.getElementById("app");
+enablePortraits(document.body);
 document.title = GAME_NAME;
 
 const store = {
@@ -53,8 +55,8 @@ const esc = (text) => String(text).replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "
 
 function cardHtml(id, { tag = "div", extra = "", badge = "" } = {}) {
   const racer = state.cast[id];
-  return `<${tag} class="card ${extra}" data-card="${id}">
-    <span class="card-art"><img src="assets/racers/${id}.svg" alt="" /></span>
+  return `<${tag} class="card ${extra}" data-card="${id}" ${tag === "div" ? 'tabindex="0"' : ""}>
+    <span class="card-art">${portrait(id)}</span>
     <span class="card-name">${esc(racer.name)}</span>
     <span class="card-power">${esc(racer.power)}</span>
     <span class="card-text">${esc(racer.summary)}</span>
@@ -65,6 +67,7 @@ function cardHtml(id, { tag = "div", extra = "", badge = "" } = {}) {
 // --- pause menu, How to play, Credits: layered over whatever screen is showing ----------------
 const layer = document.createElement("div");
 layer.id = "layer";
+layer.hidden = true;
 document.body.appendChild(layer);
 let layerStack = [];
 
@@ -258,7 +261,7 @@ function renderDraft(view) {
       <p>${esc(last || "Take turns picking racers until everyone has " + draft.size + ". The order reverses each round.")}</p></div></header>
     <div class="draft"><div class="card-grid pool">${draft.pool.map((id) => cardHtml(id, mine ? { tag: "button", extra: "draft-pick" } : {})).join("")}</div>
     <aside class="teams">${view.players.map((player) => `<div class="team ${player.id === draft.picker ? "active" : ""}"><strong><i style="background:${PLAYER_COLORS[player.id]}"></i>${esc(player.name)}${player.human ? " (you)" : ""}</strong>
-      <span>${draft.teams[player.id].map((id) => `<img src="assets/racers/${id}.svg" alt="${esc(state.cast[id].name)}" title="${esc(state.cast[id].name)}" />`).join("")}${"<b></b>".repeat(draft.size - draft.teams[player.id].length)}</span></div>`).join("")}</aside></div></main>`;
+      <span>${draft.teams[player.id].map((id) => portrait(id, { label: esc(state.cast[id].name) })).join("")}${"<b></b>".repeat(draft.size - draft.teams[player.id].length)}</span></div>`).join("")}</aside></div></main>`;
 }
 
 function renderSelect(view) {
@@ -303,15 +306,30 @@ function renderRace(view) {
 function renderLineup(view) {
   const lineup = document.getElementById("lineup");
   if (!lineup) return;
-  lineup.innerHTML = view.lineup.map((seat) => {
+  view.lineup.forEach((seat) => {
     const player = view.players.find((entry) => entry.id === seat.player);
     const racer = state.cast[seat.card];
     const live = state.shown.find((entry) => entry.idx === seat.idx);
     const status = !live ? "" : live.out ? "Out" : live.place ? (live.place === 1 ? "1st" : "2nd") : live.tripped ? "Tripped" : `Space ${live.pos}${live.beast ? " · beast" : ""}${live.steed ? " · on the steed" : ""}`;
-    return `<details class="seat ${seat.idx === state.turn ? "active" : ""}" data-idx="${seat.idx}" ${lineup.querySelector(`.seat[data-idx="${seat.idx}"]`)?.open ? "open" : ""}><summary><i style="background:${PLAYER_COLORS[seat.player]}"></i><img src="assets/racers/${seat.card}.svg" alt="" />
-      <span><strong>${esc(racer.name)}</strong><small>${esc(player.name)}${player.human ? " (you)" : ""} · ${player.score} pts</small></span><em>${status}</em></summary>
-      <p><b>${esc(racer.power)}.</b> ${esc(racer.summary)} ${esc(racer.details)}</p></details>`;
-  }).join("");
+    // Keep the same summary (and its hover, focus and open state) between moves.
+    let row = lineup.querySelector(`.seat[data-idx="${seat.idx}"]`);
+    if (!row) {
+      row = document.createElement("details");
+      row.className = "seat";
+      row.addEventListener("animationend", () => row.classList.remove("pulse"));
+      row.dataset.idx = seat.idx;
+      lineup.append(row);
+    }
+    row.classList.toggle("active", seat.idx === state.turn);
+    if (row.dataset.racer !== seat.card) {
+      row.dataset.racer = seat.card;
+      row.innerHTML = `<summary><i style="background:${PLAYER_COLORS[seat.player]}"></i>${portrait(seat.card)}
+      <span><strong>${esc(racer.name)}</strong><small></small></span><em></em></summary>
+      <p><b>${esc(racer.power)}.</b> ${esc(racer.summary)} ${esc(racer.details)}</p>`;
+    }
+    row.querySelector("em").textContent = status;
+    row.querySelector("small").textContent = `${player.name}${player.human ? " (you)" : ""} · ${player.score} pts`;
+  });
 }
 
 function renderFinal(view) {
@@ -323,7 +341,7 @@ function renderFinal(view) {
     const parts = [];
     if (row.placing) parts.push(`${row.place === 1 ? "1st" : "2nd"} +${row.placing}`);
     if (row.bonus) parts.push(`bonus ${row.bonus > 0 ? "+" : "−"}${Math.abs(row.bonus)}`);
-    return `<td><img src="assets/racers/${row.card}.svg" alt="" title="${esc(state.cast[row.card].name)}" /><span>${esc(state.cast[row.card].name)}</span><small>${parts.join(", ") || "no points"}</small></td>`;
+    return `<td>${portrait(row.card, { label: esc(state.cast[row.card].name) })}<span>${esc(state.cast[row.card].name)}</span><small>${parts.join(", ") || "no points"}</small></td>`;
   };
   app.innerHTML = `<main class="menu"><header class="menu-title"><h1>${youWon ? "You win!" : `${esc(ranked[0].name)} wins`}</h1><p>Final scores after ${view.race.of} races</p></header>
     <section class="menu-panel wide"><table class="breakdown"><thead><tr><th>Player</th>${view.history.map((race) => `<th>Race ${race.race}</th>`).join("")}<th>Total</th></tr></thead>
@@ -436,11 +454,13 @@ function showPending(view) {
   if (pending.type === "roll") {
     say(`<p class="status">Your turn${pending.tripped ? ". You tripped, so you get back up instead of moving" : ""}.</p><button class="big-button" data-action="roll">${pending.tripped ? "Get up" : "Roll"}</button>`);
   } else if (pending.type === "decision") {
+    // A poll can return the same unanswered choice. Preserve its focus and animation.
+    if (app.querySelector("#prompt .choices")) return;
     const seat = view.lineup.find((entry) => entry.idx === pending.racer);
     // A borrowed power is explained with the card it came from, not the card of the racer using it.
     const racer = state.cast[pending.card] ?? state.cast[seat.card];
     say(`<p class="status"><b>${esc(racer.name)}: ${esc(racer.power)}</b><br />${esc(racer.summary)}${pending.note ? `<br /><b class="note">${esc(pending.note)}</b>` : ""}</p>
-      <div class="choices">${pending.options.map((option) => `<button class="choice" data-decision="${esc(option.id)}">${option.card ? `<img src="assets/racers/${option.card}.svg" alt="" />` : ""}${esc(option.label)}</button>`).join("")}</div>`);
+      <div class="choices">${pending.options.map((option) => `<button class="choice" data-decision="${esc(option.id)}">${option.card ? portrait(option.card) : ""}${esc(option.label)}</button>`).join("")}</div>`);
   } else if (pending.type === "continue") {
     showPodium(view);
   }
@@ -455,7 +475,7 @@ async function showPodium(view) {
   overlay.innerHTML = `<div class="podium-card"><h2>Race ${race.race} results</h2>
     <div class="podium-steps">${ordered.map((result) => {
       const player = view.players.find((entry) => entry.id === result.player);
-      return `<div class="podium-step place-${result.place ?? 0}" data-player="${result.player}"><img src="assets/racers/${result.card}.svg" alt="" />
+      return `<div tabindex="0" class="podium-step place-${result.place ?? 0}" data-player="${result.player}">${portrait(result.card)}
         <strong>${esc(state.cast[result.card].name)}</strong><small>${esc(player.name)}${player.human ? " (you)" : ""}</small>
         <span class="podium-points"></span><div class="plinth" style="background:${PLAYER_COLORS[result.player]}">${result.place === 1 ? "1st" : result.place === 2 ? "2nd" : ""}</div></div>`;
     }).join("")}</div>

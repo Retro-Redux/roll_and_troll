@@ -29,3 +29,22 @@ def test_new_match_takes_the_racer_and_track_choices() -> None:
     assert view["sets"] == {"racers": "second", "tracks": "both"}
     assert client.post("/api/match", json={"racers": "third"}).status_code == 422
     client.delete(f"/api/match/{view['id']}")
+
+
+def test_racer_portraits_and_hover_sheets():
+    # The second set still uses drawn stand-ins, so only the first set has portraits.
+    for racer_id, racer in client.get("/api/cast").json().items():
+        if racer["set"] != "base":
+            continue
+        for suffix, size in (("-idle", (512, 512)), ("", (2048, 1024))):
+            response = client.get(f"/assets/racers/{racer_id}{suffix}.webp")
+            assert response.status_code == 200
+            assert response.headers["content-type"] == "image/webp"
+            data = response.content
+            assert data[8:12] == b"WEBP"
+            if data[12:16] == b"VP8X":  # Extended WebP stores dimensions minus one.
+                actual = tuple(int.from_bytes(data[i:i+3], "little") + 1 for i in (24, 27))
+            else:
+                assert data[12:16] == b"VP8 " and data[23:26] == b"\x9d\x01\x2a"
+                actual = tuple(int.from_bytes(data[i:i+2], "little") & 0x3FFF for i in (26, 28))
+            assert actual == size, racer_id

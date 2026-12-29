@@ -1,4 +1,5 @@
 // How to play and Credits. All wording is our own and describes how this game's engine resolves things.
+import { portrait } from "./portraits.js";
 import { GAME_NAME, MIX_NAME, SECOND_SET_NAME } from "./config.js";
 
 const esc = (text) => String(text).replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch]));
@@ -29,7 +30,7 @@ export function helpHtml(cast, wildcards = []) {
     </ol></section>
 
   <section id="help-turn"><h3>Your turn</h3>
-    <div class="help-pair"><img src="assets/racers/alchemist.svg" alt="" /><div>
+    <div class="help-pair" tabindex="0">${portrait("alchemist")}<div>
       <p>Press <b>Roll</b>. The number you roll is your <b>main move</b>: your racer moves that many spaces. The number counts down above your racer as it hops.</p>
       <p>If your power offers a choice, the game stops and asks you. <b>Pass</b> is there whenever using it is optional.</p>
       <p>If you are <b>tripped</b>, your next turn is spent getting back up: you skip that main move.</p></div></div></section>
@@ -79,13 +80,14 @@ export function helpHtml(cast, wildcards = []) {
   <section id="help-racers"><h3>Racer notes</h3>
     <p>The fine print for every racer: timing, limits and how it behaves with others.</p>
     <input class="help-search" type="search" placeholder="Search racers, powers or words such as trip" aria-label="Search racer notes" />
-    <div class="help-racers">${racers.map(([id, racer]) => `<article data-text="${esc(`${racer.name} ${racer.power} ${racer.summary} ${racer.details}`.toLowerCase())}">
-      <img src="assets/racers/${id}.svg" alt="" /><div><h4>${esc(racer.name)} <small>${esc(racer.power)}</small></h4><p>${esc(racer.summary)}</p><p class="fine">${esc(racer.details)}</p></div></article>`).join("")}
+    <div class="help-racers">${racers.map(([id, racer]) => `<article tabindex="0" data-text="${esc(`${racer.name} ${racer.power} ${racer.summary} ${racer.details}`.toLowerCase())}">
+      ${portrait(id)}<div><h4>${esc(racer.name)} <small>${esc(racer.power)}</small></h4><p>${esc(racer.summary)}</p><p class="fine">${esc(racer.details)}</p></div></article>`).join("")}
       <p class="help-empty" hidden>No racer matches that.</p></div></section>`;
 }
 
 export function wireHelp(root) {
   const search = root.querySelector(".help-search");
+  const empty = root.querySelector(".help-empty");
   search?.addEventListener("input", () => {
     const words = search.value.toLowerCase().split(/\s+/).filter(Boolean);
     let shown = 0;
@@ -93,7 +95,7 @@ export function wireHelp(root) {
       entry.hidden = !words.every((word) => entry.dataset.text.includes(word));
       if (!entry.hidden) shown += 1;
     }
-    root.querySelector(".help-empty").hidden = shown > 0;
+    if (empty) empty.hidden = shown > 0;
   });
   for (const link of root.querySelectorAll(".help-nav a")) {
     link.addEventListener("click", (event) => { event.preventDefault(); root.querySelector(link.getAttribute("href"))?.scrollIntoView({ behavior: "smooth", block: "start" }); });
