@@ -471,7 +471,9 @@ window.addEventListener("keydown", swallowSkip, true);
 
 function finalMarkup(view) {
   const ranked = view.players.slice().sort((a, b) => b.score - a.score);
-  const youWon = ranked[0].human;
+  // Tied totals share the win: everyone level on the top score is a winner.
+  const winners = ranked.filter((player) => player.score === ranked[0].score);
+  const names = winners.map((player) => (player.human ? "You" : player.name));
   const cell = (player, race) => {
     const row = race.results.find((result) => result.player === player.id);
     const parts = [];
@@ -479,12 +481,16 @@ function finalMarkup(view) {
     if (row.bonus) parts.push(`bonus ${row.bonus > 0 ? "+" : "−"}${Math.abs(row.bonus)}`);
     return `<td>${portrait(row.card, { label: esc(state.cast[row.card].name) })}<span>${esc(state.cast[row.card].name)}</span><small>${parts.join(", ") || "no points"}</small></td>`;
   };
-  const heading = youWon ? "You win!" : `${ranked[0].name} wins`;
-  return `<main class="menu final"><header class="menu-title"><img class="trophy" src="assets/ui/trophy.webp" alt="" width="512" height="512" />
-      <div><h1 class="title-word" aria-label="${esc(heading)}">${Array.from(heading, (char, n) => `<i aria-hidden="true" style="--n:${n};--wait:${(-n * 0.13).toFixed(2)}s;--lean:4deg;--lift:5px;--bob:.76s;--tilt:1.1s">${char === " " ? "&nbsp;" : esc(char)}</i>`).join("")}</h1>
-      <p>Final scores after ${view.race.of} races</p></div></header>
+  const shared = winners.length > 1;
+  const heading = !shared ? (winners[0].human ? "You win!" : `${names[0]} wins`) : `${names.slice(0, -1).join(", ")} and ${names.at(-1)} win!`;
+  // One element per letter for the title motions, grouped by word so a long shared heading only breaks between words.
+  let n = 0;
+  const letters = heading.split(" ").map((word) => `<span>${Array.from(word, (char) => `<i aria-hidden="true" style="--n:${n};--wait:${(-(n++) * 0.13).toFixed(2)}s;--lean:4deg;--lift:5px;--bob:.76s;--tilt:1.1s">${esc(char)}</i>`).join("")}</span>`).join(" ");
+  return `<main class="menu final${shared ? " shared" : ""}"><header class="menu-title"><img class="trophy" src="assets/ui/trophy.webp" alt="" width="512" height="512" />
+      <div><h1 class="title-word" aria-label="${esc(heading)}">${letters}</h1>
+      <p>${shared ? `Shared win on ${ranked[0].score} points · ` : ""}Final scores after ${view.race.of} races</p></div></header>
     <section class="menu-panel wide"><table class="breakdown"><thead><tr><th>Player</th>${view.history.map((race) => `<th>Race ${race.race}</th>`).join("")}<th>Total</th></tr></thead>
-      <tbody>${ranked.map((player) => `<tr><th><i style="background:${PLAYER_COLORS[player.id]}"></i>${esc(player.name)}${player.human ? " (you)" : ""}</th>${view.history.map((race) => cell(player, race)).join("")}<td class="total">${player.score}</td></tr>`).join("")}</tbody></table>
+      <tbody>${ranked.map((player) => `<tr class="${winners.includes(player) ? "winner" : ""}"><th><i style="background:${PLAYER_COLORS[player.id]}"></i>${esc(player.name)}${player.human ? " (you)" : ""}${shared && winners.includes(player) ? ' <b class="winner-tag">Winner</b>' : ""}</th>${view.history.map((race) => cell(player, race)).join("")}<td class="total">${player.score}</td></tr>`).join("")}</tbody></table>
     <p class="hint">Bonus points come from star spaces and racer powers.</p>
     <div class="menu-row"><button class="big-button" data-action="again">Play again</button><button class="chip-button" data-action="menu">Main menu</button></div></section></main>`;
 }
@@ -516,7 +522,7 @@ function drawFinal(view, instant) {
   timers.push(setTimeout(sounds.finish, popDelay));
   const beat = popDelay + 430 + 350;
   const swing = sway(beat);
-  const letters = Array.from(name.children);
+  const letters = Array.from(name.querySelectorAll("i"));
   const step = Math.min(66, 680 / letters.length);
   letters.forEach((letter, n) => letter.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 1, delay: beat + n * step, fill: "backwards" }));
   const done = sub.animate([{ opacity: 0, transform: "translateY(6px)" }, { opacity: 1, transform: "none" }], { duration: 220, delay: beat + step * (letters.length - 1), fill: "backwards" });

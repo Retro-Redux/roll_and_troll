@@ -502,3 +502,9 @@ button.tray-die:disabled { cursor: default; opacity: .6; }
   .final .breakdown :is(th, td):last-child { width: 76px; }
   .final .menu-panel .menu-row { font-size: 12px; }
 }
+/* A shared win: every tied winner's row is marked, and the longer heading is set smaller so it fits. */
+.final .breakdown tr.winner { background: #ffc91433; }
+.final .winner-tag { display: inline-block; margin-left: .5em; padding: .1em .6em; border: 2px solid var(--ink); border-radius: 999px; background: var(--yellow); font-size: .72em; text-indent: 0; vertical-align: middle; }
+.final.shared .menu-title h1.title-word { max-width: min(70vw, 16em); font-size: clamp(28px, min(4.2vw, 6.5vh), 82px); text-wrap: balance; }
+.final.shared .menu-title { align-items: center; }
+.final .menu-title h1.title-word > span { display: inline-block; white-space: nowrap; }
