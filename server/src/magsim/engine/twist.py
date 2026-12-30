@@ -251,6 +251,9 @@ def time_imp(engine: GameEngine, triggering_idx: int, phase: Phase) -> None:
     if (racer := engine.get_active_racer(triggering_idx)) is None:
         return
     engine.log_info(f"The Time Imp eliminates {racer.repr}!")
+    # The racer takes part in the next race as an extra racer for its player; the host seats it there.
+    if engine.on_sent_on is not None:
+        engine.on_sent_on(racer.idx)
     eliminate_racer(
         engine,
         racer,

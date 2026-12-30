@@ -245,30 +245,165 @@ def test_watching_the_beast_does_not_change_how_a_match_plays_out(monkeypatch: p
     assert played(True) == played(False)
 
 
-def test_a_race_nobody_can_finish_is_called_and_scored_by_position(monkeypatch: pytest.MonkeyPatch) -> None:
+def _frames_by_race(match: Match) -> list[list[dict]]:
+    """Plays the match and keeps each race's frames, which are cleared when the next race starts."""
+    kept: list[list[dict]] = []
+    original = match._ask
+
+    def ask(pending: dict):  # noqa: ANN202
+        if pending["type"] == "continue":
+            kept.append(list(match.frames))
+        return original(pending)
+
+    match._ask = ask
+    match.start()
+    play_to_end(match)
+    return kept
+
+
+def test_a_race_that_runs_too_long_is_called_and_scored_by_position() -> None:
+    match = Match("Tester", opponents=4, seed=3)
+    match.stall_rounds = 3  # shorter than the menu allows, so every race here runs out of rounds
+    races = _frames_by_race(match)
+    assert match.status == "finished", match.error
+    called = [race for race in match.history if race["called"]]
+    assert called
+    for race in called:
+        placed = sorted((entry for entry in race["results"] if entry["place"]), key=lambda entry: entry["place"])
+        assert [entry["place"] for entry in placed] == [1, 2]
+        others = [entry["pos"] for entry in race["results"] if not entry["place"] and not entry["out"]]
+        assert placed[0]["pos"] >= placed[1]["pos"] >= max(others, default=0)
+    for race, frames in zip(match.history, races, strict=True):
+        if race["called"]:
+            # Three rounds: a warning with 2 left, then with 1, and never one before the first turn.
+            warned = [frame["left"] for frame in frames if frame["kind"] == "countdown"]
+            assert warned == [2, 1]
+            assert frames[1]["kind"] != "countdown"
+
+
+def test_the_round_limit_is_a_setting_with_warnings_as_it_nears() -> None:
+    assert Match("Tester", opponents=2, seed=1).stall_rounds == 40
+    assert Match("Tester", opponents=2, seed=1, stall_rounds=5).stall_rounds == 10
+    assert Match("Tester", opponents=2, seed=1, stall_rounds=500).stall_rounds == 100
+    # At the default, an ordinary match is over long before any warning.
+    match = Match("Tester", opponents=3, seed=4)
+    races = _frames_by_race(match)
+    assert not any(frame["kind"] == "countdown" for frames in races for frame in frames)
+
+
+def test_teams_have_four_racers_and_all_of_them_race() -> None:
+    match = Match("Tester", opponents=3, seed=5)
+    assert HAND_SIZE == 4 and all(len(player.hand) == 4 for player in match.players)
+    match.start()
+    play_to_end(match)
+    assert all(sorted(player.used) == sorted(player.hand) for player in match.players)
+
+
+def test_the_draft_is_two_snakes_each_from_a_fresh_line() -> None:
+    match = Match("Tester", opponents=3, seed=2, draft=True)
+    draft = match.draft
+    count = len(match.players)
+    assert len(draft["pool"]) == 2 * count and [len(line) for line in draft["lines"]] == [2 * count]
+    first, second = draft["order"][:2 * count], draft["order"][2 * count:]
+    assert first[count:] == first[:count][::-1] and second[count:] == second[:count][::-1]
+    # The second line starts with the player after the one who started the first.
+    assert second[:count] == first[1:count] + first[:1]
+    lines = [set(draft["pool"]), set(draft["lines"][0])]
+    match.start()
+    play_to_end(match)
+    for player in match.players:
+        assert len(player.hand) == 4
+        assert sum(card in lines[0] for card in player.hand) == 2 and sum(card in lines[1] for card in player.hand) == 2
+
+
+def test_tracks_alternate() -> None:
+    assert [race["track"] for race in Match("Tester", 2, 1, tracks="base").races] == ["Standard", "WildWilds"] * 2
+    assert [race["track"] for race in Match("Tester", 2, 1, tracks="second").races] == ["TwistyTwirl", "WhirlyWorld"] * 2
+
+
+def test_whoever_trailed_the_last_race_opens_the_next() -> None:
+    openers = set()
+    for seed in range(8):
+        match = Match("Tester", opponents=3, seed=seed, racers="both")
+        openers.add(match.first_seat)
+        opened: list[int] = []
+        original = match._ask
+
+        def ask(pending: dict, original=original, opened=opened, match=match):  # noqa: ANN001, ANN202
+            if pending["type"] == "continue":
+                opened.append(match.lineup[0]["player"])
+            return original(pending)
+
+        match._ask = ask
+        match.start()
+        play_to_end(match)
+        assert match.status == "finished", match.error
+        for race, nxt in zip(match.history, opened[1:], strict=False):
+            rows = race["results"]
+            out = [row for row in rows if row["out"]]
+            if out:
+                assert nxt in {row["player"] for row in out}
+            else:
+                behind = min(row["pos"] for row in rows if not row["place"])
+                assert nxt in {row["player"] for row in rows if not row["place"] and row["pos"] == behind}
+    assert len(openers) > 1, "the first race is opened by a roll-off, not always by the same seat"
+
+
+def test_trapdoor_sends_its_racer_on_to_the_next_race(monkeypatch: pytest.MonkeyPatch) -> None:
     from derby import match as match_module
 
     build = match_module.BOARD_DEFINITIONS["TwistyTwirl"]
 
-    def without_costume_change():  # noqa: ANN202
-        # This seed's deadlock was found before that card existed; leaving it out keeps the same draws.
+    def wildcard_way():  # noqa: ANN202
         made = build()
-        made.banned_twists = frozenset({"Swap Meet"})
+        made.forced_twists = ["Time Imp"]
         return made
 
-    monkeypatch.setitem(match_module.BOARD_DEFINITIONS, "TwistyTwirl", without_costume_change)
-    # Stuck Dice locks Cutter on a 1, so it takes every turn, and Rubber Wall keeps bouncing it back.
-    match = Match("Tester", opponents=4, seed=3, tracks="second")
-    match.start()
-    play_to_end(match)
-    assert match.status == "finished", match.error
-    first = match.history[0]
-    assert first["called"] and not any(race["called"] for race in match.history[1:])
-    placed = sorted((entry for entry in first["results"] if entry["place"]), key=lambda entry: entry["place"])
-    assert [entry["place"] for entry in placed] == [1, 2]
-    assert all(entry["pos"] < 30 for entry in placed)
-    others = [entry["pos"] for entry in first["results"] if not entry["place"] and not entry["out"]]
-    assert placed[0]["pos"] >= placed[1]["pos"] >= max(others)
+    monkeypatch.setitem(match_module.BOARD_DEFINITIONS, "TwistyTwirl", wildcard_way)
+    for seed in range(4):
+        match = Match("Tester", opponents=3, seed=seed, tracks="second")
+        match.start()
+        play_to_end(match)
+        assert match.status == "finished", match.error
+        first, second, third, fourth = match.history
+        sent = [row for row in first["results"] if row["returns"]]
+        assert len(sent) == 1 and sent[0]["out"] and sent[0]["outBy"] == {"kind": "wildcard"}
+        # It runs in the next race for the same player, beside the racer that player picked, and only once.
+        again = [row for row in second["results"] if row["card"] == sent[0]["card"]]
+        assert len(again) == 1 and again[0]["player"] == sent[0]["player"]
+        assert len(second["results"]) == len(match.players) + 1
+        assert sent[0]["card"] not in [row["card"] for row in fourth["results"]]
+        # The third race is on the surprise track again, and its racer returns for the last one.
+        assert len(fourth["results"]) == len(match.players) + 1
+        for player in match.players:
+            rows = [row for race in match.history for row in race["results"] if row["player"] == player.id]
+            assert sum(row["points"] for row in rows) == player.score
+
+
+def test_the_person_guesses_the_die_of_a_card_shark_on_their_left() -> None:
+    guesses = caught = 0
+    for seed in range(6):
+        # Two players: the person always sits to the right of the other player's racer.
+        match = Match("Tester", opponents=1, seed=seed, racers="second")
+        match.players[1].hand = ["cheatah"] + [card for card in match.players[1].hand if card != "cheatah"][:3]
+        match.players[0].hand = [card for card in sorted(match.deck) if card not in match.players[1].hand][:4]
+        asked: list[dict] = []
+        original = match._ask
+
+        def ask(pending: dict, original=original, asked=asked):  # noqa: ANN001, ANN202
+            if pending.get("power") == "CardSharkGuess":
+                asked.append(pending)
+            return original(pending)
+
+        match._ask = ask
+        races = _frames_by_race(match)
+        assert match.status == "finished", match.error
+        guesses += len(asked)
+        assert all([option["id"] for option in question["options"]] == list("123456") for question in asked)
+        told = [frame for frames in races for frame in frames if frame.get("guess")]
+        assert all("You guess 1" in frame["text"] for frame in told)  # play_to_end always answers with the first option
+        caught += sum(frame["guess"]["caught"] for frame in told)
+    assert guesses and caught
 
 
 def test_a_die_that_is_rolled_again_is_shown_crossed_out_and_the_throw_stays_whole() -> None:
@@ -416,7 +551,7 @@ def test_costume_change_lets_every_player_swap_in_a_racer_nobody_holds(monkeypat
         match.start()
         play_to_end(match)
         assert match.status == "finished", match.error
-        for race in match.history[:2]:
+        for race in match.history[::2]:  # Wildcard Way is the first and third race
             assert race["wildcards"] == ["Costume Change"]
             for row in race["results"]:
                 picked = match.players[row["player"]].used[race["race"] - 1]

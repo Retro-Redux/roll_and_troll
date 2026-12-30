@@ -307,7 +307,7 @@
     "name": "Card Shark",
     "power": "Loaded Die",
     "summary": "Instead of rolling for my main move, I secretly set my die to any number. A rival guesses it; if they are right, I do not move.",
-    "details": "Setting the die is not a roll, so powers that react to a rolled number ignore it. The guess is made by the game on a rival's behalf, weighted toward the numbers that would help me most. You may also pass and roll normally.",
+    "details": "Setting the die is not a roll, so powers that react to a rolled number ignore it. The player sitting to my right makes the guess. If that is a computer player, it leans toward the numbers that would help me most. You may also pass and roll normally.",
     "engine": "Cheatah",
     "set": "second"
   },
