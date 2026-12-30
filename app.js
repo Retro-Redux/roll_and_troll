@@ -14,6 +14,8 @@ const store = {
   get: (key, fallback) => { try { return localStorage.getItem(key) ?? fallback; } catch { return fallback; } },
   set: (key, value) => { try { localStorage.setItem(key, value); } catch { /* private browsing */ } },
 };
+// How many rounds a race may run before it is called. The server accepts 10 to 100.
+const ROUND_CHOICES = [20, 30, 40, 60, 80];
 const state = {
   cast: {},
   view: null,
@@ -25,6 +27,7 @@ const state = {
   log: [],
   name: store.get("rollandtroll-name", ""),
   opponents: Number(store.get("rollandtroll-opponents", "3")),
+  rounds: ROUND_CHOICES.includes(Number(store.get("rollandtroll-rounds", "40"))) ? Number(store.get("rollandtroll-rounds", "40")) : 40,
   fast: store.get("rollandtroll-speed", "normal") === "fast",
   sound: store.get("rollandtroll-sound", "on") === "on",
   music: store.get("rollandtroll-music", "on") === "on",
@@ -297,7 +300,7 @@ function renderMenu() {
   const heading = `<h1 class="menu-logo"><img src="assets/${logos[state.racers]}" alt="${esc(setNames[state.racers])}" width="1500" height="500" /></h1>`;
   const racerLabels = { base: GAME_NAME, second: SECOND_SET_NAME, both: MIX_NAME };
   const trackLabels = { base: "First two", second: SECOND_SET_NAME, both: "All four" };
-  const trackNotes = { base: "Sunny Sprint and Tangle Trail, two races each.", second: "Wildcard Way and Portal Parade, two races each.", both: "One race on each of the four tracks." };
+  const trackNotes = { base: "Sunny Sprint, then Tangle Trail, then both again.", second: "Wildcard Way, then Portal Parade, then both again.", both: "One race on each of the four tracks." };
   app.innerHTML = `<main class="menu main-menu">
     <header class="menu-title">${heading}<p>${esc(TAGLINE)}</p></header>
     <section class="menu-panel">
@@ -316,6 +319,10 @@ function renderMenu() {
       <div class="field"><span>Tracks</span>
         <div class="stepper" role="group" aria-label="Tracks">${SET_CHOICES.map((set) => `<button data-tracks="${set}" aria-pressed="${set === state.tracks}">${esc(trackLabels[set])}</button>`).join("")}</div>
         <small class="field-note">${trackNotes[state.tracks]}</small>
+      </div>
+      <div class="field"><span>Longest race, in rounds</span>
+        <div class="stepper" role="group" aria-label="Longest race, in rounds">${ROUND_CHOICES.map((count) => `<button data-rounds="${count}" aria-pressed="${count === state.rounds}">${count}</button>`).join("")}</div>
+        <small class="field-note">A race still going after ${state.rounds} rounds is called, and the racers furthest along take the open places. You are warned as it gets close.</small>
       </div>
       <button class="big-button" data-action="start">Play</button>
       </div>
@@ -361,19 +368,34 @@ function topbar(view) {
 
 function renderDraft(view) {
   const draft = view.draft;
-  const key = `draft-${draft.pool.length}-${draft.picker}`;
+  const key = `draft-${draft.line}-${draft.pool.length}-${draft.picker}`;
   if (state.screen === key) return;
   state.screen = key;
   const mine = draft.picker === 0;
   const picker = view.players.find((player) => player.id === draft.picker);
-  const last = draft.last && `${view.players.find((player) => player.id === draft.last.player).name} took ${state.cast[draft.last.card].name}.`;
+  const last = draft.last && `Line ${draft.line} of ${draft.lines}. ${view.players.find((player) => player.id === draft.last.player).name} took ${state.cast[draft.last.card].name}.`;
   app.innerHTML = `${topbar(view)}<main class="page">
     <header class="page-head"><div><h2>${mine ? "Your pick" : picker ? `${esc(picker.name)} is picking…` : "Draft complete"}</h2>
-      <p>${esc(last || "Take turns picking racers until everyone has " + draft.size + ". The order reverses each round.")}</p></div></header>
+      <p>${esc(last || `Line ${draft.line} of ${draft.lines}. Everyone takes two racers from each line of cards. The order goes around the table and then back again.`)}</p></div></header>
     <div class="draft"><div class="card-grid pool">${draft.pool.map((id) => cardHtml(id, mine ? { tag: "button", extra: "draft-pick" } : {})).join("")}</div>
     <aside class="teams">${view.players.map((player) => `<div class="team ${player.id === draft.picker ? "active" : ""}"><strong><i style="background:${PLAYER_COLORS[player.id]}"></i>${esc(player.name)}${player.human ? " (you)" : ""}</strong>
       <span>${draft.teams[player.id].map((id) => portrait(id, { label: esc(state.cast[id].name) })).join("")}${"<b></b>".repeat(draft.size - draft.teams[player.id].length)}</span></div>`).join("")}</aside></div></main>`;
   fitCards();
+}
+
+// A racer that a surprise card sent on from the last race.
+function returningNote(me) {
+  const names = (me.returning ?? []).map((id) => state.cast[id]?.name ?? id);
+  return names.length ? ` ${esc(names.join(" and "))} ${names.length > 1 ? "run" : "runs"} once more this race, beside the racer you pick.` : "";
+}
+
+// Who takes the first turn: a roll-off before race 1, then whoever trailed the race before.
+function openerNote(view) {
+  const opener = view.players.find((player) => player.id === view.firstSeat);
+  if (!opener) return "";
+  const who = opener.human ? "You go" : `${opener.name} goes`;
+  return view.race.number === 1 ? `${who} first: the roll-off decided it.`
+    : `${who} first, because ${opener.human ? "your" : "their"} racer was furthest behind or first out last race.`;
 }
 
 function renderSelect(view) {
@@ -391,7 +413,7 @@ function renderSelect(view) {
   const me = view.players[0];
   app.innerHTML = `${topbar(view)}<main class="page">
     <header class="page-head"><div><h2>Race ${view.race.number}: ${esc(view.race.title)}</h2>
-      <p>Pick one racer. Each racer runs only once. 1st place earns ${view.race.rewards[0]} points, 2nd earns ${view.race.rewards[1]}.${me.lapDog ? ` ${esc(state.cast.re_runner?.name ?? "Lap Dog")} runs again beside the racer you pick.` : ""}</p></div>${scoreboard(view)}</header>
+      <p>Pick one racer. Each racer runs only once. 1st place earns ${view.race.rewards[0]} points, 2nd earns ${view.race.rewards[1]}.${me.lapDog ? ` ${esc(state.cast.re_runner?.name ?? "Lap Dog")} runs again beside the racer you pick.` : ""}${returningNote(me)} ${esc(openerNote(view))}</p></div>${scoreboard(view)}</header>
     <div class="card-grid hand">${view.hand.map((id) => me.used.includes(id)
       ? cardHtml(id, { extra: "spent", badge: "Already raced" })
       : cardHtml(id, { tag: "button", extra: "pick" })).join("")}</div></main>`;
@@ -707,7 +729,7 @@ async function playDice(view, frame) {
     openTray("guess", all, all[0].racer);
     state.tray.tags = { 0: "Set", 1: "Guess" };
     const prompt = document.getElementById("prompt");
-    if (prompt) prompt.innerHTML = `<p class="status">${esc(racerName(view, all[0].racer))} set a die in secret. A rival guesses…</p>${trayHtml(view)}`;
+    if (prompt) prompt.innerHTML = `<p class="status">${esc(racerName(view, all[0].racer))} set a die in secret. ${frame.text.includes("You guess") ? "You guess" : "A rival guesses"}…</p>${trayHtml(view)}`;
     const canvases = [...document.querySelectorAll("#prompt .tray canvas")];
     if (canvases.length > 1) {
       setDie(canvases[0], null);
@@ -1017,7 +1039,7 @@ async function playFrame(view, frame) {
     sounds.power(state.chain++);
     document.querySelector(`.seat[data-idx="${frame.racer}"]`)?.classList.add("pulse");
   } else if (frame.kind === "finish") { sounds.finish(); document.querySelector(".board-wrap")?.classList.add("shake"); setTimeout(() => document.querySelector(".board-wrap")?.classList.remove("shake"), 500); }
-  await wait(frame.kind === "power" || frame.kind === "finish" ? 850 : frame.kind === "trade" ? 1400 : frame.kind === "turn" ? 200 : 500);
+  await wait(frame.kind === "power" || frame.kind === "finish" ? 850 : frame.kind === "trade" || frame.kind === "countdown" ? 1400 : frame.kind === "turn" ? 200 : 500);
 }
 
 function showPending(view) {
@@ -1030,7 +1052,8 @@ function showPending(view) {
     if (app.querySelector("#prompt .choices")) return;
     const seat = view.lineup.find((entry) => entry.idx === pending.racer);
     // A borrowed power is explained with the card it came from, not the card of the racer using it.
-    const racer = state.cast[pending.card] ?? state.cast[seat.card];
+    // (No card is sent as null, and "null" is a racer id, so pick the id before looking it up.)
+    const racer = state.cast[pending.card ?? seat.card] ?? state.cast[seat.card];
     // A question about several dice keeps them on show, and the dice that can be picked are buttons too.
     const several = pending.dice?.filter((die) => !die.void).length > 1;
     if (several && !state.tray) openTray("six", pending.dice, pending.racer);
@@ -1045,12 +1068,16 @@ function showPending(view) {
       wording = (option) => (option.id === "yes" ? "Move 5" : "Roll the die");
     } else if (pending.power === "CheatahSleightOfPaw") {
       wording = (option) => (/^[1-6]$/.test(option.label) ? `Set ${option.label}` : pending.opens_turn ? "Roll the die" : option.label);
+    } else if (pending.power === "CardSharkGuess") {
+      wording = (option) => `Guess ${option.label}`;
     } else if (pending.power === "DuelistDuel") {
       wording = (option) => (option.label === "Pass" ? "Not now" : option.label);
     } else if (pending.power === "ShowOffGuysWatch") {
       wording = (option) => (option.id === "yes" ? "Roll again" : "Stop and move");
     }
-    say(`<p class="status"><b>${esc(racer.name)}: ${esc(racer.power)}</b><br />${esc(racer.summary)}${pending.note ? `<br /><b class="note">${esc(pending.note)}</b>` : ""}</p>
+    if (pending.wildcard) wording = (option) => (option.label === "Pass" ? `Keep ${racer.name}` : `Swap for ${option.label}`);
+    const heading = pending.wildcard ? `Wildcard: ${pending.wildcard.title}` : `${racer.name}: ${racer.power}`;
+    say(`<p class="status"><b>${esc(heading)}</b><br />${esc(pending.wildcard ? pending.wildcard.rule : racer.summary)}${pending.note ? `<br /><b class="note">${esc(pending.note)}</b>` : ""}</p>
       ${trayHtml(view, choices)}
       <div class="choices">${pending.options.map((option) => `<button class="choice" data-decision="${esc(option.id)}">${option.card ? portrait(option.card) : ""}${esc(wording(option))}</button>`).join("")}</div>`);
   } else if (pending.type === "continue") {
@@ -1217,9 +1244,10 @@ async function startMatch() {
   if (input) state.name = input.value.trim();
   store.set("rollandtroll-name", state.name);
   store.set("rollandtroll-opponents", String(state.opponents));
+  store.set("rollandtroll-rounds", String(state.rounds));
   state.error = "";
   try {
-    state.view = await api("/api/match", { body: { name: state.name || "Player", opponents: state.opponents, draft: state.draft, racers: state.racers, tracks: state.tracks } });
+    state.view = await api("/api/match", { body: { name: state.name || "Player", opponents: state.opponents, draft: state.draft, racers: state.racers, tracks: state.tracks, rounds: state.rounds } });
     state.played = 0; state.shown = []; state.log = []; state.screen = ""; skipReveal = null;
     sync();
   } catch (error) {
@@ -1251,10 +1279,11 @@ document.addEventListener("click", (event) => {
   // Background clicks: anywhere off the buttons on the title screen, and the bare rainbow on the main menu.
   if (!target && (state.screen === "title" || (state.screen === "menu" && event.target.matches("main.menu")))) return climbRainbow();
   if (!target) return;
-  if (target.dataset.opponents) {
+  if (target.dataset.opponents || target.dataset.rounds) {
     const input = document.getElementById("name");
     if (input) state.name = input.value;
-    state.opponents = Number(target.dataset.opponents);
+    if (target.dataset.opponents) state.opponents = Number(target.dataset.opponents);
+    else state.rounds = Number(target.dataset.rounds);
     return renderMenu();
   }
   if (target.dataset.racers || target.dataset.tracks) {
