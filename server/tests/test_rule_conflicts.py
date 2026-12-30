@@ -407,7 +407,7 @@ def test_a_racer_passing_static_keeps_its_full_move_but_not_its_power() -> None:
 
 def test_lasso_brings_everyone_at_once_so_stopping_together_sets_nothing_off() -> None:
     """Its fine print: they all arrive at the same moment. Bramble used to trip Lasso itself, Matchmaker
-    moved, and a lone Gobbler pulled onto Lasso ate it."""
+    moved, and a lone Pothole pulled onto Lasso swallowed it."""
     game = track(("kraken", 6, Chooses(yes=True)), ("baba_yaga", 2), ("romantic", 20), ("hotel", 11), dice=[2])
     for racer in game.state.racers:
         racer.victory_points = 2
