@@ -27,7 +27,15 @@ async function check(browser) {
 
   // The infield die is drawn from the approved art before anything is rolled.
   await page.waitForSelector("#die canvas.die-face");
-  await page.waitForFunction(() => document.querySelector("#prompt button"), null, { timeout: 60000 });
+  // Some racers ask a question while the race is being set up, before any piece is on the board
+  // (Mystery Box choosing whom to copy). Answer those until the pieces are out and a question is waiting.
+  for (let tries = 0; tries < 20; tries += 1) {
+    await page.waitForFunction(() => document.querySelector("#prompt button:not([disabled])"), null, { timeout: 60000 });
+    if (await page.locator(".board .piece").count()) break;
+    await page.locator("#prompt button:not([disabled])").first().click().catch(() => {});
+    await page.waitForTimeout(300);
+  }
+  await page.waitForSelector(".board .piece", { state: "attached" });
   assert.ok(await inked(page, "#die canvas") > 1000, "the blank die is drawn");
 
   // Looking at a racer holds the race still and leaves the question exactly as it was.
