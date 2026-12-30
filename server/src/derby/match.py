@@ -431,7 +431,8 @@ class Match:
             racers[idx].victory_points = racers[idx].starting_vp = player.score
         # Keep powers that draw extra racers inside the set of racers this match is played with.
         in_play = {CAST[card]["engine"] for card in self.deck}
-        state.remove_racers([name for name in RACER_ABILITIES if name not in in_play])
+        # A racer the engine has no record for cannot be drawn either (Swap Meet's power is ours, not the engine's).
+        state.remove_racers([name for name in RACER_ABILITIES if name not in in_play or name not in STATS])
 
         human = HumanAgent(self)
         with self.lock:

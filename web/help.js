@@ -23,9 +23,10 @@ export function helpHtml(cast, wildcards = []) {
 
   <section id="help-match"><h3>A match</h3>
     <ol class="help-steps">
-      <li><b>Get five racers.</b> With <i>Draft them</i>, everyone takes turns picking from a face-up pool. The order snakes, so whoever picks last in one round picks first in the next. With <i>Quick deal</i>, five are dealt to you.</li>
-      <li><b>Pick one racer for each race.</b> A racer runs only once, so four of your five will race. The computer players pick theirs at the same time.</li>
-      <li><b>Race.</b> Players take turns around the table. The first seat moves along one place each race.</li>
+      <li><b>Get four racers.</b> With <i>Draft them</i>, a line of racers is laid out, two for each player. Everyone takes one going around the table, then one more coming back the other way. A second line is laid out and drafted the same way, starting one seat along. With <i>Quick deal</i>, four are dealt to you.</li>
+      <li><b>Pick one racer for each race.</b> A racer runs only once, so all four will race, and later races are worth more. The computer players pick theirs at the same time.</li>
+      <li><b>Race.</b> Players take turns around the table. A roll-off decides who opens the first race. After that, the player whose racer was furthest behind, or knocked out first, opens the next one.</li>
+      <li><b>Long races.</b> A race still going after the number of rounds set on the main menu (40 unless you change it) is called, and the racers furthest along take the open places. You are warned when 10, 5, 2 and 1 rounds are left.</li>
       <li><b>Score.</b> After the fourth race, the most points wins.</li>
     </ol></section>
 
