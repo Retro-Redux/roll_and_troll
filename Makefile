@@ -1,10 +1,14 @@
-.PHONY: run test site
+.PHONY: run test rules site
 
 run:
 	cd server && uv run uvicorn derby.app:app --reload --port 8000
 
 test:
 	cd server && uv run --extra dev pytest
+
+# The upstream engine's own rule tests, run against our copy of the engine.
+rules:
+	tools/upstream_rule_tests.sh
 
 # Static build that plays without a server (what GitHub Pages serves). Preview: python3 -m http.server -d _site
 site:

@@ -149,6 +149,8 @@ class GameState:
     race_active: bool = False
     race_number: int = 1
     finale_pending: bool = False
+    # Winners of the earlier races of a match, when a host plays whole matches (None: single race).
+    earlier_winners: list[RacerName] | None = None
     history: set[int] = field(default_factory=set)
     _drawn_racers: set[RacerName] = field(default_factory=set)
     _removed_racers: set[RacerName] = field(default_factory=set)
@@ -175,6 +177,11 @@ class GameState:
         )
         self._drawn_racers = self._drawn_racers.union(set(drawn_racers))
         return frozenset(drawn_racers)
+
+    def has_racers_to_draw(self) -> bool:
+        """Whether any racer card is left, counting the ones a reshuffle would bring back."""
+        blocked = {r.name for r in self.racers}.union(self._removed_racers)
+        return bool(frozenset(RACER_ABILITIES.keys()).difference(blocked))
 
     def remove_racers(self, racers_to_remove: list[RacerName]) -> None:
         """Remove racers from the game (e.g. by picking them via ability)"""

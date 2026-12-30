@@ -158,7 +158,12 @@ class AbilityCopyLead(Ability, SelectionDecisionMixin[ActiveRacerState]):
 
         # 4. Perform the Update
         # Get fresh instances for the target
-        new_core = engine.instantiate_racer_abilities(target.name)
+        # A leader whose power is switched off just now has nothing to copy.
+        new_core = (
+            engine.instantiate_racer_abilities(target.name)
+            if target.active_abilities
+            else []
+        )
         # Add Self (Copycat ability)
         new_core.append(self)
 
