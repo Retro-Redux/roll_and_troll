@@ -82,8 +82,8 @@ function racerPages(cast) {
 // The surprise cards, a few to a page so the pictures can be big. The pages are as even as the count allows.
 // The surprise cards: one page that scrolls, three across, like the racer pages.
 function wildcardPages(wildcards) {
-  if (!wildcards.length) return [rules("wildcards", "The wildcards", `<p>One of these turns over in every race on ${esc(TRACKS.wildcard)}. The cards are listed here once the game has loaded them.</p>`)];
-  return [rules("wildcards", "The wildcards", `<p class="manual-lead">One of these turns over in every race on ${esc(TRACKS.wildcard)}. Nobody knows which until it happens.</p>
+  if (!wildcards.length) return [rules("wildcards", "Surprise cards", `<p>One of these turns over in every race on ${esc(TRACKS.wildcard)}. The cards are listed here once the game has loaded them.</p>`)];
+  return [rules("wildcards", "Surprise cards", `<p class="manual-lead">One of these turns over in every race on ${esc(TRACKS.wildcard)}. Nobody knows which until it happens.</p>
       <div class="manual-wilds">${wildcards.map((one) => `<div>${one.art ? `<img src="assets/wildcards/${one.art}.webp" alt="" loading="lazy" />` : ""}<p><b>${esc(one.title)}</b>${esc(one.rule)}</p></div>`).join("")}</div>`, "", { kind: "wilds", scrolls: true })];
 }
 
@@ -177,7 +177,7 @@ function pages(cast, wildcards) {
         <div>${tileIcon("trip", "#19b5fe")}<b>Trip</b><span>You trip.</span></div>
         <div>${tileIcon("star", "#ff3d7f", "1")}<b>Star</b><span>Gain that many points.</span></div>
         <div>${tileIcon("portal", "#ffc914", "A")}<b>Portal</b><span>Warp to the portal with the same letter.</span></div>
-        <div>${tileIcon("wildcard", "#a45cff")}<b>Wildcard</b><span>The first racer past it turns over a card.</span></div>
+        <div>${tileIcon("wildcard", "#a45cff")}<b>Surprise card</b><span>The first racer past it turns one over.</span></div>
       </div>
       <p>${esc(TRACKS.sunny)} is a plain track. ${esc(TRACKS.tangle)} has the arrows, trips and stars. An arrow's move is a separate move, never part of your main move.</p>`),
 
@@ -185,7 +185,7 @@ function pages(cast, wildcards) {
       <p>${esc(SECOND_SET_NAME)} is a second set of racers and two more tracks. Play it on its own or shuffle it into the first set.</p>
       <dl class="manual-terms stacked">
         <dt>${esc(TRACKS.portal)}</dt><dd>Six pairs of portals. Stopping on a portal warps you to its partner, forwards or backwards. Arriving by portal does not send you back.</dd>
-        <dt>${esc(TRACKS.wildcard)}</dt><dd>A plain track with one surprise. The first racer to move past space 13 turns over a wildcard, and its rule changes the rest of the race.</dd>
+        <dt>${esc(TRACKS.wildcard)}</dt><dd>A plain track with one surprise. The first racer to move past space 13 turns over a surprise card, and its rule changes the rest of the race.</dd>
       </dl>
       <p>Points travel with your racers: powers that count or take a player's points use your score in the match so far.</p>`,
     scene("second")),

@@ -446,7 +446,7 @@ async function showWildcard(frame) {
   sounds.power(4);
   await wait(4200);
   show.remove();
-  say(`<div class="wildcard-card">${art ? `<img src="${art}" alt="" />` : ""}<div><small>Wildcard</small><b>${esc(frame.title)}</b><span>${esc(frame.rule)}</span></div></div>`);
+  say(`<div class="wildcard-card">${art ? `<img src="${art}" alt="" />` : ""}<div><small>Surprise card</small><b>${esc(frame.title)}</b><span>${esc(frame.rule)}</span></div></div>`);
 }
 
 function renderRace(view) {
@@ -1060,12 +1060,12 @@ function showWildcardChoice(pending, seat) {
   choice.setAttribute("aria-modal", "true");
   choice.setAttribute("aria-label", card.title);
   choice.innerHTML = `<div class="wild-choice-box">
-    <header><img src="assets/wildcards/${esc(card.art)}.webp" alt="" /><div><small>Wildcard</small><h2>${esc(card.title)}</h2><p>${esc(card.rule)}</p></div></header>
+    <header><img src="assets/wildcards/${esc(card.art)}.webp" alt="" /><div><small>Surprise card</small><h2>${esc(card.title)}</h2><p>${esc(card.rule)}</p></div></header>
     <div class="wild-options">${pick(drawn.card, drawn.id, `Swap for ${drawn.label}`, "You drew")}
       <span class="wild-or" aria-hidden="true">or</span>
       ${pick(seat.card, keep.id, `Keep ${state.cast[seat.card].name}`, "Racing now")}</div></div>`;
   app.appendChild(choice);
-  say(`<p class="status"><b>Wildcard: ${esc(card.title)}</b><br />${esc(pending.note)}</p>`);
+  say(`<p class="status"><b>Surprise card: ${esc(card.title)}</b><br />${esc(pending.note)}</p>`);
   fitCards();
   choice.querySelector(".big-button").focus();
 }
