@@ -64,14 +64,20 @@ async function check(browser) {
     await page.waitForTimeout(250);
   }
   const shown = page.locator("canvas.die-face[data-value]").first();
-  const value = await shown.getAttribute("data-value");
-  assert.match(value, /^[1-6]$/);
-  await page.waitForFunction(() => !document.querySelector("canvas.die-face[data-rolling]"));
 
   // Dice faces: switching redraws the dice on show, keeps their values, and is remembered.
-  await page.keyboard.press("Escape");
-  await page.waitForSelector('#layer [data-action="faces"]');
-  await page.waitForFunction(() => !document.querySelector("canvas.die-face[data-rolling]"));
+  // The match keeps playing until the menu is up. Open the menu between rolls, so the die is at rest while held.
+  for (let tries = 0; ; tries += 1) {
+    assert.ok(tries < 20, "found a moment between rolls to pause");
+    await page.waitForFunction(() => !document.querySelector("canvas.die-face[data-rolling]"));
+    await page.keyboard.press("Escape");
+    await page.waitForSelector('#layer [data-action="faces"]');
+    await page.waitForTimeout(400);
+    if (!(await page.locator("canvas.die-face[data-rolling]").count())) break;
+    await page.keyboard.press("Escape");
+  }
+  const value = await shown.getAttribute("data-value");
+  assert.match(value, /^[1-6]$/);
   const pips = await fingerprint(page, "canvas.die-face[data-value]");
   await page.locator('[data-action="faces"]').click();
   assert.match(await page.locator('[data-action="faces"]').innerText(), /numbers/);
