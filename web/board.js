@@ -20,13 +20,16 @@ function centre(position) {
   return [col * CELL + CELL / 2, row * CELL + CELL / 2];
 }
 
+// Icons are drawn art (web/assets/tiles); the numbers and letters on them are written by the game.
+const icon = (name, x, y, size) => `<image class="tile-icon" href="assets/tiles/${name}.webp" x="${x - size / 2}" y="${y - size / 2}" width="${size}" height="${size}"/>`;
+
 function tileMark(tile, x, y) {
   if (!tile) return "";
-  if (tile.kind === "warp") return `<circle class="tile-portal" cx="${x}" cy="${y}" r="25"/><circle class="tile-portal inner" cx="${x}" cy="${y}" r="14"/><text class="tile-num portal" x="${x}" y="${y + 7}">${tile.pair}</text><text class="tile-sub" x="${x}" y="${y + 42}">to ${tile.to}</text>`;
-  if (tile.kind === "trip") return `<text class="tile-mark" x="${x}" y="${y + 9}">TRIP</text>`;
-  if (tile.kind === "star") return `<path class="tile-star" transform="translate(${x} ${y})" d="M0 -30 9 -10 31 -8 14 7 19 29 0 17 -19 29 -14 7 -31 -8 -9 -10z"/><text class="tile-num" x="${x}" y="${y + 8}">${tile.amount}</text>`;
+  if (tile.kind === "warp") return `${icon("portal", x, y - 3, 72)}<text class="tile-num portal" x="${x}" y="${y + 5}">${tile.pair}</text><text class="tile-sub" x="${x}" y="${y + 43}">to ${tile.to}</text>`;
+  if (tile.kind === "trip") return icon("trip", x + 4, y + 6, 82);
+  if (tile.kind === "star") return `${icon("star", x, y + 4, 88)}<text class="tile-num" x="${x}" y="${y + 15}">${tile.amount}</text>`;
   const forward = tile.amount > 0;
-  return `<text class="tile-mark" x="${x}" y="${y + 9}">${forward ? "+" : "−"}${Math.abs(tile.amount)}</text><text class="tile-sub" x="${x}" y="${y + 34}">${forward ? "ahead" : "back"}</text>`;
+  return `${icon(forward ? "forward" : "back", x, y + 8, 92)}<text class="tile-num" x="${x + (forward ? 6 : -6)}" y="${y + 15}">${forward ? "+" : "−"}${Math.abs(tile.amount)}</text>`;
 }
 
 export function boardSvg(race) {
@@ -37,11 +40,14 @@ export function boardSvg(race) {
     const tile = race.tiles[position];
     const fill = position === 0 ? "#fff7e0" : position === race.length ? "#1b1b2f" : SPACE_COLORS[(position - 1) % SPACE_COLORS.length];
     spaces += `<rect class="space" data-pos="${position}" x="${x + 3}" y="${y + 3}" width="${CELL - 6}" height="${CELL - 6}" rx="14" fill="${fill}"/>`;
-    if (position === 0) spaces += `<text class="tile-mark start" x="${x + 50}" y="${y + 92}">START</text>`;
-    else if (position === race.length) spaces += `<text class="tile-mark finish" x="${x + 50}" y="${y + 58}">FINISH</text>`;
+    if (position === 0 || position === race.length) {
+      const name = position === 0 ? "start" : "finish";
+      spaces += `<g transform="translate(${x + 5} ${y + 5})" clip-path="url(#space-art)" pointer-events="none"><image href="assets/tiles/${name}.webp" width="90" height="90"/></g>
+        <text class="tile-mark ${name}" x="${x + 50}" y="${y + 92}">${name.toUpperCase()}</text>`;
+    }
   }
   return `<svg class="board" viewBox="0 0 ${COLS * CELL} ${ROWS * CELL}" role="img" aria-label="Race track">
-    <defs><clipPath id="token-circle"><circle r="44"/></clipPath></defs>
+    <defs><clipPath id="token-circle"><circle r="44"/></clipPath><clipPath id="space-art"><rect width="90" height="90" rx="11"/></clipPath></defs>
     <rect class="board-base" x="0" y="0" width="${COLS * CELL}" height="${ROWS * CELL}" rx="26"/>
     <rect class="infield" x="${CELL + 6}" y="${CELL + 6}" width="${(COLS - 2) * CELL - 12}" height="${(ROWS - 2) * CELL - 12}" rx="20"/>
     ${spaces}<g class="tile-layer">${tileLayer(race, race.tiles, null, race.wildcardAfter != null)}</g><g class="pieces"></g></svg>`;
@@ -67,11 +73,12 @@ function tileLayer(race, tiles, beast, wildcardWaiting) {
   if (wildcardWaiting && race.wildcardAfter != null) {
     // The first racer to move past this space turns over the surprise card.
     const [cx, cy] = centre(race.wildcardAfter);
-    marks += `<g class="wildcard-mark" transform="translate(${cx} ${cy + 50})"><rect x="-46" y="-13" width="92" height="26" rx="13"/><text y="6">WILDCARD</text></g>`;
+    const free = !tiles[race.wildcardAfter];
+    marks += `${free ? icon("wildcard", cx, cy + 2, 78) : icon("wildcard", cx + 26, cy - 24, 44)}<g class="wildcard-mark" transform="translate(${cx} ${cy + 50})"><rect x="-46" y="-13" width="92" height="26" rx="13"/><text y="6">WILDCARD</text></g>`;
   }
   if (beast != null) {
     const [bx, by] = centre(beast);
-    marks += `<g class="beast-mark" transform="translate(${bx + 26} ${by + 26})"><circle r="22"/><path d="M-13 -3 l5 9 5 -9 5 9 5 -9 5 9"/><circle class="eye" cx="-8" cy="-10" r="3"/><circle class="eye" cx="8" cy="-10" r="3"/></g>`;
+    marks += `<g class="beast-mark">${icon("beast", bx + 24, by + 24, 58)}</g>`;
   }
   return marks;
 }
