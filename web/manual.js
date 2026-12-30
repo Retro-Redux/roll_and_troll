@@ -406,6 +406,9 @@ export function wireManual(root, cast = {}) {
     else if (event.key === "End") { event.preventDefault(); go(sheets.length - 1); }
   });
 
+  // Only the track moves the pages. If the browser scrolls the page area itself, put it back.
+  for (const box of [view, manual]) box.addEventListener("scroll", () => { box.scrollLeft = 0; box.scrollTop = 0; });
+
   // Swiping: the page follows the finger, and letting go throws it with the speed it had.
   let drag = null;
   view.addEventListener("pointerdown", (event) => {
