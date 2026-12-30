@@ -78,7 +78,7 @@ STATS = {entry["racer_name"]: entry for entry in json.loads(
 CPU_NAMES = ("Dot", "Fizz", "Moxie", "Pip", "Juno")
 # Powers whose question must be answered with one of the options.
 MUST_CHOOSE = frozenset({"EggCopy", "TwinCopy", "CopyLead", "MastermindPredict", "SoulmateWarp",
-                         "UnderstudyMethod"})
+                         "UnderstudyMethod", "MrDiceGuyMore"})
 
 
 class MatchClosed(Exception):
@@ -134,6 +134,7 @@ class Match:
         self._board_shown: dict[str, Any] = {}
         self._wildcards_shown = 0
         self._dice: list[dict[str, int]] = []
+        self._streak: list[int] = []
         self.id = uuid.uuid4().hex[:12]
         self.rng = random.Random(seed)
         self.players = [Player(0, human_name or "Player", human=True)]
@@ -219,7 +220,7 @@ class Match:
             return (f"Last roll {source.last}, total so far {source.total}. Roll again? "
                     "The same number or lower means no move at all.")
         if source.name == "MrDiceGuyMore":
-            return "Pick one of the numbers that came up more than once."
+            return "Pick one of the numbers that came up more than once. That is how far you move."
         if source.name == "CheatahSleightOfPaw":
             return "Set your die in secret, or pass to roll normally."
         event = ctx.event
@@ -362,6 +363,7 @@ class Match:
             self._board_shown = {}
             self._wildcards_shown = 0
             self._dice = []
+            self._streak = []
             self.status = "racing"
         self.engine = None
         engine = GameEngine(
@@ -470,9 +472,21 @@ class Match:
         if not self._dice:
             return []
         thrown, self._dice = self._dice, []
+        extra: dict[str, Any] = {}
+        rollers = [die["racer"] for die in thrown]
+        racers = self.engine.state.racers if self.engine else []
+        if len(thrown) == 2 and rollers[0] != rollers[1] and "DuelistDuel" in racers[rollers[0]].abilities:
+            # The challenger rolls first and wins ties.
+            extra["showdown"] = {"challenger": rollers[0],
+                                 "winner": rollers[0] if thrown[0]["value"] >= thrown[1]["value"] else rollers[1]}
+        elif (len(thrown) == 1 and self.engine and rollers[0] == self.engine.state.current_racer_idx
+              and "ShowOffGuysWatch" in racers[rollers[0]].abilities):
+            # A racer who keeps rolling: every die of this main move so far, the newest last.
+            self._streak.append(thrown[0]["value"])
+            extra["run"] = list(self._streak)
         # Positions stay as last shown, so the move these dice cause is still sent as its own frame.
         with self.lock:
-            self.frames.append({"seq": len(self.frames), "kind": "dice", "text": "", "dice": thrown,
+            self.frames.append({"seq": len(self.frames), "kind": "dice", "text": "", "dice": thrown, **extra,
                                 "racers": self._last_snapshot or self._snapshot(),
                                 "turn": self.engine.state.current_racer_idx if self.engine else 0})
             self.lock.notify_all()
@@ -496,6 +510,8 @@ class Match:
             self._wildcards_shown += 1
             self._frame("wildcard", text=f"Wildcard: {title}. {rule}", force=True, title=title, rule=rule,
                         art=wildcard_art(name))
+        if kind in ("TurnStartEvent", "RollResultEvent"):
+            self._streak = []
         if kind == "TurnStartEvent":
             self._frame("turn", text=f"{self._name(target)}'s turn.", force=True, racer=target)
         elif kind == "RollResultEvent":

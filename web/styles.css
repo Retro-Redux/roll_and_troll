@@ -106,11 +106,10 @@ button.card:hover, button.card:focus-visible { transform: translateY(-10px) rota
 .rewards img { width: clamp(30px, 4vw, 52px); }
 .infield-body { display: flex; min-height: 0; gap: 18px; align-items: center; }
 .die { flex: 0 0 auto; width: clamp(52px, 8vw, 104px); }
-.die svg { display: block; width: 100%; }
-.die rect { fill: #fff; stroke: var(--ink); stroke-width: 6; }
-.die circle { fill: var(--ink); }
-.die.rolling { animation: tumble .14s linear infinite; }
-.die.landed { animation: land .3s ease-out; }
+/* Dice are canvases drawn 20% larger than their box, so a bouncing or tumbling die is never clipped. */
+.die, .tray-die { position: relative; }
+.die { aspect-ratio: 1; }
+.die-face { display: block; width: 140%; height: auto; aspect-ratio: 1; margin: -20%; pointer-events: none; }
 @keyframes tumble { 50% { transform: rotate(18deg) scale(.92); } }
 @keyframes land { 0% { transform: scale(1.3); } }
 .prompt { display: flex; flex: 1; min-width: 0; max-height: 100%; overflow-y: auto; flex-wrap: wrap; gap: 10px 16px; align-items: center; }
@@ -138,7 +137,7 @@ button.card:hover, button.card:focus-visible { transform: translateY(-10px) rota
 .log p.latest { opacity: 1; font-weight: 700; }
 
 @media (max-width: 980px) { .race { grid-template-columns: 1fr; } }
-@media (prefers-reduced-motion: reduce) { .piece, button.card, .big-button { transition: none; } .die.rolling, .die.landed { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .piece, button.card, .big-button { transition: none; } }
 
 /* Turn feedback: the landing space, the number above the racer, the acting card */
 .space.target { stroke: #fff; stroke-width: 8; filter: brightness(1.25); }
@@ -376,3 +375,35 @@ button.card:hover, button.card:focus-visible { transform: translateY(-10px) rota
 .console .status { font-size: clamp(1rem, 1.5vw, 1.25rem); }
 .console .choices { gap: 10px; }
 .console .choice { min-height: 48px; font-size: 1.05rem; }
+
+/* The dice tray: opens in the panel under the track when a power rolls several dice. */
+.console .prompt { width: 100%; }
+.tray { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: clamp(6px, 1.4vw, 16px); justify-content: center; align-items: flex-start; margin: 6px 0 10px; }
+.tray-die { display: grid; justify-items: center; gap: 4px; width: clamp(48px, 12vw, 84px); padding: 4px; border: 3px solid transparent; border-radius: 16px; background: none; color: var(--ink); font: inherit; }
+.tray-die .die-face { width: 128%; margin: -14%; }
+button.tray-die { cursor: pointer; border-color: var(--ink); background: #fff; box-shadow: 0 4px 0 var(--ink); }
+button.tray-die:hover, button.tray-die:focus-visible { background: #ffe066; outline: 3px solid var(--ink); outline-offset: 2px; }
+button.tray-die:disabled { cursor: default; opacity: .6; }
+.tray-die.quiet { opacity: .4; }
+.tray-die.win { border-color: var(--ink); background: #ffe066; }
+.tray-name { display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: .8rem; font-weight: 800; line-height: 1.1; text-align: center; }
+.tray-name .portrait { width: 30px; height: 30px; border-radius: 50%; }
+.tray-tag { padding: 1px 8px; border-radius: 999px; background: var(--ink); color: #fff; font-size: .72rem; font-weight: 800; letter-spacing: .03em; text-transform: uppercase; }
+.tray[data-kind="showdown"] .tray-die, .tray[data-kind="each"] .tray-die { width: clamp(64px, 11vw, 104px); }
+
+/* A racer's card, opened from the board. */
+.board .space, .board .piece { cursor: pointer; }
+.board .piece:focus-visible { outline: none; }
+.board .piece:focus-visible .piece-ring { stroke: #fff; stroke-width: 10; }
+.sheet.inspect { width: min(720px, 100%); }
+.inspect-body { display: grid; grid-template-columns: minmax(180px, 260px) 1fr; gap: 24px; padding: 4px 28px 28px; overflow-y: auto; align-items: start; }
+.inspect-text h2 { margin: 0 0 6px; }
+.inspect-text p { margin: 0 0 10px; font-size: 1.05rem; line-height: 1.5; }
+.inspect-owner { display: flex; align-items: center; gap: 8px; font-weight: 800; }
+.inspect-owner i, .inspect-list i { flex: 0 0 auto; width: 14px; height: 14px; border: 2px solid var(--ink); border-radius: 50%; }
+.inspect-list { display: grid; gap: 10px; width: 100%; }
+.inspect-list .choice { justify-content: flex-start; text-align: left; }
+.inspect-list .choice span { display: grid; }
+.inspect-list .choice small { font-weight: 600; opacity: .75; }
+.inspect-list .portrait { width: 36px; height: 36px; }
+@media (max-width: 620px) { .inspect-body { grid-template-columns: 1fr; justify-items: center; } .inspect-card { width: min(220px, 70%); } }

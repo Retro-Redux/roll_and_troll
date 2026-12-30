@@ -46,7 +46,7 @@ export function boardSvg(race) {
         <text class="tile-mark ${name}" x="${x + 50}" y="${y + 92}">${name.toUpperCase()}</text>`;
     }
   }
-  return `<svg class="board" viewBox="0 0 ${COLS * CELL} ${ROWS * CELL}" role="img" aria-label="Race track">
+  return `<svg class="board" viewBox="0 0 ${COLS * CELL} ${ROWS * CELL}" role="group" aria-label="Race track. Choose a racer to read its card.">
     <defs><clipPath id="token-circle"><circle r="44"/></clipPath><clipPath id="space-art"><rect width="90" height="90" rx="11"/></clipPath></defs>
     <rect class="board-base" x="0" y="0" width="${COLS * CELL}" height="${ROWS * CELL}" rx="26"/>
     <rect class="infield" x="${CELL + 6}" y="${CELL + 6}" width="${(COLS - 2) * CELL - 12}" height="${(ROWS - 2) * CELL - 12}" rx="20"/>
@@ -132,6 +132,9 @@ export function drawPieces(svg, racers, lineup, length, highlight, roll = null) 
       const seat = lineup.find((entry) => entry.idx === racer.idx);
       piece = document.createElementNS("http://www.w3.org/2000/svg", "g");
       piece.setAttribute("class", "piece");
+      // Each piece opens its racer's card, by click, tap or keyboard.
+      piece.setAttribute("tabindex", "0");
+      piece.setAttribute("role", "button");
       piece.dataset.idx = racer.idx;
       piece.innerHTML = `<circle class="piece-ring" r="50" fill="${PLAYER_COLORS[seat?.player ?? 0]}"/><g clip-path="url(#token-circle)">${portrait(racer.card, { token: true })}</g><text class="piece-flag" y="-34"></text><text class="piece-roll" y="-64"></text>`;
       layer.appendChild(piece);

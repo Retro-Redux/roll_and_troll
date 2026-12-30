@@ -1,0 +1,84 @@
+// Plays the opening of a real match in a browser and checks the dice, the dice-faces setting and the racer card.
+// With Playwright installed, run against make run. Example: node tools/test_dice.cjs http://localhost:8000 firefox
+const { chromium, firefox } = require("playwright");
+const assert = require("node:assert/strict");
+
+// How much of a die's canvas has been drawn on. A blank canvas scores 0.
+const inked = (page, selector) => page.locator(selector).first().evaluate((canvas) => {
+  const data = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height).data;
+  let count = 0;
+  for (let index = 3; index < data.length; index += 4) if (data[index] > 0) count += 1;
+  return count;
+});
+const fingerprint = (page, selector) => page.locator(selector).first().evaluate((canvas) => canvas.toDataURL().length);
+
+async function check(browser) {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  page.on("response", (response) => { if (new URL(response.url()).pathname.includes("/assets/dice/") && !response.ok()) errors.push(response.url()); });
+  await page.addInitScript(() => {
+    for (const [key, value] of [["sound", "off"], ["music", "off"], ["draft", "off"], ["speed", "fast"]]) localStorage.setItem(`rollandtroll-${key}`, value);
+  });
+  await page.goto(process.argv[2]);
+  await page.locator('[data-action="enter"]').press("Enter", { timeout: 120000 });
+  await page.locator('[data-action="start"]').press("Enter");
+  await page.locator("button.card.pick").first().click();
+
+  // The infield die is drawn from the approved art before anything is rolled.
+  await page.waitForSelector("#die canvas.die-face");
+  await page.waitForFunction(() => document.querySelector("#prompt button"), null, { timeout: 60000 });
+  assert.ok(await inked(page, "#die canvas") > 1000, "the blank die is drawn");
+
+  // Looking at a racer holds the race still and leaves the question exactly as it was.
+  const question = await page.locator("#prompt").innerHTML();
+  await page.locator(".board .piece").first().focus();
+  await page.keyboard.press("Enter");
+  await page.waitForSelector("#layer .inspect .card");
+  assert.equal(await page.locator("#prompt").innerHTML(), question);
+  await page.keyboard.press("Escape");
+  assert.equal(await page.locator("#layer").isHidden(), true);
+  assert.equal(await page.evaluate(() => document.activeElement.classList.contains("piece")), true, "focus returns to the piece");
+  // Everyone starts on the same space, so a click there asks which racer first.
+  await page.locator('.board .space[data-pos="0"]').click();
+  await page.waitForSelector("#layer [data-inspect]");
+  await page.locator("#layer [data-inspect]").first().click();
+  await page.waitForSelector("#layer .inspect .card");
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  assert.equal(await page.locator("#layer").isHidden(), true);
+  assert.equal(await page.locator("#prompt").innerHTML(), question);
+
+  // Play until a die has landed, answering whatever is asked with the first choice.
+  for (let turn = 0; turn < 40 && !(await page.locator("canvas.die-face[data-value]").count()); turn += 1) {
+    const button = page.locator("#prompt button:not([disabled])").first();
+    if (await button.count()) await button.click().catch(() => {});
+    await page.waitForTimeout(250);
+  }
+  const shown = page.locator("canvas.die-face[data-value]").first();
+  const value = await shown.getAttribute("data-value");
+  assert.match(value, /^[1-6]$/);
+  await page.waitForFunction(() => !document.querySelector("canvas.die-face[data-rolling]"));
+
+  // Dice faces: switching redraws the dice on show, keeps their values, and is remembered.
+  await page.keyboard.press("Escape");
+  await page.waitForSelector('#layer [data-action="faces"]');
+  await page.waitForFunction(() => !document.querySelector("canvas.die-face[data-rolling]"));
+  const pips = await fingerprint(page, "canvas.die-face[data-value]");
+  await page.locator('[data-action="faces"]').click();
+  assert.match(await page.locator('[data-action="faces"]').innerText(), /numbers/);
+  assert.notEqual(await fingerprint(page, "canvas.die-face[data-value]"), pips, "the die is redrawn with a numeral");
+  assert.equal(await shown.getAttribute("data-value"), value, "the value on show is unchanged");
+  assert.equal(await page.evaluate(() => localStorage.getItem("rollandtroll-dice")), "numbers");
+  await page.locator('[data-action="faces"]').click();
+  assert.equal(await page.evaluate(() => localStorage.getItem("rollandtroll-dice")), "pips");
+  await page.keyboard.press("Escape");
+
+  assert.deepEqual(errors, []);
+  await page.close();
+}
+
+(async () => {
+  const browser = await (process.argv[3] === "firefox" ? firefox : chromium).launch();
+  try { await check(browser); console.log("dice, dice faces and racer card: ok"); } finally { await browser.close(); }
+})().catch((error) => { console.error(error); process.exit(1); });

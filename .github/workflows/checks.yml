@@ -36,3 +36,4 @@ jobs:
           uv run uvicorn derby.app:app --port 8000 &
           for i in $(seq 1 60); do curl -fs http://localhost:8000/api/cast > /dev/null && break; sleep 1; done
       - run: node tools/test_portraits.cjs http://localhost:8000 ${{ matrix.browser }}
+      - run: node tools/test_dice.cjs http://localhost:8000 ${{ matrix.browser }}

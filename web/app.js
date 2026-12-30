@@ -2,7 +2,7 @@ import { enablePortraits, portrait } from "./portraits.js";
 import { GAME_NAME, MIX_NAME, SECOND_SET_NAME, TAGLINE } from "./config.js";
 import { boardSvg, drawPieces, drawTiles, markSpace, PLAYER_COLORS } from "./board.js";
 import { setMusic, setSound, sounds, unlockAudio } from "./audio.js";
-import { dieFace, showRoll } from "./dice.js";
+import { dieHtml, diceFaces, repaintDice, setDie, setDiceFaces, throwDice } from "./dice.js";
 import { api } from "./backend.js";
 import { creditsHtml, helpHtml, wireHelp } from "./help.js";
 
@@ -37,10 +37,15 @@ const state = {
   lastPower: null,
   roll: null,
   turn: null,
+  tray: null,
+  thrown: null,
+  acting: false,
+  inspected: null,
   chain: 0,
   error: "",
 };
 
+setDiceFaces(store.get("rollandtroll-dice", "pips"));
 setSound(state.sound);
 setMusic(state.music);
 const pace = () => (state.fast ? 0.4 : 1);
@@ -80,9 +85,12 @@ function drawLayer() {
   const back = `<button class="chip-button" data-action="layer-back">${layerStack.length > 1 ? "Back" : "Close"}</button>`;
   if (kind === "pause") {
     layer.innerHTML = `<div class="sheet small" role="dialog" aria-modal="true" aria-label="Game menu"><h2>Paused</h2>
-      <div class="sheet-buttons">${speedButton()}</div>
+      <div class="sheet-buttons">${speedButton()}<button class="chip-button" data-action="faces" aria-label="Dice faces: ${diceFaces()}">Dice faces: ${diceFaces()}</button></div>
       <button class="big-button" data-action="layer-back">Resume</button>
       <div class="sheet-buttons"><button class="chip-button" data-action="help">How to play</button><button class="chip-button" data-action="credits">Credits</button><button class="chip-button" data-action="quit">Quit to main menu</button></div></div>`;
+  } else if (kind.startsWith("card:") || kind.startsWith("space:")) {
+    layer.innerHTML = inspectHtml(kind, back);
+    fitCards();
   } else {
     layer.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-label="${kind === "help" ? "How to play" : "Credits"}"><div class="sheet-top">${back}</div>
       <div class="sheet-body">${kind === "help" ? helpHtml(state.cast, state.wildcards) : creditsHtml()}</div></div>`;
@@ -91,8 +99,65 @@ function drawLayer() {
   layer.querySelector(".big-button, .chip-button")?.focus();
 }
 function openLayer(kind) { layerStack.push(kind); drawLayer(); }
-function closeLayer(all = false) { if (all) layerStack = []; else layerStack.pop(); drawLayer(); }
+function closeLayer(all = false) {
+  if (all) layerStack = []; else layerStack.pop();
+  drawLayer();
+  // Closing a racer's card hands the keyboard back to the piece it was opened from.
+  if (!layerStack.length && state.inspected != null) {
+    app.querySelector(`.piece[data-idx="${state.inspected}"]`)?.focus();
+    state.inspected = null;
+  }
+}
+
+// --- looking at a racer on the board -----------------------------------------------------------
+// Looking never plays: it holds the race still like the pause menu and leaves any question as it was.
+function seatStatus(live) {
+  return !live ? "" : live.out ? "Out" : live.place ? (live.place === 1 ? "1st" : "2nd") : live.tripped ? "Tripped" : `Space ${live.pos}${live.beast ? " · beast" : ""}${live.steed ? " · on the steed" : ""}`;
+}
+
+function inspectHtml(kind, back) {
+  const view = state.view;
+  const [what, value] = kind.split(":");
+  if (what === "space") {
+    const here = state.shown.filter((racer) => racer.pos === Number(value) && !racer.out);
+    return `<div class="sheet small" role="dialog" aria-modal="true" aria-label="Racers on space ${esc(value)}"><h2>Who is on space ${esc(value)}?</h2>
+      <div class="inspect-list">${here.map((live) => {
+        const seat = view.lineup.find((entry) => entry.idx === live.idx);
+        const player = view.players.find((entry) => entry.id === seat.player);
+        return `<button class="choice" data-inspect="${live.idx}"><i style="background:${PLAYER_COLORS[seat.player]}"></i>${portrait(seat.card, { face: true })}<span>${esc(state.cast[seat.card].name)}<small>${esc(player.name)}${player.human ? " (you)" : ""}</small></span></button>`;
+      }).join("")}</div>${back}</div>`;
+  }
+  const seat = view.lineup.find((entry) => entry.idx === Number(value));
+  const racer = state.cast[seat.card];
+  const player = view.players.find((entry) => entry.id === seat.player);
+  const live = state.shown.find((entry) => entry.idx === seat.idx);
+  return `<div class="sheet inspect" role="dialog" aria-modal="true" aria-label="${esc(racer.name)}"><div class="sheet-top">${back}</div>
+    <div class="inspect-body"><div class="inspect-card">${cardHtml(seat.card)}</div>
+      <div class="inspect-text"><h2>${esc(racer.name)}</h2>
+        <p class="inspect-owner"><i style="background:${PLAYER_COLORS[seat.player]}"></i>${esc(player.name)}${player.human ? " (you)" : ""} · ${player.score} pts${live ? ` · ${esc(seatStatus(live))}` : ""}</p>
+        <p><b>${esc(racer.power)}.</b> ${esc(racer.summary)}</p><p>${esc(racer.details)}</p></div></div></div>`;
+}
+
+/** Open the card of the racer on a space; with several racers there, ask which one first. */
+function inspectSpace(position, from = null) {
+  if (!state.view || !state.screen.startsWith("race-") || layerStack.length) return;
+  const here = state.shown.filter((racer) => racer.pos === position && !racer.out);
+  if (!here.length) return;
+  state.inspected = from ?? here[0].idx;
+  sounds.click();
+  openLayer(here.length === 1 ? `card:${here[0].idx}` : `space:${position}`);
+}
+
+function inspectRacer(idx) {
+  if (!state.view || !state.screen.startsWith("race-") || layerStack.length) return;
+  state.inspected = idx;
+  sounds.click();
+  openLayer(`card:${idx}`);
+}
+
 window.addEventListener("keydown", (event) => {
+  const piece = event.target.closest?.(".piece");
+  if (piece && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); return inspectRacer(Number(piece.dataset.idx)); }
   if (event.key !== "Escape") return;
   if (layerStack.length) closeLayer();
   else if (state.view && state.screen !== "final" && state.screen !== "title") openLayer("pause");
@@ -240,7 +305,7 @@ function renderMenu() {
 // The ribbon and rules box have fixed bounds in the printed frame. Shrink
 // only overflowing labels, measuring all cards together on each pass.
 function fitCards() {
-  let labels = [...app.querySelectorAll(".card-name, .card-power, .card-text")];
+  let labels = [...document.querySelectorAll("#app .card-name, #app .card-power, #app .card-text, #layer .card-name, #layer .card-power, #layer .card-text")];
   for (const label of labels) label.style.removeProperty("font-size");
   for (let step = 1; labels.length && step <= 12; step++) {
     labels = labels.filter(el => el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight);
@@ -339,7 +404,7 @@ function renderRace(view) {
         <div class="infield-ui">
           <div class="infield-head"><h2>Race ${view.race.number}: ${esc(view.race.title)}</h2>
             <span class="rewards">${chip("gold", view.race.rewards[0], `1st place: ${view.race.rewards[0]} points`)}${chip("silver", view.race.rewards[1], `2nd place: ${view.race.rewards[1]} points`)}</span></div>
-          <div class="infield-body"><div class="die" id="die">${dieFace(null)}</div></div>
+          <div class="infield-body"><div class="die" id="die">${dieHtml()}</div></div>
         </div>
       </div>
       <!-- Everything to read or answer sits under the track, where it has room and is never clipped. -->
@@ -350,6 +415,7 @@ function renderRace(view) {
       <div class="log" id="log" aria-label="Race log"></div>
     </aside></main>`;
   renderLineup(view);
+  repaintDice(app);
   const svg = app.querySelector(".board");
   if (svg && (state.board || !state.wildcardWaiting)) drawTiles(svg, view.race, state.board, state.wildcardWaiting);
 }
@@ -361,7 +427,7 @@ function renderLineup(view) {
     const player = view.players.find((entry) => entry.id === seat.player);
     const racer = state.cast[seat.card];
     const live = state.shown.find((entry) => entry.idx === seat.idx);
-    const status = !live ? "" : live.out ? "Out" : live.place ? (live.place === 1 ? "1st" : "2nd") : live.tripped ? "Tripped" : `Space ${live.pos}${live.beast ? " · beast" : ""}${live.steed ? " · on the steed" : ""}`;
+    const status = seatStatus(live);
     // Keep the same summary (and its hover, focus and open state) between moves.
     let row = lineup.querySelector(`.seat[data-idx="${seat.idx}"]`);
     if (!row) {
@@ -404,7 +470,12 @@ function renderFinal(view) {
 // --- race playback -----------------------------------------------------------
 function draw(view, racers, highlight) {
   const svg = app.querySelector(".board");
-  if (svg) drawPieces(svg, racers, view.lineup, view.race.length, highlight, state.roll);
+  if (!svg) return;
+  drawPieces(svg, racers, view.lineup, view.race.length, highlight, state.roll);
+  // Each piece is a button that opens its racer's card, so it needs a spoken name.
+  for (const piece of svg.querySelectorAll(".piece:not([aria-label])")) {
+    piece.setAttribute("aria-label", `${racerName(view, Number(piece.dataset.idx))}. Open card.`);
+  }
 }
 
 function addLog(text) {
@@ -417,7 +488,108 @@ function addLog(text) {
 
 function say(html) {
   const prompt = document.getElementById("prompt");
-  if (prompt) prompt.innerHTML = html;
+  if (!prompt) return;
+  prompt.innerHTML = html;
+  repaintDice(prompt);
+}
+
+// --- dice ----------------------------------------------------------------------------------------
+// An ordinary roll uses the one die in the infield. A power that rolls several dice opens a tray in the
+// panel under the track: every die shows who rolled it, and the tray closes when the move starts.
+const rolling = () => ({ pace: pace(), paused: () => state.paused });
+const infieldDie = () => document.querySelector("#die canvas");
+function racerName(view, idx) { return state.cast[view.lineup.find((entry) => entry.idx === idx)?.card]?.name ?? "Someone"; }
+const repeats = (values) => [...new Set(values.filter((value) => values.filter((other) => other === value).length > 1))];
+
+/** The tray as it stands. `choices` maps a die's value to the answer it gives, turning those dice into buttons. */
+function trayHtml(view, choices = null) {
+  const tray = state.tray;
+  if (!tray) return "";
+  const shared = new Set(tray.dice.map((die) => die.racer)).size === 1;
+  return `<div class="tray" data-kind="${tray.kind}">${tray.dice.map((die, index) => {
+    const mark = tray.marks[index] ?? "";
+    const seat = view.lineup.find((entry) => entry.idx === die.racer);
+    const owner = shared || !seat ? "" : `<span class="tray-name">${portrait(seat.card, { face: true })}${esc(state.cast[seat.card].name)}</span>`;
+    const tag = tray.tags[index] ? `<span class="tray-tag">${esc(tray.tags[index])}</span>` : "";
+    const inner = `${dieHtml(die.value, shared ? (index % 6) + 1 : (seat?.player ?? index) % 6 + 1)}${owner}${tag}`;
+    const answer = choices?.[die.value];
+    return answer != null ? `<button class="tray-die ${mark}" data-decision="${esc(answer)}" aria-label="Move ${die.value}">${inner}</button>`
+      : `<span class="tray-die ${mark}">${inner}</span>`;
+  }).join("")}</div>`;
+}
+
+function openTray(kind, dice, roller = null) { state.tray = { kind, dice, roller, marks: {}, tags: {} }; }
+function closeTray() {
+  state.tray = null;
+  document.querySelector("#prompt .tray")?.remove();
+}
+
+/** Dim the dice that do not count and name the ones that do, in words as well as looks. */
+function markTray(counting, tag) {
+  const tray = state.tray;
+  tray.tags = {};
+  tray.dice.forEach((die, index) => {
+    tray.marks[index] = counting(die, index) ? "win" : "quiet";
+    if (counting(die, index) && tag) tray.tags[index] = tag;
+  });
+}
+
+async function playDice(view, frame) {
+  const dice = frame.dice;
+  const values = dice.map((die) => die.value);
+  const name = racerName(view, dice[0].racer);
+  const last = view.pending && frame.seq === view.frameCount - 1; // a question follows at once: do not make them wait
+  if (dice.length === 1 && !(frame.run?.length > 1)) {
+    // One die: the infield die, with a line saying whose it is.
+    closeTray();
+    state.thrown = { racer: dice[0].racer };
+    say(`<p class="status">${esc(name)} rolls…</p>`);
+    sounds.roll();
+    await throwDice([infieldDie()], values, rolling());
+    say(`<p class="status">${esc(name)} rolls ${values[0]}.</p>`);
+    // The main roll of the racer whose turn it is gets its own line when the roll resolves.
+    if (dice[0].racer !== frame.turn) { addLog(`${name} rolls ${values[0]}.`); await wait(450); }
+    return;
+  }
+  let opening, result;
+  if (frame.showdown) {
+    const other = racerName(view, dice[1].racer);
+    openTray("showdown", dice);
+    opening = `${name} calls a showdown with ${other}!`;
+    const winner = racerName(view, frame.showdown.winner);
+    result = values[0] === values[1] ? `Tie! Ties go to ${winner}, who wins the showdown.` : `${winner} wins the showdown.`;
+  } else if (frame.run) {
+    // A racer who keeps rolling: the earlier dice stay in the row and the new one joins them.
+    openTray("run", frame.run.map((value) => ({ racer: dice[0].racer, value })), dice[0].racer);
+    const total = frame.run.reduce((sum, value) => sum + value, 0);
+    const bust = values[0] <= frame.run[frame.run.length - 2];
+    opening = `${name} rolls again…`;
+    result = bust ? `${name} rolls ${values[0]}: the same or lower, so no move.` : `${name} rolls ${values[0]}. Total so far: ${total}.${values[0] === 6 ? " Nothing beats a 6." : ""}`;
+    if (bust) state.tray.bust = true;
+  } else if (new Set(dice.map((die) => die.racer)).size === 1) {
+    openTray("six", dice, dice[0].racer);
+    opening = `${name} rolls ${dice.length} dice…`;
+    result = repeats(values).length ? `${name} can move ${repeats(values).sort((one, two) => two - one).join(" or ")}.` : `No repeats, so ${name} does not move.`;
+  } else {
+    openTray("each", dice);
+    opening = "Everyone rolls…";
+    result = dice.map((die) => `${racerName(view, die.racer)} ${die.value}`).join(", ") + ".";
+  }
+  const prompt = document.getElementById("prompt");
+  if (prompt) prompt.innerHTML = `<p class="status">${esc(opening)}</p>${trayHtml(view)}`;
+  const canvases = [...document.querySelectorAll("#prompt .tray canvas")];
+  sounds.roll();
+  if (state.tray.kind === "run") {
+    canvases.slice(0, -1).forEach((canvas, index) => setDie(canvas, frame.run[index]));
+    await throwDice(canvases.slice(-1), values, rolling());
+  } else await throwDice(canvases, values, rolling());
+  if (state.tray.kind === "showdown") markTray((die) => die.racer === frame.showdown.winner, "Winner");
+  else if (state.tray.kind === "six") markTray((die) => repeats(values).includes(die.value));
+  else if (state.tray.bust) markTray(() => false);
+  say(`<p class="status">${esc(result)}</p>${trayHtml(view)}`);
+  addLog(state.tray.kind === "showdown" ? `${name} ${values[0]}, ${racerName(view, dice[1].racer)} ${values[1]}: ${result}`
+    : state.tray.kind === "six" ? `${name} rolls ${values.join(", ")}.` : result);
+  await wait(last ? 200 : state.tray.kind === "showdown" ? 1300 : state.tray.kind === "run" ? 700 : 1000);
 }
 
 async function playFrame(view, frame) {
@@ -428,8 +600,7 @@ async function playFrame(view, frame) {
     if (frame.board) state.board = frame.board;
     if (svg) drawTiles(svg, view.race, state.board, state.wildcardWaiting);
   }
-  // Each throw of dice with its rollers. Nothing draws these yet: the roll frame still shows the main die.
-  if (frame.kind === "dice") return;
+  if (frame.kind === "dice") return playDice(view, frame);
   if (frame.kind === "wildcard") {
     // A surprise card stops the race for a moment so there is time to read it.
     state.shown = frame.racers;
@@ -438,7 +609,12 @@ async function playFrame(view, frame) {
     await showWildcard(frame);
     return;
   }
-  if (frame.kind === "turn") { state.turn = frame.racer; state.roll = null; state.chain = 0; state.lastPower = null; }
+  if (frame.kind === "turn") {
+    state.turn = frame.racer; state.roll = null; state.chain = 0; state.lastPower = null; state.thrown = null;
+    // A new turn starts with a clean die, so a question never sits beside the previous racer's number.
+    closeTray();
+    setDie(infieldDie(), null);
+  }
   if (frame.kind === "power") {
     // The same power firing again straight away is folded into the caption already showing.
     const key = `${frame.racer}:${frame.source}`;
@@ -455,9 +631,24 @@ async function playFrame(view, frame) {
     state.lastPower = { key, count: 1 };
   } else if (!["move", "state", "warp"].includes(frame.kind)) state.lastPower = null;
   if (frame.kind === "roll") {
-    say(`<p class="status">${esc(frame.text)}</p>`);
-    sounds.roll();
-    await showRoll(document.getElementById("die"), frame.die, pace());
+    const tray = state.tray?.roller === frame.racer ? state.tray : null;
+    if (tray?.kind === "six" && frame.die != null && frame.move !== 0) {
+      // Show which of the six dice was taken.
+      markTray((die) => die.value === frame.die, "Picked");
+      say(`<p class="status">${esc(racerName(view, frame.racer))} takes the ${frame.die}s and moves ${frame.move}.</p>${trayHtml(view)}`);
+    } else if (tray?.kind === "run" && !tray.bust) {
+      say(`<p class="status">${esc(racerName(view, frame.racer))} stops on ${frame.dice.join(" + ")} and moves ${frame.move}.</p>${trayHtml(view)}`);
+    } else if (tray) {
+      say(`<p class="status">${esc(frame.text)}</p>${trayHtml(view)}`);
+    } else {
+      say(`<p class="status">${esc(frame.text)}</p>`);
+      if (frame.die != null && state.thrown?.racer !== frame.racer) {
+        // No throw was sent ahead of this roll, so tumble the die now.
+        sounds.roll();
+        await throwDice([infieldDie()], [frame.die], rolling());
+      }
+    }
+    state.thrown = null;
     // The number rides above the racer and counts down as it moves.
     const bonus = frame.die == null ? 0 : frame.move - frame.die;
     state.roll = { racer: frame.racer, left: frame.move, text: bonus ? `${frame.die}${bonus > 0 ? "+" : "−"}${Math.abs(bonus)}` : String(frame.move) };
@@ -467,6 +658,7 @@ async function playFrame(view, frame) {
     const was = before.find((racer) => racer.idx === frame.racer);
     if (mover && was && mover.pos != null && was.pos != null && mover.pos !== was.pos) {
       // Show where the piece will land, then hop it there space by space.
+      closeTray();
       if (svg) markSpace(svg, mover.pos);
       await wait(220);
       const step = mover.pos > was.pos ? 1 : -1;
@@ -510,8 +702,22 @@ function showPending(view) {
     const seat = view.lineup.find((entry) => entry.idx === pending.racer);
     // A borrowed power is explained with the card it came from, not the card of the racer using it.
     const racer = state.cast[pending.card] ?? state.cast[seat.card];
+    // A question about several dice keeps them on show, and the dice that can be picked are buttons too.
+    const several = pending.dice?.length > 1;
+    if (several && !state.tray) openTray("six", pending.dice, pending.racer);
+    else if (!several && state.tray?.kind !== "run") state.tray = null;
+    let choices = null;
+    let wording = (option) => option.label;
+    if (pending.power === "MrDiceGuyMore") {
+      choices = Object.fromEntries(pending.options.filter((option) => /^[1-6]$/.test(option.label)).map((option) => [option.label, option.id]));
+      if (state.tray) markTray((die) => String(die.value) in choices);
+      wording = (option) => (/^[1-6]$/.test(option.label) ? `Move ${option.label}` : option.label);
+    } else if (pending.power === "ShowOffGuysWatch") {
+      wording = (option) => (option.id === "yes" ? "Roll again" : "Stop and move");
+    }
     say(`<p class="status"><b>${esc(racer.name)}: ${esc(racer.power)}</b><br />${esc(racer.summary)}${pending.note ? `<br /><b class="note">${esc(pending.note)}</b>` : ""}</p>
-      <div class="choices">${pending.options.map((option) => `<button class="choice" data-decision="${esc(option.id)}">${option.card ? portrait(option.card) : ""}${esc(option.label)}</button>`).join("")}</div>`);
+      ${trayHtml(view, choices)}
+      <div class="choices">${pending.options.map((option) => `<button class="choice" data-decision="${esc(option.id)}">${option.card ? portrait(option.card) : ""}${esc(wording(option))}</button>`).join("")}</div>`);
   } else if (pending.type === "continue") {
     showPodium(view);
   }
@@ -584,12 +790,19 @@ async function sync() {
 }
 
 async function act(type, value) {
-  if (!state.view) return;
+  // One answer at a time: a second press before the first has landed must not answer the next question.
+  if (!state.view || state.acting) return;
+  state.acting = true;
+  const buttons = [...app.querySelectorAll("#prompt button")];
+  for (const button of buttons) button.disabled = true;
   try {
     await api(`/api/match/${state.view.id}/act`, { body: { type, value } });
     if (type !== "select" && type !== "draft") say(`<p class="status">…</p>`);
   } catch (error) {
     addLog(error.message);
+    for (const button of buttons) button.disabled = false;
+  } finally {
+    state.acting = false;
   }
   sync();
 }
@@ -620,6 +833,13 @@ function quit() {
 }
 
 document.addEventListener("click", (event) => {
+  // A racer or a space on the board: open the card of whoever is standing there.
+  const piece = event.target.closest(".piece");
+  const space = event.target.closest(".space");
+  if (piece || space) {
+    const position = space ? Number(space.dataset.pos) : state.shown.find((racer) => racer.idx === Number(piece.dataset.idx))?.pos;
+    return inspectSpace(position, piece ? Number(piece.dataset.idx) : null);
+  }
   const target = event.target.closest("button");
   // Background clicks: anywhere off the buttons on the title screen, and the bare rainbow on the main menu.
   if (!target && (state.screen === "title" || (state.screen === "menu" && event.target.matches("main.menu")))) return climbRainbow();
@@ -646,6 +866,16 @@ document.addEventListener("click", (event) => {
     state.draft = target.dataset.draft === "on";
     store.set("rollandtroll-draft", state.draft ? "on" : "off");
     return renderMenu();
+  }
+  if (target.dataset.inspect) return openLayer(`card:${target.dataset.inspect}`);
+  if (target.dataset.action === "faces") {
+    // Changes how every die is drawn, here and now. Nothing is rolled again and no question is touched.
+    setDiceFaces(diceFaces() === "pips" ? "numbers" : "pips");
+    store.set("rollandtroll-dice", diceFaces());
+    sounds.click();
+    target.textContent = `Dice faces: ${diceFaces()}`;
+    target.setAttribute("aria-label", target.textContent);
+    return;
   }
   if (target.dataset.action === "title") return shuffleTitle(); // silent: sound waits for Start
   if (target.dataset.action === "enter") unlockAudio();
