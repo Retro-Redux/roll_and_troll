@@ -208,9 +208,10 @@ function renderMenu() {
   const racerLabels = { base: GAME_NAME, second: SECOND_SET_NAME, both: MIX_NAME };
   const trackLabels = { base: "First two", second: SECOND_SET_NAME, both: "All four" };
   const trackNotes = { base: "Sunny Sprint and Tangle Trail, two races each.", second: "Wildcard Way and Portal Parade, two races each.", both: "One race on each of the four tracks." };
-  app.innerHTML = `<main class="menu">
+  app.innerHTML = `<main class="menu main-menu">
     <header class="menu-title">${heading}<p>${esc(TAGLINE)}</p></header>
     <section class="menu-panel">
+      <div class="menu-fields">
       <label class="field"><span>Your name</span><input id="name" maxlength="24" placeholder="Player" value="${esc(state.name)}" /></label>
       <div class="field"><span>Computer opponents</span>
         <div class="stepper" role="group" aria-label="Computer opponents">${[1, 2, 3, 4, 5].map((count) => `<button data-opponents="${count}" aria-pressed="${count === state.opponents}">${count}</button>`).join("")}</div>
@@ -227,9 +228,8 @@ function renderMenu() {
         <small class="field-note">${trackNotes[state.tracks]}</small>
       </div>
       <button class="big-button" data-action="start">Play</button>
-      <div class="menu-row"><button class="chip-button" data-action="help">How to play</button><button class="chip-button" data-action="gallery">Meet the racers</button></div>
-      <div class="menu-row">${speedButton()}</div>
-      <div class="menu-row"><button class="link-button" data-action="credits">Credits</button></div>
+      </div>
+      <div class="menu-row"><button class="chip-button" data-action="help">How to play</button><button class="chip-button" data-action="gallery">Meet the racers</button>${speedButton()}<button class="link-button" data-action="credits">Credits</button></div>
       ${state.error ? `<p class="error" role="alert">${esc(state.error)}</p>` : ""}
     </section>
   </main>`;
@@ -339,9 +339,11 @@ function renderRace(view) {
         <div class="infield-ui">
           <div class="infield-head"><h2>Race ${view.race.number}: ${esc(view.race.title)}</h2>
             <span class="rewards">${chip("gold", view.race.rewards[0], `1st place: ${view.race.rewards[0]} points`)}${chip("silver", view.race.rewards[1], `2nd place: ${view.race.rewards[1]} points`)}</span></div>
-          <div class="infield-body"><div class="die" id="die">${dieFace(null)}</div><div class="prompt" id="prompt" aria-live="polite"></div></div>
+          <div class="infield-body"><div class="die" id="die">${dieFace(null)}</div></div>
         </div>
       </div>
+      <!-- Everything to read or answer sits under the track, where it has room and is never clipped. -->
+      <div class="console"><div class="prompt" id="prompt" aria-live="polite"></div></div>
     </section>
     <aside class="side">
       <div class="lineup" id="lineup"></div>

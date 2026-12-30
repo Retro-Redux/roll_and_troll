@@ -101,18 +101,17 @@ export function layoutPieces(racers, length) {
   for (const [position, members] of groups) {
     const [cx, cy] = centre(position);
     const count = members.length;
-    const radius = count === 1 ? 38 : count === 2 ? 24 : count <= 4 ? 22 : 16;
+    // One racer fills the space. Two sit on a diagonal (lower left, upper right) so the space number stays
+    // visible; a third takes the lower right and a fourth the upper left. A fifth sits on top in the middle,
+    // and with six the fifth and sixth share a centred row on top of the other four.
+    const radius = count === 1 ? 38 : count === 2 ? 26 : 22;
+    const corner = count === 2 ? 21 : 23;
+    const corners = [[-corner, corner], [corner, -corner], [corner, corner], [-corner, -corner]];
     members.forEach((idx, slot) => {
       let dx = 0, dy = 0;
-      if (count === 2) dx = slot === 0 ? -24 : 24;
-      else if (count > 2) {
-        const perRow = count <= 4 ? 2 : 3;
-        const rows = Math.ceil(count / perRow);
-        const gap = count <= 4 ? 46 : 32;
-        dx = ((slot % perRow) - (perRow - 1) / 2) * gap;
-        dy = (Math.floor(slot / perRow) - (rows - 1) / 2) * gap;
-      }
-      placed.set(idx, { x: cx + dx, y: cy + dy, radius });
+      if (count > 1 && slot < 4) [dx, dy] = corners[slot];
+      else if (slot >= 4 && count >= 6) dx = slot === 4 ? -22 : 22;
+      placed.set(idx, { x: cx + dx, y: cy + dy, radius, top: count > 1 && slot >= 4 });
     });
   }
   return placed;
@@ -145,7 +144,11 @@ export function drawPieces(svg, racers, lineup, length, highlight, roll = null) 
     piece.classList.toggle("active", racer.idx === highlight);
     piece.querySelector(".piece-flag").textContent = racer.place ? (racer.place === 1 ? "1st" : "2nd") : racer.tripped ? "×" : "";
     piece.querySelector(".piece-roll").textContent = roll && roll.racer === racer.idx ? roll.text : "";
-    if (roll && roll.racer === racer.idx) layer.appendChild(piece);
     if (spot) piece.style.transform = `translate(${spot.x}px, ${spot.y}px) scale(${spot.radius / 50})`;
   }
+  // Draw order: pieces sitting on top of a full space go above the others, and the moving piece above all.
+  const order = (piece) => (roll && String(roll.racer) === piece.dataset.idx ? 2 : placed.get(Number(piece.dataset.idx))?.top ? 1 : 0);
+  const pieces = [...layer.children];
+  const sorted = pieces.slice().sort((one, two) => order(one) - order(two));
+  if (sorted.some((piece, index) => piece !== pieces[index])) for (const piece of sorted) layer.appendChild(piece);
 }

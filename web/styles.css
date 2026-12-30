@@ -354,3 +354,25 @@ button.card:hover, button.card:focus-visible { transform: translateY(-10px) rota
 .wildcard-card div { display: grid; gap: 4px; }
 .help-wild { display: flex; align-items: center; gap: 8px; }
 .help-wild img { width: 44px; height: 44px; border: 2px solid var(--ink); border-radius: 8px; }
+
+/* --- layout: widescreen menu, info under the track, steady backdrops ----------------------------- */
+.main-menu { padding: 18px 20px; gap: 14px; }
+.main-menu .menu-logo img { width: auto; max-width: min(560px, 86vw); height: min(24vh, 190px); object-fit: contain; }
+.main-menu .menu-title p { margin-top: 6px; }
+.main-menu .menu-panel { width: min(940px, 100%); padding: 20px 24px; gap: 14px; }
+.menu-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 28px; align-items: start; }
+/* Rows: name and opponents, then racers and tracks, then how racers are handed out beside Play. */
+.menu-fields > :nth-child(3) { order: 3; } .menu-fields > :nth-child(4) { order: 1; } .menu-fields > :nth-child(5) { order: 2; } .menu-fields > :nth-child(-n+2) { order: 0; }
+.menu-fields .big-button { order: 4; align-self: end; width: 100%; }
+.main-menu .menu-row { align-items: center; }
+@media (max-width: 760px) { .menu-fields { grid-template-columns: 1fr; } .menu-fields > * { order: 0 !important; } }
+@media (max-height: 720px) and (min-width: 761px) { .main-menu .menu-logo img { height: 17vh; } .main-menu .field input, .main-menu .stepper button { min-height: 40px; } .main-menu .menu-panel { padding: 14px 20px; gap: 10px; } }
+/* The backdrop is pinned to the window, at its own proportions, so it never stretches when the page grows. */
+.race { background-attachment: fixed; }
+.infield-body { justify-content: center; }
+.infield-body .die { width: clamp(60px, 9vw, 128px); }
+.console { margin-top: 14px; min-height: 104px; padding: 14px 20px; display: flex; align-items: center; border: 4px solid var(--ink); border-radius: 22px; background: var(--paper); color: var(--ink); box-shadow: 0 6px 0 #0006; }
+.console .prompt { max-height: none; overflow: visible; }
+.console .status { font-size: clamp(1rem, 1.5vw, 1.25rem); }
+.console .choices { gap: 10px; }
+.console .choice { min-height: 48px; font-size: 1.05rem; }
