@@ -290,6 +290,8 @@ function renderTitle() {
 
 // The three choices for which racers are dealt and which tracks are raced on.
 const SET_CHOICES = ["base", "second", "both"];
+const SET_NAMES = { base: GAME_NAME, second: SECOND_SET_NAME, both: MIX_NAME };
+const SET_LOGOS = { base: "logo.png", second: "logo-second-spin.png", both: "logo-full-troll.png" };
 const pickSet = (value) => (SET_CHOICES.includes(value) ? value : "base");
 function setCount(set) { return Object.values(state.cast).filter((racer) => set === "both" || racer.set === set).length; }
 
@@ -364,9 +366,11 @@ function scoreboard(view) {
 }
 
 function topbar(view) {
-  return `<header class="topbar"><strong class="wordmark">${esc(GAME_NAME)}</strong>
+  // The logo of the game being played: the first set, Second Spin, or both together.
+  const set = pickSet(state.racers);
+  return `<header class="topbar"><strong class="wordmark"><img src="assets/${SET_LOGOS[set]}" alt="${esc(SET_NAMES[set])}" /></strong>
     <span class="race-pips">${Array.from({ length: view.race.of }, (_, index) => `<i class="${index + 1 === view.race.number ? "now" : index + 1 < view.race.number ? "done" : ""}">${index + 1}</i>`).join("")}</span>
-    <span class="topbar-actions"><button class="chip-button" data-action="help">How to play</button><button class="chip-button" data-action="pause">Menu</button></span></header>`;
+    <span class="topbar-actions"><button class="chip-button help-button" data-action="help" aria-label="How to play"><span>How to play</span><b aria-hidden="true">?</b></button><button class="chip-button" data-action="pause">Menu</button></span></header>`;
 }
 
 function renderDraft(view) {
