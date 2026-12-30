@@ -48,10 +48,14 @@ async function check(browser) {
   assert.equal(await page.locator("#layer").isHidden(), true);
   assert.equal(await page.evaluate(() => document.activeElement.classList.contains("piece")), true, "focus returns to the piece");
   // A click on a space asks which racer first when several stand there, and opens the card when only one does.
-  // Whoever moves first is decided by a roll-off, so either can be true of Start when the first question arrives.
-  // Pieces stand over most of the space, so the click is sent to the space itself.
-  await page.locator('.board .space[data-pos="0"]').dispatchEvent("click");
-  await page.waitForSelector("#layer [data-inspect], #layer .inspect .card");
+  // Who has moved by the first question depends on the roll-off and on powers, so find a space somebody stands on.
+  // Pieces stand over most of a space, so the click is sent to the space itself.
+  const opened = "#layer [data-inspect], #layer .inspect .card";
+  for (const space of await page.locator(".board .space").all()) {
+    await space.dispatchEvent("click");
+    if (await page.locator(opened).first().waitFor({ timeout: 400 }).then(() => true, () => false)) break;
+  }
+  await page.waitForSelector(opened);
   const several = await page.locator("#layer [data-inspect]").count();
   if (several) await page.locator("#layer [data-inspect]").first().click();
   await page.waitForSelector("#layer .inspect .card");
