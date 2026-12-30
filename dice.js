@@ -253,6 +253,8 @@ export function setDiceFaces(kind) {
  */
 export async function throwDice(canvases, values, { pace = 1, paused = () => false } = {}) {
   await diceReady;
+  // A throw never starts while the game is held still, so the dice on show stay as they are until play resumes.
+  while (paused()) await new Promise((resolve) => setTimeout(resolve, 120));
   const dice = canvases.map((canvas, index) => ({ canvas, value: values[index] })).filter((die) => die.canvas && die.value != null);
   const style = Math.floor(Math.random() * STYLE_COUNT);
   const sequence = [...Array.from({ length: 5 }, () => 1 + Math.floor(Math.random() * 6)), 1];
