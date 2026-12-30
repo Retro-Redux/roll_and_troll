@@ -130,6 +130,8 @@ class WeremouthPiece(RacerModifier, TurnEndHookMixin, PositionRemapMixin):
         engine.log_info(
             f"The W.E.R.E.M.O.U.T.H. rolls {distance} and moves {old}->{self.position}.",
         )
+        if engine.on_piece_moved is not None:
+            engine.on_piece_moved(old, self.position, distance)
         for racer in engine.get_active_racers():
             if old < racer.position < self.position:
                 engine.log_info(f"The W.E.R.E.M.O.U.T.H. ELIMINATED {racer.repr}!")

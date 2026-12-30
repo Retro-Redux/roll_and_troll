@@ -106,6 +106,8 @@ class GameEngine:
     # Callback for external observers
     on_event_processed: Callable[[GameEngine, GameEvent], None] | None = None
     on_die_rolled: Callable[[int, int], None] | None = None  # (roller_idx, value) for every die that counts
+    # (from, to, die) when a board piece that is not a racer moves on its own die
+    on_piece_moved: Callable[[int, int, int], None] | None = None
     verbose: bool = True
     _logger: logging.Logger = field(init=False, repr=False)
 

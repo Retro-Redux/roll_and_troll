@@ -1,6 +1,6 @@
 import { enablePortraits, portrait } from "./portraits.js";
 import { GAME_NAME, MIX_NAME, SECOND_SET_NAME, TAGLINE } from "./config.js";
-import { boardSvg, drawPieces, drawTiles, markSpace, PLAYER_COLORS } from "./board.js";
+import { BEAST, boardSvg, chomp, clearMishaps, drawPieces, drawTiles, flipFace, getUp, grind, hopSteed, knockOut, markSpace, PLAYER_COLORS, shout, squash, tumble } from "./board.js";
 import { setMusic, setSound, sounds, unlockAudio } from "./audio.js";
 import { dieHtml, diceFaces, repaintDice, setDie, setDiceFaces, throwDice } from "./dice.js";
 import { api } from "./backend.js";
@@ -33,6 +33,8 @@ const state = {
   tracks: store.get("rollandtroll-tracks", "base"),
   wildcards: [],
   board: null,
+  beastAt: null,
+  chomped: new Set(),
   wildcardWaiting: false,
   lastPower: null,
   roll: null,
@@ -359,6 +361,8 @@ function renderSelect(view) {
   state.roll = null;
   state.turn = null;
   state.board = null;
+  state.beastAt = null;
+  state.chomped = new Set();
   state.wildcardWaiting = view.race.wildcardAfter != null;
   state.lineup = null;
   const me = view.players[0];
@@ -473,7 +477,9 @@ window.addEventListener("keydown", swallowSkip, true);
 
 function finalMarkup(view) {
   const ranked = view.players.slice().sort((a, b) => b.score - a.score);
-  const youWon = ranked[0].human;
+  // Tied totals share the win: everyone level on the top score is a winner.
+  const winners = ranked.filter((player) => player.score === ranked[0].score);
+  const names = winners.map((player) => (player.human ? "You" : player.name));
   const cell = (player, race) => {
     // Usually one racer each. Lap Dog gives its player a second one, and a trade can leave someone with another's.
     return `<td>${race.results.filter((result) => result.player === player.id).map((row) => {
@@ -483,12 +489,16 @@ function finalMarkup(view) {
       return `${portrait(row.card, { label: esc(state.cast[row.card].name) })}<span>${esc(state.cast[row.card].name)}</span><small>${parts.join(", ") || "no points"}</small>`;
     }).join('<br class="next-racer">')}</td>`;
   };
-  const heading = youWon ? "You win!" : `${ranked[0].name} wins`;
-  return `<main class="menu final"><header class="menu-title"><img class="trophy" src="assets/ui/trophy.webp" alt="" width="512" height="512" />
-      <div><h1 class="title-word" aria-label="${esc(heading)}">${Array.from(heading, (char, n) => `<i aria-hidden="true" style="--n:${n};--wait:${(-n * 0.13).toFixed(2)}s;--lean:4deg;--lift:5px;--bob:.76s;--tilt:1.1s">${char === " " ? "&nbsp;" : esc(char)}</i>`).join("")}</h1>
-      <p>Final scores after ${view.race.of} races</p></div></header>
+  const shared = winners.length > 1;
+  const heading = !shared ? (winners[0].human ? "You win!" : `${names[0]} wins`) : `${names.slice(0, -1).join(", ")} and ${names.at(-1)} win!`;
+  // One element per letter for the title motions, grouped by word so a long shared heading only breaks between words.
+  let n = 0;
+  const letters = heading.split(" ").map((word) => `<span>${Array.from(word, (char) => `<i aria-hidden="true" style="--n:${n};--wait:${(-(n++) * 0.13).toFixed(2)}s;--lean:4deg;--lift:5px;--bob:.76s;--tilt:1.1s">${esc(char)}</i>`).join("")}</span>`).join(" ");
+  return `<main class="menu final${shared ? " shared" : ""}"><header class="menu-title"><img class="trophy" src="assets/ui/trophy.webp" alt="" width="512" height="512" />
+      <div><h1 class="title-word" aria-label="${esc(heading)}">${letters}</h1>
+      <p>${shared ? `Shared win on ${ranked[0].score} points · ` : ""}Final scores after ${view.race.of} races</p></div></header>
     <section class="menu-panel wide"><table class="breakdown"><thead><tr><th>Player</th>${view.history.map((race) => `<th>Race ${race.race}</th>`).join("")}<th>Total</th></tr></thead>
-      <tbody>${ranked.map((player) => `<tr><th><i style="background:${PLAYER_COLORS[player.id]}"></i>${esc(player.name)}${player.human ? " (you)" : ""}</th>${view.history.map((race) => cell(player, race)).join("")}<td class="total">${player.score}</td></tr>`).join("")}</tbody></table>
+      <tbody>${ranked.map((player) => `<tr class="${winners.includes(player) ? "winner" : ""}"><th><i style="background:${PLAYER_COLORS[player.id]}"></i>${esc(player.name)}${player.human ? " (you)" : ""}${shared && winners.includes(player) ? ' <b class="winner-tag">Winner</b>' : ""}</th>${view.history.map((race) => cell(player, race)).join("")}<td class="total">${player.score}</td></tr>`).join("")}</tbody></table>
     <p class="hint">Bonus points come from star spaces and racer powers.</p>
     <div class="menu-row"><button class="big-button" data-action="again">Play again</button><button class="chip-button" data-action="menu">Main menu</button></div></section></main>`;
 }
@@ -520,7 +530,7 @@ function drawFinal(view, instant) {
   timers.push(setTimeout(sounds.finish, popDelay));
   const beat = popDelay + 430 + 350;
   const swing = sway(beat);
-  const letters = Array.from(name.children);
+  const letters = Array.from(name.querySelectorAll("i"));
   const step = Math.min(66, 680 / letters.length);
   letters.forEach((letter, n) => letter.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 1, delay: beat + n * step, fill: "backwards" }));
   const done = sub.animate([{ opacity: 0, transform: "translateY(6px)" }, { opacity: 1, transform: "none" }], { duration: 220, delay: beat + step * (letters.length - 1), fill: "backwards" });
@@ -581,7 +591,7 @@ function renderFinal(view) {
 function draw(view, racers, highlight) {
   const svg = app.querySelector(".board");
   if (!svg) return;
-  drawPieces(svg, racers, view.lineup, view.race.length, highlight, state.roll);
+  drawPieces(svg, racers, view.lineup, view.race.length, highlight, state.roll, state.beastAt);
   // Each piece is a button that opens its racer's card, so it needs a spoken name.
   for (const piece of svg.querySelectorAll(".piece:not([aria-label])")) {
     piece.setAttribute("aria-label", `${racerName(view, Number(piece.dataset.idx))}. Open card.`);
@@ -702,6 +712,110 @@ async function playDice(view, frame) {
   await wait(last ? 200 : state.tray.kind === "showdown" ? 1300 : state.tray.kind === "run" ? 700 : 1000);
 }
 
+/** The loose beast's own move after a turn: its die, then a run along the track, space by space. */
+async function playBeast(view, frame) {
+  const svg = app.querySelector(".board");
+  closeTray();
+  state.lastPower = null; state.thrown = null;
+  state.beastAt = frame.from;
+  draw(view, state.shown, state.turn);
+  say(`<p class="status beast">The Beast rolls…</p>`);
+  sounds.roll();
+  await throwDice([infieldDie()], [frame.die], rolling());
+  say(`<p class="status beast">${esc(frame.text)}</p>`);
+  addLog(frame.text);
+  state.roll = { racer: BEAST, left: frame.die, text: String(frame.die) };
+  draw(view, state.shown, state.turn);
+  if (svg) markSpace(svg, frame.to);
+  await wait(220);
+  for (let pos = frame.from + 1; pos <= frame.to; pos += 1) {
+    state.roll.left = Math.max(0, state.roll.left - 1); state.roll.text = String(state.roll.left);
+    state.beastAt = pos;
+    if (pos === frame.to) { state.roll = null; sounds.land(); } else sounds.step();
+    draw(view, state.shown, state.turn);
+    await wait(150);
+    // It stops on anyone in its way and grinds them flat: the same moment however many are under it.
+    const under = state.shown.filter((racer) => racer.pos === pos && frame.caught?.includes(racer.idx) && !state.chomped.has(racer.idx));
+    if (under.length && svg) {
+      const speed = pace();
+      const names = under.map((racer) => racerName(view, racer.idx));
+      say(`<p class="status out">The Beast flattens ${esc(names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0])}!</p>`);
+      sounds.chomp();
+      shout(svg, BEAST, "CHOMP!", speed);
+      for (const racer of under) { state.chomped.add(racer.idx); squash(svg, racer.idx, speed); }
+      await grind(svg, speed);
+      sounds.out();
+      await Promise.all(under.map((racer) => knockOut(svg, racer.idx, true, speed)));
+    }
+  }
+  state.roll = null;
+  if (svg) markSpace(svg, null);
+  if (frame.away) {
+    // Past the finish it is gone for good.
+    const text = "The Beast runs off the end of the track.";
+    say(`<p class="status beast">${text}</p>`);
+    addLog(text);
+    await wait(450);
+    state.beastAt = null;
+    draw(view, state.shown, state.turn);
+  }
+  await wait(260);
+}
+
+/** The silly moments: a trip, a knock-out, a racer turning into a beast. They play before the board settles. */
+async function playMishap(view, frame, before) {
+  const svg = app.querySelector(".board");
+  if (!svg || !before.length) return;
+  const speed = pace();
+  // A piece that comes back onto the board is shown whole again.
+  if (frame.racers.some((racer) => racer.pos != null && before.find((was) => was.idx === racer.idx)?.pos == null)) clearMishaps(svg);
+  for (const racer of frame.racers) {
+    const was = before.find((entry) => entry.idx === racer.idx);
+    if (!was || was.beast === racer.beast || racer.pos == null) continue;
+    // The token flips over and comes up wearing its new face.
+    if (racer.beast) { sounds.chomp(); shout(svg, racer.idx, "RAWR!", speed); }
+    await flipFace(svg, racer.idx, speed, () => draw(view, before.map((entry) => (entry.idx === racer.idx ? { ...entry, beast: racer.beast } : entry)), state.turn));
+  }
+  // The steed goes to whoever stopped on its rider: everyone settles, then the badge leaps across.
+  const rider = before.find((entry) => entry.steed && entry.pos != null);
+  const taker = frame.racers.find((racer) => racer.steed && racer.pos != null);
+  if (rider && taker && rider.idx !== taker.idx && frame.racers.find((racer) => racer.idx === rider.idx)?.pos != null) {
+    // Trips in the same frame wait their turn, so nobody falls over before the badge has landed.
+    draw(view, frame.racers.map((racer) => ({ ...racer, steed: false, tripped: before.find((entry) => entry.idx === racer.idx)?.tripped ?? racer.tripped })), state.turn);
+    if (frame.kind === "move") await wait(150);
+    sounds.oink();
+    await hopSteed(svg, rider.idx, taker.idx, speed);
+    draw(view, frame.racers.map((racer) => ({ ...racer, tripped: before.find((entry) => entry.idx === racer.idx)?.tripped ?? racer.tripped })), state.turn);
+  }
+  // A trip, whether a trip space or another racer caused it: the piece arrives upright, then goes flying.
+  const fallen = frame.racers.filter((racer) => racer.tripped && racer.pos != null && before.find((entry) => entry.idx === racer.idx)?.tripped === false);
+  if (fallen.length) {
+    const upright = frame.racers.map((racer) => (fallen.includes(racer) ? { ...racer, tripped: false } : racer));
+    draw(view, upright, state.turn);
+    if (frame.kind === "move") await wait(150);
+    sounds.trip();
+    const falls = fallen.map((racer) => { shout(svg, racer.idx, "OOPS!", speed); return tumble(svg, racer.idx, speed); });
+    // Each lands on its side: the turn onto it happens in mid-air.
+    await sleep(reducedMotion.matches ? 0 : 280 * speed);
+    draw(view, frame.racers, state.turn);
+    await Promise.all(falls);
+  }
+  // A racer the beast already ground flat has had its moment.
+  if (frame.kind === "out" && state.chomped.delete(frame.racer)) return;
+  if (frame.kind === "out" && before.find((entry) => entry.idx === frame.racer)?.pos != null) {
+    say(`<p class="status out">${esc(frame.text)}</p>`);
+    const biter = frame.by === "beast" ? BEAST : frame.by === "racer" ? frame.biter : null;
+    if (biter != null) {
+      sounds.chomp();
+      chomp(svg, biter, speed);
+      shout(svg, frame.racer, "CHOMP!", speed);
+      await sleep(reducedMotion.matches ? 0 : 170 * speed);
+    } else shout(svg, frame.racer, "POOF!", speed);
+    sounds.out();
+    await knockOut(svg, frame.racer, biter != null, speed);
+  }
+}
+
 async function playFrame(view, frame) {
   const before = state.shown;
   const svg = app.querySelector(".board");
@@ -715,6 +829,9 @@ async function playFrame(view, frame) {
     view.lineup = frame.lineup;
     renderLineup(view);
   }
+  if (frame.kind === "beast") return playBeast(view, frame);
+  // The loose beast stands where the board last put it (its card appearing, the track being mirrored).
+  if (frame.board) state.beastAt = frame.board.beast ?? null;
   if (frame.kind === "dice") return playDice(view, frame);
   if (frame.kind === "wildcard") {
     // A surprise card stops the race for a moment so there is time to read it.
@@ -790,8 +907,10 @@ async function playFrame(view, frame) {
       if (svg) markSpace(svg, null);
     }
   }
+  await playMishap(view, frame, before);
   state.shown = frame.racers;
   draw(view, frame.racers, state.turn);
+  if (svg) for (const racer of frame.racers) if (!racer.tripped && racer.pos != null && before.find((entry) => entry.idx === racer.idx)?.tripped) getUp(svg, racer.idx, pace());
   if (frame.kind === "move" || frame.kind === "state") { renderLineup(view); await wait(260); return; }
   addLog(frame.text);
   if (frame.kind === "race_over") { state.roll = null; return; }
@@ -801,8 +920,7 @@ async function playFrame(view, frame) {
     // Powers resolve one at a time; the card of the racer using one pulses, and the note climbs as they chain.
     sounds.power(state.chain++);
     document.querySelector(`.seat[data-idx="${frame.racer}"]`)?.classList.add("pulse");
-  } else if (frame.kind === "trip") sounds.trip();
-  else if (frame.kind === "finish") { sounds.finish(); document.querySelector(".board-wrap")?.classList.add("shake"); setTimeout(() => document.querySelector(".board-wrap")?.classList.remove("shake"), 500); }
+  } else if (frame.kind === "finish") { sounds.finish(); document.querySelector(".board-wrap")?.classList.add("shake"); setTimeout(() => document.querySelector(".board-wrap")?.classList.remove("shake"), 500); }
   await wait(frame.kind === "power" || frame.kind === "finish" ? 850 : frame.kind === "trade" ? 1400 : frame.kind === "turn" ? 200 : 500);
 }
 
