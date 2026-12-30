@@ -238,3 +238,18 @@ def test_watching_the_beast_does_not_change_how_a_match_plays_out(monkeypatch: p
         return match.history
 
     assert played(True) == played(False)
+
+
+def test_a_race_nobody_can_finish_is_called_and_scored_by_position() -> None:
+    # Stuck Dice locks Cutter on a 1, so it takes every turn, and Rubber Wall keeps bouncing it back.
+    match = Match("Tester", opponents=4, seed=3, tracks="second")
+    match.start()
+    play_to_end(match)
+    assert match.status == "finished", match.error
+    first = match.history[0]
+    assert first["called"] and not any(race["called"] for race in match.history[1:])
+    placed = sorted((entry for entry in first["results"] if entry["place"]), key=lambda entry: entry["place"])
+    assert [entry["place"] for entry in placed] == [1, 2]
+    assert all(entry["pos"] < 30 for entry in placed)
+    others = [entry["pos"] for entry in first["results"] if not entry["place"] and not entry["out"]]
+    assert placed[0]["pos"] >= placed[1]["pos"] >= max(others)

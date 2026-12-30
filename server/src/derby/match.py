@@ -21,6 +21,7 @@ from magsim.core.registry import RACER_ABILITIES
 from magsim.core.state import GameRules, GameState, LogContext, RacerState
 from magsim.engine import ENGINE_ID_COUNTER
 from magsim.engine.board import BOARD_DEFINITIONS, MoveDeltaTile, TripTile, VictoryPointTile, WarpTile
+from magsim.engine.flow import end_race, mark_finished
 from magsim.engine.game_engine import GameEngine
 
 from derby.cast import CAST, ENGINE_NAMES, card_id, display_name
@@ -44,6 +45,8 @@ def plan_races(tracks: str) -> tuple[dict[str, Any], ...]:
 
 
 RACES = plan_races("base")
+# Normal races take about 7 rounds and never more than 30. Past this many, nobody can finish and the race is called.
+STALL_ROUNDS = 40
 # The surprise cards of Wildcard Way: what the rules engine calls each one, and our name and wording for it.
 WILDCARDS = {
     "Roast Chicken": ("Pep Talk", "Every racer in last place moves 7."),
@@ -383,7 +386,13 @@ class Match:
         engine.on_piece_moved = self._on_beast
         self._frame("start", text=f"Race {race_index + 1} begins on {race['title']}.", force=True)
 
+        turns, called = 0, False
         while state.race_active:
+            if turns >= STALL_ROUNDS * len(racers):
+                called = True
+                self._call_race(engine)
+                break
+            turns += 1
             current = state.racers[state.current_racer_idx]
             if state.current_racer_idx == human_idx and current.active:
                 self._ask({"type": "roll", "racer": human_idx, "tripped": current.tripped})
@@ -407,10 +416,29 @@ class Match:
                             "idx": idx, "out": bool(racer.eliminated or racer.sidelined), "pos": last,
                             "outBy": self._out_by.get(idx)})
         self.history.append({"race": race_index + 1, "title": race["title"], "results": results,
-                             "wildcards": [WILDCARDS.get(name, (name, ""))[0] for name in state.board.twists]})
+                             "wildcards": [WILDCARDS.get(name, (name, ""))[0] for name in state.board.twists],
+                             "called": called})
         self._frame("race_over", text="The race is over.", force=True, results=results)
         with self.lock:
             self.status = "race_over"
+
+    def _call_race(self, engine: GameEngine) -> None:
+        """Ends a race nobody can finish: the racers furthest along take the open places."""
+        state = engine.state
+        state.finale_pending = False
+        self._frame("called", force=True,
+                    text="Nobody can reach the finish, so the race is called. The racers furthest along take the open places.")
+        count = len(state.racers)
+        # Furthest along first; on a tie, whoever would have moved sooner.
+        waiting = sorted((racer for racer in state.racers if racer.active and not racer.finished),
+                         key=lambda racer: (-(racer.position or 0), (racer.idx - state.current_racer_idx) % count))
+        for racer in waiting:
+            if not state.race_active:
+                break
+            mark_finished(engine, racer)
+        if state.race_active:
+            end_race(engine)
+        self._flush_dice()
 
     # --- recording what the engine does -------------------------------------
     def _snapshot(self) -> list[dict[str, Any]]:
