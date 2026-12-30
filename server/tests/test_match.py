@@ -31,7 +31,7 @@ def play_to_end(match: Match, limit: float = 60.0) -> None:
 
 
 def test_every_cast_member_exists_in_the_engine() -> None:
-    assert len(CAST) == 36
+    assert len(CAST) == 70
     assert all(entry["engine"] in RACER_ABILITIES for entry in CAST.values())
 
 

@@ -12,7 +12,7 @@ import json
 from typing import Any
 
 from derby.cast import CAST
-from derby.match import RACES, Match
+from derby.match import WILDCARDS, Match
 
 
 class NeedInput(Exception):
@@ -20,8 +20,9 @@ class NeedInput(Exception):
 
 
 class LocalMatch(Match):
-    def __init__(self, human_name: str, opponents: int, seed: int | None = None, *, draft: bool = False) -> None:
-        super().__init__(human_name, opponents, seed, draft=draft)
+    def __init__(self, human_name: str, opponents: int, seed: int | None = None, *, draft: bool = False,
+                 racers: str = "base", tracks: str = "base") -> None:
+        super().__init__(human_name, opponents, seed, draft=draft, racers=racers, tracks=tracks)
         self.stage = "draft" if draft else "race"
         self._answers: list[Any] = []
         self._cursor = 0
@@ -100,7 +101,7 @@ class LocalMatch(Match):
         if kind == "continue":
             self.pending = None
             self._checkpoint = None
-            if self.race_index + 1 < len(RACES):
+            if self.race_index + 1 < len(self.races):
                 self.race_index += 1
                 self.stage = "race"
                 self._advance()
@@ -122,12 +123,15 @@ def handle(method: str, path: str, body: str = "") -> str:
     parts = [part for part in path.split("/") if part][1:]  # drop "api"
     try:
         if parts == ["cast"]:
-            result: Any = {racer_id: {key: entry[key] for key in ("name", "power", "summary", "details")}
+            result: Any = {racer_id: {key: entry[key] for key in ("name", "power", "summary", "details", "set")}
                            for racer_id, entry in CAST.items()}
+        elif parts == ["wildcards"]:
+            result = [{"title": title, "rule": rule} for title, rule in WILDCARDS.values()]
         elif parts == ["match"]:
             _matches.clear()  # one game at a time in the browser
             match = LocalMatch(str(data.get("name") or "Player").strip()[:24], int(data.get("opponents", 3)),
-                               data.get("seed"), draft=bool(data.get("draft")))
+                               data.get("seed"), draft=bool(data.get("draft")),
+                               racers=str(data.get("racers") or "base"), tracks=str(data.get("tracks") or "base"))
             _matches[match.id] = match
             result = match.view()
         elif len(parts) >= 2 and parts[0] == "match":

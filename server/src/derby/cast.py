@@ -5,6 +5,8 @@ import json
 from pathlib import Path
 
 CAST: dict[str, dict[str, str]] = json.loads((Path(__file__).parent / "cast.json").read_text())
+for _entry in CAST.values():
+    _entry.setdefault("set", "base")  # "base" is the first set of racers, "second" is the second set
 ENGINE_TO_ID = {entry["engine"]: racer_id for racer_id, entry in CAST.items()}
 ENGINE_NAMES = frozenset(ENGINE_TO_ID)
 

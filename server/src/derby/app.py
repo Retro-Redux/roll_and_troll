@@ -3,14 +3,14 @@ from __future__ import annotations
 
 import time
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import FastAPI, HTTPException
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from derby.cast import CAST
-from derby.match import Match
+from derby.match import WILDCARDS, Match
 
 WEB_ROOT = Path(__file__).resolve().parents[3] / "web"
 IDLE_SECONDS = 2 * 60 * 60
@@ -23,6 +23,8 @@ class NewMatch(BaseModel):
     name: str = Field(default="Player", max_length=24)
     opponents: int = Field(default=3, ge=1, le=5)
     draft: bool = False
+    racers: Literal["base", "second", "both"] = "base"
+    tracks: Literal["base", "second", "both"] = "base"
 
 
 class Action(BaseModel):
@@ -47,14 +49,20 @@ def _match(match_id: str) -> Match:
 
 @app.get("/api/cast")
 def cast() -> dict[str, dict[str, str]]:
-    return {racer_id: {key: entry[key] for key in ("name", "power", "summary", "details")}
+    return {racer_id: {key: entry[key] for key in ("name", "power", "summary", "details", "set")}
             for racer_id, entry in CAST.items()}
+
+
+@app.get("/api/wildcards")
+def wildcards() -> list[dict[str, str]]:
+    return [{"title": title, "rule": rule} for title, rule in WILDCARDS.values()]
 
 
 @app.post("/api/match")
 def new_match(body: NewMatch) -> dict[str, Any]:
     _sweep()
-    match = Match(body.name.strip(), body.opponents, draft=body.draft, cpu_delay=0.7 if body.draft else 0.0)
+    match = Match(body.name.strip(), body.opponents, draft=body.draft, cpu_delay=0.7 if body.draft else 0.0,
+                  racers=body.racers, tracks=body.tracks)
     matches[match.id] = match
     match.start()
     return match.view()

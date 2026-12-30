@@ -28,6 +28,8 @@ jobs:
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
+    outputs:
+      page_url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -40,3 +42,32 @@ jobs:
           path: _site
       - id: deployment
         uses: actions/deploy-pages@v4
+
+  # Download every racer image from the published site and compare it with the files in this commit.
+  verify-live:
+    needs: deploy
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compare live racer art with the repository
+        env:
+          SITE: ${{ needs.deploy.outputs.page_url }}
+        run: |
+          site="${SITE:-https://${GITHUB_REPOSITORY_OWNER,,}.github.io/${GITHUB_REPOSITORY#*/}/}"
+          echo "Checking $site"
+          for attempt in 1 2 3 4 5 6; do
+            bad=0; count=0
+            for file in web/assets/racers/*.webp; do
+              name=$(basename "$file")
+              if curl -fsSL "${site%/}/assets/racers/$name?v=$GITHUB_SHA" -o /tmp/live.webp && cmp -s /tmp/live.webp "$file"; then
+                count=$((count + 1))
+              else
+                bad=$((bad + 1)); echo "differs or missing: $name"
+              fi
+            done
+            echo "attempt $attempt: $count identical, $bad not"
+            [ "$bad" -eq 0 ] && break
+            sleep 30
+          done
+          [ "$bad" -eq 0 ]
+          echo "Live racer art matches the repository: $count files" >> "$GITHUB_STEP_SUMMARY"
