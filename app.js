@@ -1,10 +1,11 @@
 import { enablePortraits, portrait } from "./portraits.js";
 import { GAME_NAME, MIX_NAME, SECOND_SET_NAME, TAGLINE } from "./config.js";
-import { BEAST, boardSvg, chomp, clearMishaps, drawPieces, drawTiles, flipFace, getUp, grind, hopSteed, knockOut, markSpace, PLAYER_COLORS, shout, squash, tumble } from "./board.js";
+import { BEAST, boardSvg, chomp, clearMishaps, drawPieces, drawTiles, flipFace, getUp, grind, hopSteed, knockOut, markSpace, PLAYER_COLORS, setBoardShape, shout, squash, tumble } from "./board.js";
 import { setMusic, setMusicVolume, setSound, setSoundVolume, sounds, unlockAudio } from "./audio.js";
 import { dieHtml, diceFaces, repaintDice, setDie, setDiceFaces, throwDice } from "./dice.js";
 import { api } from "./backend.js";
-import { creditsHtml, helpHtml, wireHelp } from "./help.js";
+import { creditsHtml } from "./help.js";
+import { manualHtml, wireManual } from "./manual.js";
 
 const app = document.getElementById("app");
 enablePortraits(document.body);
@@ -101,10 +102,12 @@ function drawLayer() {
   } else if (kind.startsWith("card:") || kind.startsWith("space:")) {
     layer.innerHTML = inspectHtml(kind, back);
     fitCards();
+  } else if (kind === "help") {
+    layer.innerHTML = manualHtml(state.cast, state.wildcards, layerStack.length > 1 ? "Back" : "Close");
+    wireManual(layer, state.cast);
   } else {
-    layer.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-label="${kind === "help" ? "How to play" : "Credits"}"><div class="sheet-top">${back}</div>
-      <div class="sheet-body">${kind === "help" ? helpHtml(state.cast, state.wildcards) : creditsHtml()}</div></div>`;
-    if (kind === "help") wireHelp(layer);
+    layer.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-label="Credits"><div class="sheet-top">${back}</div>
+      <div class="sheet-body">${creditsHtml()}</div></div>`;
   }
   layer.querySelector(".big-button, .chip-button")?.focus();
 }
@@ -443,14 +446,28 @@ async function showWildcard(frame) {
   sounds.power(4);
   await wait(4200);
   show.remove();
-  say(`<div class="wildcard-card">${art ? `<img src="${art}" alt="" />` : ""}<div><small>Wildcard</small><b>${esc(frame.title)}</b><span>${esc(frame.rule)}</span></div></div>`);
+  say(`<div class="wildcard-card">${art ? `<img src="${art}" alt="" />` : ""}<div><small>Surprise card</small><b>${esc(frame.title)}</b><span>${esc(frame.rule)}</span></div></div>`);
 }
+
+// An upright phone gets the tall track, so the spaces are big enough to read and tap. Everything else keeps the wide one.
+const uprightPhone = matchMedia("(orientation: portrait) and (max-width: 600px)");
+uprightPhone.addEventListener("change", () => {
+  // Turning the phone mid-race redraws the track in its other shape, with every piece where it stood.
+  if (!state.view || !state.screen.startsWith("race-") || !app.querySelector(".board")) return;
+  const view = state.view;
+  setBoardShape(uprightPhone.matches ? "tall" : "wide");
+  app.querySelector(".board-wrap").classList.toggle("tall", uprightPhone.matches);
+  app.querySelector(".board").outerHTML = boardSvg(view.race);
+  if (state.board || !state.wildcardWaiting) drawTiles(app.querySelector(".board"), view.race, state.board, state.wildcardWaiting);
+  draw(view, state.shown, state.turn);
+});
 
 function renderRace(view) {
   state.screen = `race-${view.race.number}`;
+  setBoardShape(uprightPhone.matches ? "tall" : "wide");
   app.innerHTML = `${topbar(view)}<main class="race" style="background-image:url('assets/boards/${BACKDROPS[view.race.track] ?? "standard"}.webp')">
     <section class="table">
-      <div class="board-wrap">${boardSvg(view.race)}
+      <div class="board-wrap${uprightPhone.matches ? " tall" : ""}">${boardSvg(view.race)}
         <div class="infield-ui">
           <div class="infield-head"><h2>Race ${view.race.number}: ${esc(view.race.title)}</h2>
             <span class="rewards">${chip("gold", view.race.rewards[0], `1st place: ${view.race.rewards[0]} points`)}${chip("silver", view.race.rewards[1], `2nd place: ${view.race.rewards[1]} points`)}</span></div>
@@ -527,7 +544,7 @@ function finalMarkup(view) {
   const names = winners.map((player) => (player.human ? "You" : player.name));
   const cell = (player, race) => {
     // Usually one racer each. Lap Dog gives its player a second one, and a trade can leave someone with another's.
-    return `<td>${race.results.filter((result) => result.player === player.id).map((row) => {
+    return `<td data-race="Race ${race.race}">${race.results.filter((result) => result.player === player.id).map((row) => {
       const parts = [];
       if (row.placing) parts.push(`${row.place === 1 ? "1st" : "2nd"} +${row.placing}`);
       if (row.bonus) parts.push(`bonus ${row.bonus > 0 ? "+" : "−"}${Math.abs(row.bonus)}`);
@@ -1057,12 +1074,12 @@ function showWildcardChoice(pending, seat) {
   choice.setAttribute("aria-modal", "true");
   choice.setAttribute("aria-label", card.title);
   choice.innerHTML = `<div class="wild-choice-box">
-    <header><img src="assets/wildcards/${esc(card.art)}.webp" alt="" /><div><small>Wildcard</small><h2>${esc(card.title)}</h2><p>${esc(card.rule)}</p></div></header>
+    <header><img src="assets/wildcards/${esc(card.art)}.webp" alt="" /><div><small>Surprise card</small><h2>${esc(card.title)}</h2><p>${esc(card.rule)}</p></div></header>
     <div class="wild-options">${pick(drawn.card, drawn.id, `Swap for ${drawn.label}`, "You drew")}
       <span class="wild-or" aria-hidden="true">or</span>
       ${pick(seat.card, keep.id, `Keep ${state.cast[seat.card].name}`, "Racing now")}</div></div>`;
   app.appendChild(choice);
-  say(`<p class="status"><b>Wildcard: ${esc(card.title)}</b><br />${esc(pending.note)}</p>`);
+  say(`<p class="status"><b>Surprise card: ${esc(card.title)}</b><br />${esc(pending.note)}</p>`);
   fitCards();
   choice.querySelector(".big-button").focus();
 }

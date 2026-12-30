@@ -530,11 +530,17 @@ button.tray-die:disabled { cursor: default; opacity: .6; }
   .final .menu-title { gap: 5px; }
   .final .menu-title p { font-size: 12px; }
   .final .menu-title h1.title-word { font-size: clamp(28px, 9vw, 58px); }
-  .final .menu-panel.wide { width: 96vw; padding: 12px; overflow: visible; }
-  .final .breakdown { display: block; min-width: 0; overflow: auto; }
-  .final .breakdown thead, .final .breakdown tbody { display: table; table-layout: fixed; width: 980px; }
-  .final .breakdown :is(th, td):first-child { width: 135px; }
-  .final .breakdown :is(th, td):last-child { width: 76px; }
+  .final .menu-panel.wide { width: min(96vw, 760px); padding: 12px; overflow: visible; }
+  /* One block per player instead of a table wider than the screen: name and total on top, the races beneath. */
+  .final .breakdown, .final .breakdown tbody { display: block; width: auto; }
+  .final .breakdown thead { display: none; }
+  .final .breakdown tbody tr { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px 10px; align-items: start; padding: 10px 8px; border-bottom: 2px solid #1b1b2f22; }
+  .final .breakdown tbody :is(th, td) { padding: 0; border: 0; }
+  .final .breakdown tbody th { grid-column: 1 / 4; align-self: center; max-width: none; padding-left: 1.6em; font-size: 1.25em; }
+  .final .breakdown tbody td.total { grid-column: 4; grid-row: 1; padding: 0 .2em; }
+  .final .breakdown td:not(.total) { display: block; min-width: 0; }
+  .final .breakdown td:not(.total)::before { content: attr(data-race); display: block; margin-bottom: 3px; font-size: .78em; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; opacity: .7; }
+  .final .breakdown td span, .final .breakdown td small { white-space: normal; overflow-wrap: anywhere; }
   .final .menu-panel .menu-row { font-size: 12px; }
 }
 /* A shared win: every tied winner's row is marked, and the longer heading is set smaller so it fits. */
@@ -551,7 +557,7 @@ button.tray-die:disabled { cursor: default; opacity: .6; }
 .volume output { min-width: 2.2em; text-align: right; font-variant-numeric: tabular-nums; opacity: .75; }
 
 /* A surprise card that asks a question: the card stays up, with the racers to choose between as full cards. */
-.wild-choice { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; padding: 16px; overflow: auto; background: #1b1b2fcc; animation: wild-dim .3s ease-out; }
+.wild-choice { position: fixed; inset: 0; z-index: 40; display: grid; place-items: safe center; padding: 16px; overflow: auto; background: #1b1b2fcc; animation: wild-dim .3s ease-out; }
 .wild-choice-box { display: grid; gap: clamp(10px, 2vh, 20px); width: min(820px, 96vw); padding: clamp(14px, 2.4vw, 26px); border: 4px solid #fff7e0; border-radius: 26px; background: var(--ink); color: #fff; box-shadow: 0 10px 0 #0008; }
 .wild-choice header { display: flex; gap: 16px; align-items: center; }
 .wild-choice header img { flex: none; width: clamp(72px, 12vw, 128px); aspect-ratio: 1; border: 3px solid #fff7e0; border-radius: 14px; }
@@ -565,3 +571,84 @@ button.tray-die:disabled { cursor: default; opacity: .6; }
 .wild-option .big-button { width: 100%; padding-inline: .6em; font-size: clamp(.85rem, 1.6vw, 1.1rem); }
 .wild-or { font: clamp(1.1rem, 2.4vw, 1.8rem) Shrikhand, var(--display); color: var(--yellow); }
 @media (prefers-reduced-motion: reduce) { .wild-choice { animation: none; } .wild-option .card { transition: none; } }
+
+/* --- Phones, tablets and small laptops ---------------------------------------------------------
+   Everything below is inside a size or touch query, so a computer screen looks exactly as before. */
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+/* A second tap right after the first is another tap, never a zoom. */
+button, summary, input, .card, .board .space, .board .piece { touch-action: manipulation; }
+@supports (min-height: 100dvh) { body, .menu { min-height: 100dvh; } .race { min-height: calc(100dvh - 58px); } }
+
+/* Fingers need bigger targets than a mouse pointer does. */
+@media (pointer: coarse) {
+  .chip-button { min-height: 44px; padding: 0 16px; }
+  .link-button { min-height: 44px; padding: 0 10px; }
+  .volume input[type="range"] { min-height: 44px; }
+  .sheet-body a { display: inline-block; padding: 4px 0; }
+  /* A card lifts while it is pressed, and does not stay lifted after the finger has gone. */
+  button.card:hover:not(:active):not(:focus-visible) { transform: none; }
+}
+
+@media (max-width: 600px) {
+  .topbar { padding: 6px 10px; gap: 8px; }
+  .topbar .chip-button { padding: 0 12px; white-space: nowrap; }
+  .wordmark { font-size: 1.05rem; white-space: nowrap; }
+  .race-pips { gap: 4px; }
+  .race-pips i { width: 28px; height: 28px; }
+  .menu { padding: 20px 10px; gap: 18px; }
+  .menu-panel { padding: 18px 14px; }
+  .page { padding: 16px 10px 48px; }
+  .page-head { margin-bottom: 14px; gap: 12px; }
+  .page-head h2 { font-size: 1.5rem; }
+  /* Two cards across: big enough to read, and a whole hand fits on about one screen. */
+  .card-grid, .card-grid.hand, .card-grid.pool { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .race { padding: 10px 8px 18px !important; gap: 12px; }
+  .console { margin-top: 10px; min-height: 84px; padding: 10px 14px; border-radius: 18px; }
+  #layer { padding: 10px; }
+  .sheet-body { padding: 0 16px 20px; }
+  .sheet.small { padding: 20px 14px; max-height: 100%; overflow-y: auto; }
+  .final .breakdown tbody tr { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .final .breakdown tbody th { grid-column: 1; }
+  .final .breakdown tbody td.total { grid-column: 2; }
+}
+/* The name gives way before the buttons do. */
+@media (max-width: 480px) { .wordmark { display: none; } .topbar { justify-content: space-between; } }
+
+/* The tall track of an upright phone: the infield is narrow and high, so the title sits over a bigger die. */
+.board-wrap.tall .infield-ui { left: 15.5%; right: 15.5%; top: 12%; bottom: 12%; gap: 10px; }
+.board-wrap.tall .infield-head { flex-direction: column; justify-content: flex-start; gap: 8px; text-align: center; }
+.board-wrap.tall .infield-head h2 { font-size: clamp(1rem, 5vw, 1.4rem); }
+.board-wrap.tall .infield-body { justify-content: center; }
+.board-wrap.tall .infield-body .die { width: min(48%, 150px); height: auto; }
+
+/* A phone on its side: the track and the question stay on one screen, with the racers beside them. */
+@media (orientation: landscape) and (max-height: 520px) and (min-width: 600px) {
+  .topbar { min-height: 44px; padding: 4px 14px; }
+  .topbar .chip-button { min-height: 36px; }
+  .race-pips i { width: 26px; height: 26px; }
+  .race { min-height: calc(100vh - 44px); grid-template-columns: minmax(0, 1fr) clamp(190px, 27vw, 250px); padding: 8px 10px 12px !important; gap: 10px; }
+  .console { margin-top: 8px; min-height: 64px; padding: 8px 14px; border-radius: 16px; }
+  .console .choice { min-height: 44px; }
+  .side { gap: 8px; }
+  .log { max-height: 120px; }
+  /* The podium keeps its side-by-side layout, sized to the short screen, so Next race is in reach without scrolling. */
+  .wild-choice { padding: 8px; }
+  .podium { inset: 44px 0 0; padding: 6px 0 10px; }
+  .podium-card { width: min(98%, 860px); grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 4px 18px; padding: 8px 14px 14px; }
+  .podium-card h2 { font-size: 26px; }
+  .podium-card .artwork { grid-column: 1; grid-row: 2 / 4; justify-self: center; width: min(100%, 290px); }
+  .podium-card .podium-steps { grid-column: 2; grid-row: 2; }
+  .podium-card button { grid-column: 2; grid-row: 3; }
+  .podium-card .big-button { min-height: 48px; }
+  .stage { max-width: none; margin: 0; }
+  .seat summary { grid-template-columns: 10px 32px minmax(0, 1fr) auto; gap: 6px; padding: 4px 8px; }
+  .seat summary .portrait { width: 32px; height: 32px; }
+  .seat summary span > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #layer { padding: 8px; }
+  .sheet.small { width: min(620px, 100%); max-height: 100%; padding: 12px 18px; gap: 10px; overflow-y: auto; }
+  .sheet.small h2 { font-size: 1.4rem; }
+  .sheet.small .big-button { min-height: 46px; }
+  .page { padding: 12px 14px 40px; }
+  .page-head { margin-bottom: 12px; }
+  .page-head h2 { font-size: 1.4rem; }
+}

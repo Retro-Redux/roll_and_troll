@@ -1,0 +1,220 @@
+/* The illustrated manual (How to play): a book of pages that slide sideways.
+   On a computer the page area is 16:10, the shape of the full-page paintings, so each fills its page uncropped,
+   and sizes inside a page follow the page (cqw), so a page looks the same at any window size. */
+.manual { --bars: 124px; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto; width: min(1120px, 100%, (100vh - 32px - var(--bars)) * 1.6); border: 4px solid var(--cream); border-radius: 26px; background: var(--ink); color: var(--cream); box-shadow: 0 10px 0 #0008; overflow: hidden; outline: none; }
+.manual-bar, .manual-foot { display: flex; align-items: center; gap: 12px; padding: 10px 14px; }
+.manual-bar h2 { flex: 1; font-family: var(--display); font-size: clamp(1rem, 4.4vw, 1.3rem); white-space: nowrap; }
+.manual-count { font-weight: 800; font-variant-numeric: tabular-nums; opacity: .8; }
+.manual-icon { display: grid; place-items: center; width: 42px; height: 42px; padding: 0; border: 3px solid var(--cream); border-radius: 50%; background: none; color: var(--cream); }
+.manual-icon:hover:not([aria-disabled="true"]), .manual-icon[aria-expanded="true"] { background: var(--yellow); border-color: var(--yellow); color: var(--ink); }
+.manual-icon[aria-disabled="true"] { opacity: .3; cursor: default; }
+.manual-icon svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.manual-progress { flex: 1; height: 8px; border-radius: 999px; background: #fff2; overflow: hidden; }
+.manual-progress i { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--pink), var(--orange), var(--yellow), var(--green), var(--blue), #a45cff); background-size: 1000px 100%; transition: width .35s; }
+.manual-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+/* A hidden box can still be scrolled sideways when something inside it takes the keyboard mid-turn; manual.js puts it back. */
+.manual-view { position: relative; container-type: size; aspect-ratio: 16 / 10; min-width: 0; min-height: 0; overflow: hidden; touch-action: pan-y; }
+.manual-track { display: flex; height: 100%; will-change: transform; }
+/* Pages do not scroll on a computer. The racer pages and the notes are the exceptions. */
+.manual-page { position: relative; flex: 0 0 100%; min-width: 0; height: 100%; overflow: hidden; overscroll-behavior: contain; }
+.manual-page.scrolls { overflow-y: auto; scrollbar-color: #fff6 #0000; }
+
+/* Picture pages. The painting is never cropped: where the page is not 16:10 its ground colour fills the rest. */
+.manual-page.panel { display: grid; background: var(--ground); }
+.manual-page.panel > * { grid-area: 1 / 1; min-width: 0; }
+.manual-plate { place-self: center; width: 100%; margin: 0; aspect-ratio: 16 / 10; }
+.manual-plate img { display: block; width: 100%; height: 100%; }
+.manual-headline { align-self: start; justify-self: start; z-index: 1; max-width: min(58%, 560px); margin: 3% 3.5%; padding: 14px 22px; border: 4px solid var(--ink); border-radius: 18px; background: var(--cream); color: var(--ink); box-shadow: 0 6px 0 var(--ink); font-family: var(--display); font-style: italic; font-size: clamp(1.2rem, 3.4cqw, 2.3rem); line-height: 1.08; }
+/* The cover's logo fills the open sky in the top half of its painting. */
+.manual-cover { z-index: 1; align-self: start; display: grid; place-items: center; height: 54%; padding: 2% 4% 0; }
+.manual-cover img { width: auto; height: auto; max-width: 78%; max-height: 100%; min-height: 0; filter: drop-shadow(0 6px 0 var(--ink)); }
+/* The powers painting's panels are not quite equal thirds. Each caption sits in the middle of its own panel. */
+.manual-captions { z-index: 1; align-self: end; display: grid; grid-template-columns: 32.6% 32.6% 34.8%; align-items: end; margin: 0 0 2.5%; padding: 0; list-style: none; }
+.manual-captions li { margin: 0 14%; padding: 8px 10px; border: 3px solid var(--ink); border-radius: 14px; background: var(--cream); color: var(--ink); box-shadow: 0 4px 0 var(--ink); font-size: clamp(.8rem, 1.55cqw, 1.05rem); line-height: 1.25; text-align: center; overflow-wrap: anywhere; }
+.manual-captions b { display: block; font-family: var(--display); font-size: 1.1em; }
+
+/* Rule pages: words on the left, a picture or a diagram on the right. The space between the two never changes. */
+.manual-page.rules { --type: clamp(10px, 1.9cqw, 22px); display: grid; grid-template-columns: minmax(0, 1.12fr) minmax(0, .88fr); gap: 28px; align-items: center; padding: 2.4cqw 3.4cqw; font-size: calc(var(--type) * var(--fit, 1)); line-height: 1.45; }
+.manual-page.rules.even { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.manual-page.rules.wide { grid-template-columns: minmax(0, 1fr); }
+/* A heading across the top, with both columns starting level under it. */
+.manual-page.rules.banner { align-items: start; align-content: center; row-gap: .4em; }
+.manual-page.rules.banner > .manual-heading { grid-column: 1 / -1; margin: 0; }
+.manual-heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: .1em .4em; margin: 0 0 .25em; font-family: var(--display); font-size: 3.5em; line-height: .98; text-transform: uppercase; letter-spacing: .01em; }
+.manual-heading i { font-style: normal; }
+.manual-heading small { color: var(--cream); font: 800 .3em/1 "Trebuchet MS", "Segoe UI", system-ui, sans-serif; letter-spacing: 0; opacity: .8; text-transform: none; }
+.manual-words p { margin: 0 0 .6em; }
+.manual-words > :last-child { margin-bottom: 0; }
+.manual-lead { opacity: .9; }
+.manual-page .help-steps, .manual-page .help-list { gap: .5em; margin: 0 0 .6em; padding-left: 1.3em; }
+/* Only the opening words of a point are bold, on a line of their own. */
+.manual-page .help-list li > b:first-child { display: block; color: var(--yellow); }
+.manual-terms { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: .55em 1em; margin: 0 0 .6em; }
+.manual-terms dt { font-weight: 800; color: var(--yellow); }
+.manual-terms dd { margin: 0; }
+.manual-terms.stacked { grid-template-columns: 1fr; gap: .1em; }
+.manual-terms.stacked dd { margin-bottom: .55em; }
+.manual-page .help-pair { grid-template-columns: 11em minmax(0, 1fr); gap: 1em; margin-bottom: .6em; align-items: center; }
+.manual-page .help-pair .portrait { width: 11em; height: 11em; border: 4px solid var(--cream); border-radius: 18%; }
+
+.manual-side { display: grid; gap: .8em; justify-items: center; min-width: 0; }
+.manual-side .manual-painted { display: block; width: min(100%, 60cqh * var(--fit, 1)); height: auto; aspect-ratio: 1; border: 4px solid var(--cream); border-radius: 22px; }
+.manual-under { margin: 0; font-weight: 700; text-align: center; opacity: .9; }
+/* Three racer cards in a fan, for the team page. */
+.manual-fan { display: flex; justify-content: center; width: min(84%, 70cqh * var(--fit, 1)); padding: 1.2em 0; }
+.manual-fan .card { flex: 0 0 40%; width: 40%; margin: 0 -5%; rotate: -9deg; translate: 0 6%; }
+.manual-fan .card:nth-child(2) { z-index: 1; rotate: 0deg; translate: 0 -4%; }
+.manual-fan .card:nth-child(3) { rotate: 9deg; }
+/* Six dice, three with pips and three with numbers. */
+.manual-dice { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5em; width: min(100%, 22em); }
+.manual-dice > * { width: 100%; min-width: 0; aspect-ratio: 1; height: auto; rotate: -7deg; }
+.manual-dice > :nth-child(even) { rotate: 6deg; }
+.manual-die { width: 96px; height: 96px; }
+.manual-number { position: relative; display: grid; place-items: center; container-type: inline-size; }
+.manual-number img { position: absolute; inset: 0; width: 100%; height: 100%; }
+.manual-number b { position: relative; color: var(--ink); font: bold 56cqw/1 Georgia, serif; }
+.manual-order { display: grid; gap: .7em; width: 100%; margin: 0; padding: 0; list-style: none; font-size: calc(3.8cqw * var(--fit, 1)); }
+.manual-order li { display: flex; align-items: center; gap: .5em; padding: .55em .6em; border: 3px solid var(--ink); border-radius: 16px; background: var(--c); color: var(--ink); font-family: var(--display); line-height: 1.1; }
+.manual-order small { flex: none; padding: .15em .55em; border-radius: 999px; background: var(--ink); color: var(--cream); font-family: inherit; font-size: .7em; }
+/* The worked example: the picture is nearly as wide as the two strips of track under it. */
+.manual-page.example .manual-side { gap: .6em; }
+.manual-page.example .manual-side .manual-painted { width: min(96%, 50cqh * var(--fit, 1)); }
+.manual-strip { width: min(100%, 53cqh * var(--fit, 1)); margin: 0; }
+.manual-strip > div { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; }
+.manual-space { position: relative; aspect-ratio: 1; border: 3px solid var(--cream); border-radius: 10px; background: var(--c); }
+.manual-space small { position: absolute; top: 1px; left: 5px; color: var(--ink); font-weight: 800; font-size: .75rem; }
+/* Racers stand where they do on the game board; the places come from spot() in manual.js. */
+.manual-space span { position: absolute; aspect-ratio: 1; border: 2px solid var(--ink); border-radius: 50%; background: var(--cream); overflow: hidden; }
+.manual-space span.down { rotate: 90deg; filter: grayscale(1); }
+.manual-space .portrait { width: 100%; height: 100%; }
+.manual-strip figcaption { margin-top: 2px; text-align: center; font-weight: 800; font-size: .85em; opacity: .85; }
+.manual-points { width: 100%; border-collapse: collapse; font-size: 1.7em; }
+.manual-points th { white-space: nowrap; }
+.manual-points th, .manual-points td { padding: .3em .6em; text-align: center; border-bottom: 2px solid #fff3; }
+.manual-points td { font-family: var(--display); font-size: 1.45em; color: var(--yellow); }
+.manual-points thead img { display: block; width: 3.4em; height: 3.4em; margin: 0 auto 2px; }
+.manual-page[data-page="track"] { --type: clamp(11px, 2.15cqw, 25px); }
+/* The spaces of the track: three across, the name set apart from what it does. */
+.manual-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .9em 1.4em; margin: .7em 0; }
+.manual-tiles > div { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto 1fr; column-gap: .8em; align-items: start; }
+.manual-tiles > div > b { align-self: end; color: var(--yellow); font-family: var(--display); font-size: 1.25em; font-weight: 400; line-height: 1.1; }
+.manual-tiles > div > span:last-child { font-size: .92em; line-height: 1.3; opacity: .9; }
+.manual-tile { grid-row: 1 / 3; position: relative; display: grid; place-items: center; width: 5.6em; height: 5.6em; border: 3px solid var(--cream); border-radius: 14px; }
+.manual-tile img { width: 84%; height: 84%; }
+.manual-tile b { position: absolute; color: var(--ink); font-family: var(--display); font-size: 1.1em; }
+/* Surprise cards: big pictures three across, each with its name and rule under it, on a page that scrolls. */
+.manual-page.wilds { align-items: start; }
+.manual-wilds { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.4em 1.6em; padding-bottom: .8em; }
+.manual-wilds > div { min-width: 0; }
+.manual-wilds img { display: block; width: 100%; height: auto; aspect-ratio: 1; margin-bottom: .5em; border: 4px solid var(--cream); border-radius: 18px; }
+.manual-wilds p { margin: 0; line-height: 1.32; }
+.manual-wilds b { display: block; margin-bottom: .15em; color: var(--yellow); font-family: var(--display); font-size: 1.5em; font-weight: 400; line-height: 1.05; }
+/* Card words: eight plain boxes, two across. */
+.manual-glossary { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6em .8em; margin: 0; }
+.manual-glossary > div { padding: .5em .8em; border: 2px solid #fff3; border-radius: 14px; background: #ffffff0d; }
+.manual-glossary dt { color: var(--yellow); font-family: var(--display); font-size: 1.2em; line-height: 1.15; }
+.manual-glossary dd { margin: .15em 0 0; font-size: .93em; line-height: 1.32; }
+/* Racer pages: the game's own cards, three across, on a page that scrolls. */
+.manual-page.cards, .manual-page.notes { align-items: start; }
+.manual-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1em; padding-bottom: .6em; }
+.manual-cards .card { cursor: pointer; transition: translate .12s; }
+.manual-cards .card:hover { translate: 0 -4px; }
+.manual-cards .card:focus-visible { outline: 4px solid var(--yellow); outline-offset: 3px; }
+.manual-page .help-search { color: var(--ink); font-size: 1em; }
+.manual-page .help-racers article { grid-template-columns: 8.5em minmax(0, 1fr); gap: 1.1em; align-items: center; color: var(--ink); }
+.manual-page .help-racers article > span { width: 8.5em; height: 8.5em; border-radius: 14%; overflow: hidden; background: var(--cream); }
+.manual-page .help-racers .portrait { width: 100%; height: 100%; }
+.manual-page .help-racers h4 { font-size: 1.25em; }
+.manual-page .help-racers .fine { font-size: .9em; }
+.manual-zoom { position: absolute; inset: 0; z-index: 3; display: grid; place-items: center; padding: 18px; overflow-y: auto; background: #1b1b2ff2; }
+.manual-zoom[hidden] { display: none; }
+.manual-zoom-box { display: grid; grid-template-columns: min(40cqw, 60cqh) minmax(0, 42cqw); gap: 3.4cqw; align-items: center; }
+.manual-zoom-text h3 { margin: 0 0 .2em; font-family: var(--display); font-size: clamp(2rem, 5cqw, 4rem); line-height: 1; color: var(--yellow); }
+.manual-zoom-text p { margin: 0 0 .7em; font-size: clamp(1.08rem, 2.35cqw, 1.8rem); line-height: 1.42; }
+.manual-zoom-text .chip-button { min-height: 2.6em; padding: 0 1.3em; font-size: clamp(.95rem, 2cqw, 1.5rem); cursor: pointer; }
+.manual-zoom-text .fine { opacity: .85; }
+
+/* Contents */
+.manual-index { position: absolute; inset: 0 auto 0 0; z-index: 4; width: min(340px, 86%); padding: 10px; overflow-y: auto; border-right: 4px solid var(--cream); background: var(--ink); box-shadow: 30px 0 60px #000a; animation: manual-index .22s cubic-bezier(.3, 1.3, .5, 1); }
+.manual-index[hidden] { display: none; }
+.manual-index ol { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.manual-index button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 7px 10px; border: 0; border-radius: 12px; background: none; color: var(--cream); font-weight: 700; text-align: left; }
+.manual-index button small { flex: none; width: 28px; height: 28px; border-radius: 50%; background: #fff2; font-size: .8rem; line-height: 28px; text-align: center; }
+.manual-index button:hover { background: #fff2; }
+.manual-index button[aria-current] { background: var(--yellow); color: var(--ink); }
+.manual-index button[aria-current] small { background: var(--ink); color: var(--cream); }
+@keyframes manual-index { from { translate: -40px 0; opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .manual-index { animation: none; } .manual-progress i { transition: none; } }
+
+/* Phones and upright tablets: the book fills the screen and a page scrolls under a finger when it is long.
+   A picture page stacks its sentence, the whole painting and anything that goes with it. */
+@media (max-width: 760px), (orientation: portrait) and (max-width: 1000px) {
+  #layer:has(.manual) { padding: 0; }
+  .manual { width: 100%; height: 100%; grid-template-rows: auto minmax(0, 1fr) auto; border-width: 0; border-radius: 0; }
+  .manual-view { aspect-ratio: auto; }
+  .manual-page { overflow-y: auto; }
+  .manual-page.panel { display: flex; flex-direction: column; gap: 18px; padding: 18px 0; }
+  .manual-page.panel > * { flex: none; }
+  /* Centred when there is room, and from the top when the page has to scroll. */
+  .manual-page.panel > :first-child { margin-top: auto; }
+  .manual-page.panel > :last-child { margin-bottom: auto; }
+  .manual-headline { align-self: stretch; max-width: none; margin: 0 16px; font-size: clamp(1.35rem, 5.4vw, 2.4rem); }
+  .manual-cover { height: auto; padding: 0 16px; }
+  .manual-cover img { max-width: min(560px, 92%); }
+  .manual-captions { grid-template-columns: 1fr; gap: 10px; margin: 0 16px; }
+  .manual-captions li { margin: 0; font-size: 1rem; text-align: left; }
+  .manual-page.rules, .manual-page.rules.even { --type: 1.05rem; grid-template-columns: minmax(0, 1fr); align-items: start; align-content: start; gap: 16px; padding: 16px 18px 22px; }
+  .manual-heading { font-size: clamp(2rem, 9vw, 3.2rem); }
+  .manual-page.rules.banner { align-content: start; }
+  .manual-side { order: -1; }
+  .manual-page.example .manual-side { order: 0; }
+  .manual-side .manual-painted, .manual-page.example .manual-side .manual-painted { width: min(70%, 320px); }
+  .manual-strip { width: min(100%, 440px); }
+  .manual-fan { width: min(78%, 320px); justify-self: center; }
+  .manual-dice { width: min(70%, 260px); }
+  .manual-order { font-size: 1.25em; }
+  .manual-points { font-size: 1.15em; }
+  .manual-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .manual-glossary { grid-template-columns: minmax(0, 1fr); }
+  .manual-wilds { grid-template-columns: minmax(0, 1fr); justify-items: center; }
+  .manual-wilds > div { width: min(100%, 340px); }
+  .manual-page .help-pair { grid-template-columns: 6em minmax(0, 1fr); }
+  .manual-page .help-pair .portrait { width: 6em; height: 6em; }
+  .manual-cards { gap: 8px; }
+  .manual-zoom-box { grid-template-columns: 1fr; justify-items: center; gap: 16px; }
+  .manual-zoom-box .card { width: min(320px, 78vw); }
+  .manual-zoom-text h3 { font-size: 2rem; } .manual-zoom-text p { font-size: 1.12rem; } .manual-zoom-text .chip-button { font-size: 1rem; }
+}
+@media (max-width: 480px) {
+  .manual-terms { grid-template-columns: 1fr; gap: .1em; } .manual-terms dd { margin-bottom: .55em; }
+  .manual-tiles { grid-template-columns: minmax(0, 1fr); }
+  .manual-page .help-racers article { grid-template-columns: 4.6em minmax(0, 1fr); } .manual-page .help-racers article > span { width: 4.6em; height: 4.6em; }
+}
+@media (min-width: 600px) and (orientation: portrait) and (max-width: 1000px) { .manual-captions { grid-template-columns: repeat(3, 1fr); gap: 0 12px; } .manual-captions li { text-align: center; } .manual-glossary { grid-template-columns: repeat(2, minmax(0, 1fr)); } .manual-wilds { grid-template-columns: repeat(3, minmax(0, 1fr)); } .manual-wilds > div { width: auto; } }
+
+/* A phone on its side: too short to lay words over the painting, so they sit beside it. */
+@media (max-height: 520px) and (min-width: 600px) and (orientation: landscape) {
+  #layer:has(.manual) { padding: 0; }
+  .manual { width: 100%; height: 100%; grid-template-rows: auto minmax(0, 1fr) auto; border-width: 0; border-radius: 0; }
+  .manual-bar, .manual-foot { padding: 4px 12px; }
+  .manual-icon { width: 36px; height: 36px; }
+  .manual-view { aspect-ratio: auto; }
+  .manual-page { overflow-y: auto; }
+  .manual-page.panel { grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto minmax(0, 1fr); align-items: start; overflow: hidden; }
+  .manual-page.panel > .manual-plate { grid-area: 1 / 2 / 3 / 3; width: auto; height: 100%; }
+  .manual-page.panel > .manual-headline, .manual-page.panel > .manual-cover { grid-area: 1 / 1; }
+  .manual-page.panel > .manual-captions { grid-area: 2 / 1; align-self: stretch; overflow-y: auto; }
+  .manual-headline { max-width: none; margin: 12px; padding: 10px 14px; font-size: clamp(1rem, 2.6vw, 1.4rem); box-shadow: 0 4px 0 var(--ink); }
+  .manual-cover { height: auto; padding: 12px; }
+  .manual-cover img { max-width: 100%; max-height: 60vh; }
+  .manual-captions { grid-template-columns: 1fr; gap: 8px; margin: 0 12px 10px; }
+  .manual-captions li { margin: 0; padding: 5px 10px; font-size: .82rem; text-align: left; box-shadow: none; }
+  .manual-page.rules { --type: 1rem; padding: 12px 20px 16px; align-items: start; }
+  .manual-heading { font-size: 2.2em; }
+  .manual-page.rules.banner { align-content: start; }
+  .manual-side .manual-painted, .manual-page.example .manual-side .manual-painted { width: min(100%, 240px); }
+  .manual-strip { width: 100%; }
+  .manual-order { font-size: 1.15em; } .manual-points { font-size: 1.05em; }
+  .manual-zoom-box { grid-template-columns: 150px minmax(0, 1fr); align-items: start; }
+  .manual-zoom-text h3 { font-size: 1.4rem; } .manual-zoom-text p { font-size: .95rem; margin-bottom: 8px; } .manual-zoom-text .chip-button { font-size: .9rem; }
+}
