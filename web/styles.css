@@ -1,8 +1,11 @@
 :root {
   --ink: #1b1b2f; --cream: #fff7e0; --paper: #fffdf5; --purple: #2b1a55; --pink: #ff3d7f; --orange: #ff8a1f;
   --yellow: #ffc914; --green: #3ecf6e; --blue: #19b5fe;
-  --display: "Cooper Black", "Bookman Old Style", "Rockwell Extra Bold", Georgia, serif;
-  font-family: "Trebuchet MS", "Segoe UI", system-ui, sans-serif; color: var(--ink);
+  /* Every font ships with the game (assets/fonts); nothing is taken from the device, so every screen shows the same
+     lettering. The generic name at the end is only what shows if a font file fails to arrive. server/tests/test_fonts.py keeps it so. */
+  --display: "Troll Display", sans-serif;
+  --body: "Troll Text", sans-serif;
+  font-family: var(--body); color: var(--ink);
 }
 * { box-sizing: border-box; }
 body { margin: 0; min-height: 100vh; background: var(--purple); }
@@ -39,7 +42,9 @@ h1, h2, p { margin: 0; }
 
 /* Top bar and pages */
 .topbar { display: flex; min-height: 58px; padding: 8px 18px; gap: 16px; align-items: center; justify-content: space-between; color: #fff; background: var(--ink); }
-.wordmark { font-family: var(--display); font-size: 1.25rem; color: var(--yellow); }
+.wordmark { display: flex; flex: none; font-family: var(--display); font-size: 1.25rem; color: var(--yellow); }
+.wordmark img { display: block; height: 46px; width: auto; }
+.help-button b { display: none; }
 .race-pips { display: flex; gap: 6px; }
 .race-pips i { display: grid; width: 30px; height: 30px; place-items: center; border: 2px solid #fff6; border-radius: 50%; font-style: normal; font-weight: 800; font-size: .8rem; }
 .race-pips .now { background: var(--yellow); color: var(--ink); border-color: var(--yellow); }
@@ -74,7 +79,7 @@ h1, h2, p { margin: 0; }
 .card-name, .card-power { font: 6cqw/1 Shrikhand, var(--display); white-space: nowrap; }
 .card-name { left: 13%; width: 74%; top: 59.7%; height: 9.3%; font-size: 10cqw; padding-top: 1%; }
 .card-power { top: 72.6%; height: 5%; color: #782041; font-size: 6.4cqw; }
-.card-text { left: 8.5%; width: 83%; top: 77.6%; height: 16.4%; font: bold 6cqw/1.1 Arial, sans-serif; text-wrap: balance; }
+.card-text { left: 8.5%; width: 83%; top: 77.6%; height: 16.4%; font: 800 6cqw/1.1 var(--body); text-wrap: balance; }
 .card-badge { z-index: 1; position: absolute; top: 34%; left: 50%; padding: 4px 12px; border: 3px solid var(--ink); border-radius: 8px; background: var(--ink); color: #fff; font-size: .72rem; font-weight: 800; white-space: nowrap; transform: translate(-50%, -50%) rotate(-8deg); }
 .card.spent { filter: grayscale(1); opacity: .6; }
 button.card { transition: transform .15s, box-shadow .15s; }
@@ -87,13 +92,13 @@ button.card:hover, button.card:focus-visible { transform: translateY(-10px) rota
 .board-base { fill: var(--ink); }
 .infield { fill: var(--cream); }
 .space { stroke: var(--ink); stroke-width: 4; }
-.space-num { fill: #1b1b2f99; font: 800 16px "Trebuchet MS", sans-serif; }
-.tile-mark { fill: #fff; stroke: var(--ink); stroke-width: 5; paint-order: stroke fill; text-anchor: middle; font: 900 24px "Trebuchet MS", sans-serif; }
+.space-num { fill: #1b1b2f99; font: 800 16px var(--body); }
+.tile-mark { fill: #fff; stroke: var(--ink); stroke-width: 5; paint-order: stroke fill; text-anchor: middle; font: 900 24px var(--body); }
 .tile-mark.start { fill: var(--ink); stroke: none; font-size: 19px; }
 .tile-mark.finish { stroke: none; fill: var(--yellow); font-size: 17px; }
-.tile-sub { fill: var(--ink); text-anchor: middle; font: 800 13px "Trebuchet MS", sans-serif; }
+.tile-sub { fill: var(--ink); text-anchor: middle; font: 800 13px var(--body); }
 .tile-star { fill: var(--yellow); stroke: var(--ink); stroke-width: 4; }
-.tile-num { fill: var(--ink); text-anchor: middle; font: 900 20px "Trebuchet MS", sans-serif; }
+.tile-num { fill: var(--ink); text-anchor: middle; font: 900 20px var(--body); }
 .piece, .beast-piece { transition: transform .15s linear; }
 .piece.gone { display: none; }
 .piece-ring { stroke: var(--ink); stroke-width: 5; }
@@ -106,7 +111,7 @@ button.card:hover, button.card:focus-visible { transform: translateY(-10px) rota
 .piece.tripped .piece-x { display: inline; }
 .piece-x path { fill: none; stroke-linecap: round; stroke: var(--ink); stroke-width: 24; }
 .piece-x path + path { stroke: #ff2d3d; stroke-width: 14; }
-.piece-flag { fill: #fff; stroke: var(--ink); stroke-width: 5; paint-order: stroke fill; text-anchor: middle; font: 900 26px "Trebuchet MS", sans-serif; }
+.piece-flag { fill: #fff; stroke: var(--ink); stroke-width: 5; paint-order: stroke fill; text-anchor: middle; font: 900 26px var(--body); }
 .infield-ui { position: absolute; left: 9%; right: 9%; top: 23%; bottom: 23%; display: grid; grid-template-rows: auto 1fr; gap: 6px; }
 .infield-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .infield-head h2 { font-family: var(--display); font-size: clamp(1rem, 2vw, 1.6rem); }
@@ -148,7 +153,7 @@ button.card:hover, button.card:focus-visible { transform: translateY(-10px) rota
 
 /* Turn feedback: the landing space, the number above the racer, the acting card */
 .space.target { stroke: #fff; stroke-width: 8; filter: brightness(1.25); }
-.piece-roll { fill: var(--yellow); stroke: var(--ink); stroke-width: 7; paint-order: stroke fill; text-anchor: middle; font: 900 40px "Trebuchet MS", sans-serif; }
+.piece-roll { fill: var(--yellow); stroke: var(--ink); stroke-width: 7; paint-order: stroke fill; text-anchor: middle; font: 900 40px var(--body); }
 .seat.active { background: var(--yellow); box-shadow: 0 4px 0 var(--ink); }
 .seat.pulse { animation: pulse .5s ease-out; }
 @keyframes pulse { 30% { transform: scale(1.06); background: #e9d5ff; } }
@@ -215,14 +220,17 @@ button.card:hover, button.card:focus-visible { transform: translateY(-10px) rota
 @keyframes loading-pulse { 50% { opacity: 0.35; } }
 
 /* Title screen */
-@font-face { font-family: "Shrikhand"; src: url("assets/fonts/shrikhand.woff2") format("woff2"); font-display: swap; }
-@font-face { font-family: "Monoton"; src: url("assets/fonts/monoton.woff2") format("woff2"); font-display: swap; }
-@font-face { font-family: "Bungee Shade"; src: url("assets/fonts/bungee-shade.woff2") format("woff2"); font-display: swap; }
-@font-face { font-family: "Righteous"; src: url("assets/fonts/righteous.woff2") format("woff2"); font-display: swap; }
-@font-face { font-family: "Lobster"; src: url("assets/fonts/lobster.woff2") format("woff2"); font-display: swap; }
-@font-face { font-family: "Rye"; src: url("assets/fonts/rye.woff2") format("woff2"); font-display: swap; }
-@font-face { font-family: "Modak"; src: url("assets/fonts/modak.woff2") format("woff2"); font-display: swap; }
-@font-face { font-family: "Fascinate"; src: url("assets/fonts/fascinate.woff2") format("woff2"); font-display: swap; }
+/* Fredoka Bold for headings and buttons at every weight asked for; Nunito for everything else. Both SIL OFL 1.1. */
+@font-face { font-family: "Troll Display"; src: url("assets/fonts/fredoka-bold.woff2") format("woff2"); font-weight: 1 1000; font-display: block; }
+@font-face { font-family: "Troll Text"; src: url("assets/fonts/nunito.woff2") format("woff2"); font-weight: 200 1000; font-display: block; }
+@font-face { font-family: "Shrikhand"; src: url("assets/fonts/shrikhand.woff2") format("woff2"); font-display: block; }
+@font-face { font-family: "Monoton"; src: url("assets/fonts/monoton.woff2") format("woff2"); font-display: block; }
+@font-face { font-family: "Bungee Shade"; src: url("assets/fonts/bungee-shade.woff2") format("woff2"); font-display: block; }
+@font-face { font-family: "Righteous"; src: url("assets/fonts/righteous.woff2") format("woff2"); font-display: block; }
+@font-face { font-family: "Lobster"; src: url("assets/fonts/lobster.woff2") format("woff2"); font-display: block; }
+@font-face { font-family: "Rye"; src: url("assets/fonts/rye.woff2") format("woff2"); font-display: block; }
+@font-face { font-family: "Modak"; src: url("assets/fonts/modak.woff2") format("woff2"); font-display: block; }
+@font-face { font-family: "Fascinate"; src: url("assets/fonts/fascinate.woff2") format("woff2"); font-display: block; }
 .title-screen { place-items: center; gap: 18px; color: #fff; text-align: center; }
 .title-screen h1 { margin: 0; }
 .title-word { padding: 0 .1em; border: 0; background: none; color: #fff; cursor: pointer; font-family: var(--display); font-size: clamp(3.5rem, 13vw, 9rem); font-weight: 400; line-height: 1.1; -webkit-text-stroke: 4px var(--ink); paint-order: stroke fill; text-shadow: 0 9px 0 var(--ink); white-space: nowrap; }
@@ -311,7 +319,7 @@ button.card:hover, button.card:focus-visible { transform: translateY(-10px) rota
 .tile-portal.inner { fill: #a45cff; stroke: var(--ink); stroke-width: 3; }
 .tile-num.portal { fill: #fff; }
 .wildcard-mark rect { fill: var(--ink); stroke: #fff; stroke-width: 3; }
-.wildcard-mark text { fill: var(--yellow); text-anchor: middle; font: 900 13px "Trebuchet MS", sans-serif; letter-spacing: .5px; }
+.wildcard-mark text { fill: var(--yellow); text-anchor: middle; font: 900 13px var(--body); letter-spacing: .5px; }
 /* Beasts. The loose beast is a piece of its own with a spiky black ring; a racer running as a beast shows the
    beast's face inside a spiky ring of its own player colour. */
 .beast-piece { pointer-events: none; }
@@ -326,7 +334,7 @@ button.card:hover, button.card:focus-visible { transform: translateY(-10px) rota
 .piece.beast .portrait { display: none; }
 .piece.beast.active .piece-jag { stroke: #fff; stroke-width: 7; }
 .board .piece.beast:focus-visible .piece-jag { stroke: #fff; stroke-width: 9; }
-.shout { fill: var(--yellow); stroke: var(--ink); stroke-width: 9; paint-order: stroke fill; stroke-linejoin: round; text-anchor: middle; font: 900 46px "Trebuchet MS", sans-serif; letter-spacing: 1px; }
+.shout { fill: var(--yellow); stroke: var(--ink); stroke-width: 9; paint-order: stroke fill; stroke-linejoin: round; text-anchor: middle; font: 900 46px var(--body); letter-spacing: 1px; }
 @media (prefers-reduced-motion: reduce) { .beast-piece .piece-body { animation: none; } }
 /* The steed's rider sits up on the pig's back and bobs along. */
 .piece .steed-badge { display: none; pointer-events: none; }
@@ -348,7 +356,7 @@ button.card:hover, button.card:focus-visible { transform: translateY(-10px) rota
 .menu-logo img { display: block; width: min(600px, 86vw); height: auto; margin: 0 auto; filter: drop-shadow(0 8px 0 #0005); }
 .chip { position: relative; display: inline-grid; place-items: center; width: clamp(38px, 4.6vw, 62px); aspect-ratio: 1; container-type: inline-size; vertical-align: middle; }
 .chip img { width: 100%; height: 100%; }
-.chip b { position: absolute; left: 0; right: 0; top: 41%; translate: 0 -50%; text-align: center; color: var(--ink); font: 900 34cqw/1 "Trebuchet MS", sans-serif; }
+.chip b { position: absolute; left: 0; right: 0; top: 41%; translate: 0 -50%; text-align: center; color: var(--ink); font: 900 34cqw/1 var(--body); }
 .chip-silver b { top: 44%; }
 .chip-bonus b { top: 53%; color: #fff; -webkit-text-stroke: 1px var(--ink); paint-order: stroke fill; }
 .rewards { display: flex; gap: 6px; }
@@ -371,7 +379,7 @@ button.card:hover, button.card:focus-visible { transform: translateY(-10px) rota
 .wild-frame { position: absolute; inset: 0; width: 100%; height: 100%; }
 .wild-title, .wild-rule { position: absolute; display: grid; place-items: center; overflow: hidden; color: #120c0a; text-align: center; }
 .wild-title { left: 71.4%; width: 18.6%; top: 11%; height: 10.8%; font: 2.7cqw/1 Shrikhand, var(--display); white-space: nowrap; }
-.wild-rule { left: 69.2%; width: 23%; top: 30%; height: 55.5%; font: bold 2.35cqw/1.22 Arial, sans-serif; text-wrap: balance; }
+.wild-rule { left: 69.2%; width: 23%; top: 30%; height: 55.5%; font: 800 2.35cqw/1.22 var(--body); text-wrap: balance; }
 @keyframes wild-flip { from { transform: rotateY(180deg) scale(.55); } 45% { transform: rotateY(180deg) scale(1); } to { transform: rotateY(0) scale(1); } }
 @keyframes wild-dim { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .wild-card, .wildcard-show { animation: none; } }
@@ -592,7 +600,11 @@ button, summary, input, .card, .board .space, .board .piece { touch-action: mani
 @media (max-width: 600px) {
   .topbar { padding: 6px 10px; gap: 8px; }
   .topbar .chip-button { padding: 0 12px; white-space: nowrap; }
-  .wordmark { font-size: 1.05rem; white-space: nowrap; }
+  .wordmark img { height: 36px; }
+  /* How to play becomes a round question mark, which leaves room for the logo. */
+  .help-button { width: 44px; padding: 0 !important; }
+  .help-button span { display: none; }
+  .help-button b { display: inline; font-size: 1.2rem; }
   .race-pips { gap: 4px; }
   .race-pips i { width: 28px; height: 28px; }
   .menu { padding: 20px 10px; gap: 18px; }
@@ -612,7 +624,7 @@ button, summary, input, .card, .board .space, .board .piece { touch-action: mani
   .final .breakdown tbody td.total { grid-column: 2; }
 }
 /* The name gives way before the buttons do. */
-@media (max-width: 480px) { .wordmark { display: none; } .topbar { justify-content: space-between; } }
+@media (max-width: 380px) { .wordmark img { height: 31px; } .race-pips i { width: 25px; height: 25px; } }
 
 /* The tall track of an upright phone: the infield is narrow and high, so the title sits over a bigger die. */
 .board-wrap.tall .infield-ui { left: 15.5%; right: 15.5%; top: 12%; bottom: 12%; gap: 10px; }
@@ -624,6 +636,7 @@ button, summary, input, .card, .board .space, .board .piece { touch-action: mani
 /* A phone on its side: the track and the question stay on one screen, with the racers beside them. */
 @media (orientation: landscape) and (max-height: 520px) and (min-width: 600px) {
   .topbar { min-height: 44px; padding: 4px 14px; }
+  .wordmark img { height: 38px; }
   .topbar .chip-button { min-height: 36px; }
   .race-pips i { width: 26px; height: 26px; }
   .race { min-height: calc(100vh - 44px); grid-template-columns: minmax(0, 1fr) clamp(190px, 27vw, 250px); padding: 8px 10px 12px !important; gap: 10px; }
