@@ -535,3 +535,9 @@ button.tray-die:disabled { cursor: default; opacity: .6; }
 .final.shared .menu-title h1.title-word { max-width: min(70vw, 16em); font-size: clamp(28px, min(4.2vw, 6.5vh), 82px); text-wrap: balance; }
 .final.shared .menu-title { align-items: center; }
 .final .menu-title h1.title-word > span { display: inline-block; white-space: nowrap; }
+
+/* ---------- volume sliders ---------- */
+.volumes { display: flex; flex-wrap: wrap; gap: 8px 22px; justify-content: center; }
+.volume { display: flex; align-items: center; gap: 8px; font-size: .85rem; font-weight: 700; }
+.volume input { width: 130px; height: 24px; accent-color: var(--pink); cursor: pointer; }
+.volume output { min-width: 2.2em; text-align: right; font-variant-numeric: tabular-nums; opacity: .75; }
