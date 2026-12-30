@@ -88,6 +88,8 @@ def ability_card(ability: str) -> str | None:
 
 
 HAND_SIZE = 5
+# Powers that take the place of the roll: their question is the start of the turn, in place of the Roll button.
+TURN_QUESTIONS = frozenset({"LongLegs", "CheatahSleightOfPaw"})
 STATS = {entry["racer_name"]: entry for entry in json.loads(
     (Path(__file__).resolve().parents[1] / "magsim" / "data" / "racer_stats.json").read_text())}
 CPU_NAMES = ("Dot", "Fizz", "Moxie", "Pip", "Juno")
@@ -155,6 +157,8 @@ class Match:
         self._streak: list[int] = []
         self._partial: list[dict[str, Any]] = []
         self._crossed = False  # the roll on show was thrown away and nothing has been rolled since
+        self._owe_roll: int | None = None  # a racer whose turn has not been started by the person yet
+        self._turn_told: int | None = None  # a racer whose turn was announced ahead of its first question
         self.id = uuid.uuid4().hex[:12]
         self.rng = random.Random(seed)
         self.players = [Player(0, human_name or "Player", human=True)]
@@ -272,7 +276,14 @@ class Match:
     def ask_decision(self, ctx: Any, options: list[dict[str, Any]]) -> str:
         # Show the dice before the question about them.
         thrown = self._flush_dice()
+        opens = ctx.source.name in TURN_QUESTIONS and self._owe_roll == ctx.source_racer_idx
+        if opens:
+            # The turn is announced before its first question, not after the answer.
+            self._owe_roll = None
+            self._turn_told = ctx.source_racer_idx
+            self._frame("turn", text=f"{self._name(ctx.source_racer_idx)}'s turn.", force=True, racer=ctx.source_racer_idx)
         return self._ask({
+            "opens_turn": opens,
             "type": "decision",
             "power": ctx.source.name,
             "racer": ctx.source_racer_idx,
@@ -401,6 +412,8 @@ class Match:
             self._dice = []
             self._streak = []
             self._partial = []
+            self._crossed = False
+            self._owe_roll = self._turn_told = None
             self.status = "racing"
         self.engine = None
         engine = GameEngine(
@@ -415,6 +428,7 @@ class Match:
         engine.on_die_rolled = self._on_die
         engine.on_die_rejected = self._on_reject
         engine.on_roll_discarded = self._on_discard
+        engine.on_secret_die = self._on_secret
         engine.teams = {idx: player.id for idx, player in enumerate(control)}
 
         def trade(mine: int, theirs: int) -> None:
@@ -439,8 +453,13 @@ class Match:
                 break
             turns += 1
             current = state.racers[state.current_racer_idx]
+            self._owe_roll = None
             if control[state.current_racer_idx].human and current.active:
-                self._ask({"type": "roll", "racer": state.current_racer_idx, "tripped": current.tripped})
+                if not current.tripped and TURN_QUESTIONS & set(current.abilities):
+                    # The power's own question starts this turn. Roll is only asked if that question never comes.
+                    self._owe_roll = state.current_racer_idx
+                else:
+                    self._ask({"type": "roll", "racer": state.current_racer_idx, "tripped": current.tripped})
             engine.run_turn()
             engine.advance_turn()
             self._flush_dice()
@@ -589,6 +608,23 @@ class Match:
                                 "turn": self.engine.state.current_racer_idx})
             self.lock.notify_all()
 
+    def _on_secret(self, owner: int, face: int, guess: int | None) -> None:
+        """A die set in secret, shown beside the rival's guess before the move it allows or costs."""
+        self._flush_dice()
+        if self.engine is None:
+            return
+        name, caught = self._name(owner), guess == face
+        text = (f"{name} sets the die to {face}." if guess is None
+                else f"{name} sets the die to {face}. A rival guesses {guess} too, so {name} does not move." if caught
+                else f"{name} sets the die to {face}. A rival guesses {guess}, so {name} moves.")
+        dice = [{"racer": owner, "value": face}] + ([] if guess is None else [{"racer": owner, "value": guess}])
+        with self.lock:
+            self.frames.append({"seq": len(self.frames), "kind": "dice", "text": text, "dice": dice,
+                                "guess": {"caught": caught},
+                                "racers": self._last_snapshot or self._snapshot(),
+                                "turn": self.engine.state.current_racer_idx})
+            self.lock.notify_all()
+
     def _on_beast(self, start: int, end: int, die: int) -> None:
         """The loose beast's own roll and move after a turn, sent ahead of the knock-outs it causes."""
         self._flush_dice()
@@ -662,7 +698,12 @@ class Match:
         if kind in ("TurnStartEvent", "RollResultEvent"):
             self._streak = []
         if kind == "TurnStartEvent":
-            self._frame("turn", text=f"{self._name(target)}'s turn.", force=True, racer=target)
+            if self._turn_told != target:
+                self._frame("turn", text=f"{self._name(target)}'s turn.", force=True, racer=target)
+            self._turn_told = None
+            if self._owe_roll == target:
+                self._owe_roll = None
+                self._ask({"type": "roll", "racer": target, "tripped": engine.state.racers[target].tripped})
         elif kind == "RollResultEvent":
             die, final = event.dice_value, event.final_value
             text = f"{self._name(target)} rolls {die}." if die is not None else f"{self._name(target)} moves {final}."
@@ -670,7 +711,8 @@ class Match:
                 text += f" Moves {final}."
             self._frame("roll", text=text, force=True, racer=target, die=die, move=final,
                         dice=list(event.dice_values))
-        elif kind == "AbilityTriggeredEvent" and str(event.source) in ("PartyPooperNoiseComplaint", "DuelistDuel"):
+        elif (kind in ("AbilityTriggeredEvent", "MainMoveSkippedEvent")
+              and str(event.source) in ("PartyPooperNoiseComplaint", "DuelistDuel", "CheatahSleightOfPaw")):
             pass  # already told with the dice: the die thrown out, the two dice of the showdown
         elif kind == "AbilityTriggeredEvent":
             owner = event.responsible_racer_idx

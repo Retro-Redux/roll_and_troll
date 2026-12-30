@@ -119,6 +119,9 @@ class CheatahSleightOfPaw(Ability, SelectionDecisionMixin[int]):
         _, guess_mix = solve_mix(face_utilities(engine, owner, FACES))
         guess = sample(engine, guess_mix) if len(guess_mix) > 0 else None
 
+        if engine.on_secret_die is not None:
+            engine.on_secret_die(owner.idx, face, guess)
+
         if face == guess:
             engine.log_info(
                 f"{owner.repr} sets the die to {face} but it is guessed: no main move.",

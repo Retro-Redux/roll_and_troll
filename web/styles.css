@@ -424,7 +424,7 @@ button.tray-die:disabled { cursor: default; opacity: .6; }
 .tray-name { display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: .8rem; font-weight: 800; line-height: 1.1; text-align: center; }
 .tray-name .portrait { width: 30px; height: 30px; border-radius: 50%; }
 .tray-tag { padding: 1px 8px; border-radius: 999px; background: var(--ink); color: #fff; font-size: .72rem; font-weight: 800; letter-spacing: .03em; text-transform: uppercase; }
-.tray[data-kind="showdown"] .tray-die, .tray[data-kind="each"] .tray-die { width: clamp(64px, 11vw, 104px); }
+.tray[data-kind="showdown"] .tray-die, .tray[data-kind="each"] .tray-die, .tray[data-kind="guess"] .tray-die { width: clamp(64px, 11vw, 104px); }
 
 /* A racer's card, opened from the board. */
 .board .space, .board .piece { cursor: pointer; }

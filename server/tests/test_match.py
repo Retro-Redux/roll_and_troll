@@ -136,7 +136,7 @@ def test_every_die_reaches_the_client_in_order_with_its_roller(human: str, cpus:
     frames, _, rolled = _race_with(human, cpus, seed)
     # A frame repeats the dice of a throw that a rerolled die interrupted; `fresh` says where the new ones start.
     sent = [(die["racer"], die["value"]) for frame in frames if frame["kind"] == "dice"
-            for die in frame["dice"][frame.get("fresh", 0):] if not die.get("void")]
+            if not frame.get("guess") for die in frame["dice"][frame.get("fresh", 0):] if not die.get("void")]
     assert sent == rolled
     assert [frame["seq"] for frame in frames] == list(range(len(frames)))
 
@@ -352,3 +352,27 @@ def test_swap_meet_trades_racers_and_each_player_keeps_their_points() -> None:
             assert [row["card"] for row in first if row["player"] == 0] != ["switcharoo"]
             assert sorted(row["player"] for row in first) == [0, 1, 2]
     assert trades, "Swap Meet never traded in any of these matches"
+
+
+def test_a_die_set_in_secret_is_shown_with_the_guess_and_opens_the_turn() -> None:
+    frames, questions, _ = _race_with("cheatah", ["legs", "inchworm"], seed=3)
+    asked = [question for question in questions if question["power"] == "CheatahSleightOfPaw"]
+    assert asked and all(question["opens_turn"] for question in asked)
+    for question in asked:
+        # The turn is announced, then the question, then the die beside the guess, then the move.
+        turn, shown = frames[question["frames_before"] - 1], frames[question["frames_before"]]
+        assert turn["kind"] == "turn" and turn["racer"] == question["racer"]
+        assert shown["kind"] == "dice" and "guess" in shown and "sets the die to" in shown["text"]
+        values = [die["value"] for die in shown["dice"]]
+        assert shown["guess"]["caught"] == (len(values) == 2 and values[0] == values[1])
+    assert not [frame for frame in frames if frame.get("source") == "CheatahSleightOfPaw"]
+    assert [frame["kind"] for frame in frames].count("turn") == len({frame["seq"] for frame in frames if frame["kind"] == "turn"})
+
+
+def test_metronome_is_asked_in_place_of_the_roll_button() -> None:
+    frames, questions, _ = _race_with("legs", ["inchworm", "alchemist"], seed=5)
+    asked = [question for question in questions if question["power"] == "LongLegs"]
+    assert asked and all(question["opens_turn"] for question in asked)
+    turns = [frame for frame in frames if frame["kind"] == "turn"]
+    # Each turn is announced once, whether its question or its roll came first.
+    assert all(one["racer"] != two["racer"] for one, two in zip(turns, turns[1:]))
