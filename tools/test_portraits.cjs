@@ -64,7 +64,7 @@ async function check(browser) {
       if (still.naturalWidth !== 512 || still.naturalHeight !== 512 || sum / a.length > 3) off.push(id);
     }
     return off;
-  }, [...ids, "re_runner", "switcharoo"]);
+  }, ids);
   assert.deepEqual(drift, []);
   const first = cards.first();
   await page.locator('[data-action="menu"]').focus();

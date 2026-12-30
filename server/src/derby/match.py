@@ -47,6 +47,7 @@ def plan_races(tracks: str) -> tuple[dict[str, Any], ...]:
 RACES = plan_races("base")
 # Normal races take about 7 rounds and never more than 30. Past this many, nobody can finish and the race is called.
 STALL_ROUNDS = 40
+LAP_DOG = "re_runner"
 # The surprise cards of Wildcard Way: what the rules engine calls each one, and our name and wording for it.
 WILDCARDS = {
     "Roast Chicken": ("Pep Talk", "Every racer in last place moves 7."),
@@ -75,6 +76,17 @@ def wildcard_list() -> list[dict[str, str]]:
 
 ABILITY_CARDS = {ability: card_id(engine_name) for engine_name, abilities in RACER_ABILITIES.items()
                  for ability in abilities if engine_name in ENGINE_NAMES}
+
+
+def ability_card(ability: str) -> str | None:
+    """The card a power comes from, also for powers a racer hands to others (those carry its name in front)."""
+    if ability in ABILITY_CARDS:
+        return ABILITY_CARDS[ability]
+    owner = max((name for name in ENGINE_NAMES if ability.lower().startswith(name.replace("_", "").replace(" ", "").lower())),
+                key=len, default=None)
+    return card_id(owner) if owner else None
+
+
 HAND_SIZE = 5
 STATS = {entry["racer_name"]: entry for entry in json.loads(
     (Path(__file__).resolve().parents[1] / "magsim" / "data" / "racer_stats.json").read_text())}
@@ -95,6 +107,7 @@ class Player:
     human: bool
     hand: list[str] = field(default_factory=list)
     used: list[str] = field(default_factory=list)
+    lap_dog: bool = False  # holds Lap Dog after its first race, so it runs as an extra racer
     score: int = 0
 
 
@@ -140,6 +153,8 @@ class Match:
         self._out_shown: set[int] = set()
         self._dice: list[dict[str, int]] = []
         self._streak: list[int] = []
+        self._partial: list[dict[str, Any]] = []
+        self._crossed = False  # the roll on show was thrown away and nothing has been rolled since
         self.id = uuid.uuid4().hex[:12]
         self.rng = random.Random(seed)
         self.players = [Player(0, human_name or "Player", human=True)]
@@ -226,6 +241,8 @@ class Match:
                     "The same number or lower means no move at all.")
         if source.name == "MrDiceGuyMore":
             return "Pick one of the numbers that came up more than once. That is how far you move."
+        if source.name == "SwitcharooSwap":
+            return "Trade racers with the player of a racer within 1 space, or pass to keep this one."
         if source.name == "CheatahSleightOfPaw":
             return "Set your die in secret, or pass to roll normally."
         event = ctx.event
@@ -241,7 +258,9 @@ class Match:
     def _decision_dice(self, ctx: Any, thrown: list[dict[str, int]]) -> list[dict[str, int]]:
         """The dice a question is about, as values: the throw just made, or the main roll being reacted to."""
         if thrown:
-            return thrown
+            # A single die keeps to itself; a throw of several also shows the dice that were rolled again.
+            live = [die for die in thrown if not die.get("void")]
+            return thrown if len(live) > 1 else live
         event, engine = ctx.event, self.engine
         if engine is None or type(event).__name__ not in ("RollModificationWindowEvent", "RollResultEvent"):
             return []
@@ -257,7 +276,7 @@ class Match:
             "type": "decision",
             "power": ctx.source.name,
             "racer": ctx.source_racer_idx,
-            "card": ABILITY_CARDS.get(ctx.source.name),
+            "card": ability_card(ctx.source.name),
             "note": self._decision_note(ctx),
             "dice": self._decision_dice(ctx, thrown),
             "options": options,
@@ -349,20 +368,30 @@ class Match:
 
         # The first seat rotates each race.
         order = [self.players[(race_index + offset) % len(self.players)] for offset in range(len(self.players))]
-        racers = [RacerState(idx, CAST[picks[player.id]]["engine"]) for idx, player in enumerate(order)]
+        # One seat per racer. A player who holds Lap Dog after its first race runs it as a second racer,
+        # straight after the racer they picked.
+        seats: list[tuple[Player, str]] = []
+        for player in order:
+            seats.append((player, picks[player.id]))
+            if player.lap_dog and picks[player.id] != LAP_DOG:
+                seats.append((player, LAP_DOG))
+        cards = [card for _, card in seats]
+        control = [player for player, _ in seats]
+        racers = [RacerState(idx, CAST[card]["engine"]) for idx, card in enumerate(cards)]
         board = BOARD_DEFINITIONS[race["track"]]()
         state = GameState(racers, board=board, rules=GameRules(winner_vp=race["rewards"]))
         # A racer brings its player's points into the race: some powers count them or take them.
-        for idx, player in enumerate(order):
+        for idx, player in enumerate(control):
             racers[idx].victory_points = racers[idx].starting_vp = player.score
         # Keep powers that draw extra racers inside the set of racers this match is played with.
         in_play = {CAST[card]["engine"] for card in self.deck}
         state.remove_racers([name for name in RACER_ABILITIES if name not in in_play])
 
         human = HumanAgent(self)
-        human_idx = next(idx for idx, player in enumerate(order) if player.human)
         with self.lock:
-            self.lineup = [{"idx": idx, "player": player.id, "card": picks[player.id]} for idx, player in enumerate(order)]
+            # Who controls whom when the race starts. A trade arrives later as a frame with the new lineup,
+            # so the screen changes hands at the moment the trade is shown.
+            self.lineup = [{"idx": idx, "player": player.id, "card": cards[idx]} for idx, player in enumerate(control)]
             self.frames = []
             self._last_snapshot = None
             self._board_shown = {}
@@ -371,18 +400,34 @@ class Match:
             self._out_shown = set()
             self._dice = []
             self._streak = []
+            self._partial = []
             self.status = "racing"
         self.engine = None
         engine = GameEngine(
             state,
             self.rng,
             log_context=LogContext(engine_id=next(ENGINE_ID_COUNTER), engine_level=0, parent_engine_id=None),
-            agents={human_idx: human},
+            agents={idx: human for idx, player in enumerate(control) if player.human},
             verbose=False,
         )
         self.engine = engine
         engine.on_event_processed = self._on_event
         engine.on_die_rolled = self._on_die
+        engine.on_die_rejected = self._on_reject
+        engine.on_roll_discarded = self._on_discard
+        engine.teams = {idx: player.id for idx, player in enumerate(control)}
+
+        def trade(mine: int, theirs: int) -> None:
+            """Swap Meet's power: two players trade the racers they control."""
+            control[mine], control[theirs] = control[theirs], control[mine]
+            engine.agents[mine], engine.agents[theirs] = engine.agents[theirs], engine.agents[mine]
+            engine.teams = {idx: player.id for idx, player in enumerate(control)}
+            self._frame("trade", force=True, racer=mine, target=theirs,
+                        lineup=[{"idx": idx, "player": player.id, "card": cards[idx]} for idx, player in enumerate(control)],
+                        text=f"{control[mine].name} and {control[theirs].name} trade racers: {control[mine].name} now runs "
+                             f"{self._name(mine)}, and {control[theirs].name} runs {self._name(theirs)}.")
+
+        engine.on_control_swap = trade
         engine.on_piece_moved = self._on_beast
         self._frame("start", text=f"Race {race_index + 1} begins on {race['title']}.", force=True)
 
@@ -394,24 +439,30 @@ class Match:
                 break
             turns += 1
             current = state.racers[state.current_racer_idx]
-            if state.current_racer_idx == human_idx and current.active:
-                self._ask({"type": "roll", "racer": human_idx, "tripped": current.tripped})
+            if control[state.current_racer_idx].human and current.active:
+                self._ask({"type": "roll", "racer": state.current_racer_idx, "tripped": current.tripped})
             engine.run_turn()
             engine.advance_turn()
             self._flush_dice()
 
         self._out_shown = {racer.idx for racer in state.racers}
         results = []
-        for idx, player in enumerate(order):
+        for idx, player in enumerate(control):
             racer = state.racers[idx]
             place = racer.finish_position
             placing = race["rewards"][place - 1] if place in (1, 2) else 0
-            points = racer.victory_points - player.score
-            player.score = racer.victory_points
+            # Points travel with the player through a trade, so each racer ends holding its player's tally.
+            # Two racers of one player draw on the same points, so together they cannot spend more than there are.
+            points = max(racer.victory_points - racer.starting_vp, -player.score)
+            player.score += points
+            if cards[idx] == LAP_DOG:
+                # Lap Dog runs again for whoever holds its card when its race ends.
+                for other in self.players:
+                    other.lap_dog = other is player
             # How the racer ended the race, kept with the result so the results screen
             # still knows who was knocked out and where everyone stood after a reload.
             last = None if racer.position is None else max(0, min(racer.position, state.board.length))
-            results.append({"player": player.id, "card": picks[player.id], "points": points,
+            results.append({"player": player.id, "card": cards[idx], "points": points,
                             "place": place, "placing": placing, "bonus": points - placing,
                             "idx": idx, "out": bool(racer.eliminated or racer.sidelined), "pos": last,
                             "outBy": self._out_by.get(idx)})
@@ -514,6 +565,29 @@ class Match:
     def _on_die(self, roller: int, value: int) -> None:
         """Every die the engine rolls, in order. Thinking-ahead copies of the game have no such hook."""
         self._dice.append({"racer": roller, "value": value})
+        self._crossed = False
+
+    def _on_reject(self, roller: int, value: int, owner: int) -> None:
+        """A die that a power throws out. It is shown crossed out, at once, before what the power does next."""
+        self._dice.append({"racer": roller, "value": value, "void": True, "by": owner})
+        self._flush_dice()
+
+    def _on_discard(self, roller: int, values: tuple[int, ...], source: str) -> None:
+        """A whole main roll thrown away for a new one. The dice on show are crossed out before the new throw."""
+        self._flush_dice()
+        if not values or self.engine is None or self._crossed:
+            return
+        self._crossed = True
+        power = CAST.get(ability_card(source) or "", {}).get("power", "A power")
+        rolled = ", ".join(str(value) for value in values)
+        text = f"{power}: {self._name(roller)}'s {rolled} {'is' if len(values) == 1 else 'are'} rolled again."
+        self._streak = []
+        with self.lock:
+            self.frames.append({"seq": len(self.frames), "kind": "dice", "text": text, "discard": True,
+                                "dice": [{"racer": roller, "value": value, "void": True} for value in values],
+                                "racers": self._last_snapshot or self._snapshot(),
+                                "turn": self.engine.state.current_racer_idx})
+            self.lock.notify_all()
 
     def _on_beast(self, start: int, end: int, die: int) -> None:
         """The loose beast's own roll and move after a turn, sent ahead of the knock-outs it causes."""
@@ -533,22 +607,35 @@ class Match:
         """
         if not self._dice:
             return []
-        thrown, self._dice = self._dice, []
+        # A die that was thrown out ends a frame but not the throw: the dice that follow join the ones on show.
+        fresh = len(self._partial)
+        thrown, self._dice = self._partial + self._dice, []
+        more = bool(thrown[-1].get("void"))
+        self._partial = thrown if more else []
         extra: dict[str, Any] = {}
-        rollers = [die["racer"] for die in thrown]
+        text = ""
+        if fresh:
+            extra["fresh"] = fresh
+        live = [die for die in thrown if not die.get("void")]
+        rollers = [die["racer"] for die in live]
         racers = self.engine.state.racers if self.engine else []
-        if len(thrown) == 2 and rollers[0] != rollers[1] and "DuelistDuel" in racers[rollers[0]].abilities:
+        if more:
+            extra["more"] = True
+            out = thrown[-1]
+            power = CAST.get(card_id(racers[out["by"]].name), {}).get("power", "a power") if racers else "a power"
+            text = f"{self._name(out['by'])}'s {power}: {self._name(out['racer'])}'s {out['value']} is rolled again."
+        elif len(live) == 2 and rollers[0] != rollers[1] and "DuelistDuel" in racers[rollers[0]].abilities:
             # The challenger rolls first and wins ties.
             extra["showdown"] = {"challenger": rollers[0],
-                                 "winner": rollers[0] if thrown[0]["value"] >= thrown[1]["value"] else rollers[1]}
-        elif (len(thrown) == 1 and self.engine and rollers[0] == self.engine.state.current_racer_idx
+                                 "winner": rollers[0] if live[0]["value"] >= live[1]["value"] else rollers[1]}
+        elif (len(live) == 1 and self.engine and rollers[0] == self.engine.state.current_racer_idx
               and "ShowOffGuysWatch" in racers[rollers[0]].abilities):
             # A racer who keeps rolling: every die of this main move so far, the newest last.
-            self._streak.append(thrown[0]["value"])
+            self._streak.append(live[0]["value"])
             extra["run"] = list(self._streak)
         # Positions stay as last shown, so the move these dice cause is still sent as its own frame.
         with self.lock:
-            self.frames.append({"seq": len(self.frames), "kind": "dice", "text": "", "dice": thrown, **extra,
+            self.frames.append({"seq": len(self.frames), "kind": "dice", "text": text, "dice": thrown, **extra,
                                 "racers": self._last_snapshot or self._snapshot(),
                                 "turn": self.engine.state.current_racer_idx if self.engine else 0})
             self.lock.notify_all()
@@ -583,6 +670,8 @@ class Match:
                 text += f" Moves {final}."
             self._frame("roll", text=text, force=True, racer=target, die=die, move=final,
                         dice=list(event.dice_values))
+        elif kind == "AbilityTriggeredEvent" and str(event.source) in ("PartyPooperNoiseComplaint", "DuelistDuel"):
+            pass  # already told with the dice: the die thrown out, the two dice of the showdown
         elif kind == "AbilityTriggeredEvent":
             owner = event.responsible_racer_idx
             power = CAST.get(card_id(engine.state.racers[owner].name), {}).get("power", "a power")
@@ -596,7 +685,18 @@ class Match:
         elif kind == "TripRecoveryEvent":
             self._frame("recover", text=f"{self._name(target)} gets back up and skips the move.", force=True, racer=target)
         elif kind == "MainMoveSkippedEvent":
-            self._frame("skip", text=f"{self._name(target)} skips the main move.", force=True, racer=target)
+            by, source = event.responsible_racer_idx, str(getattr(event, "source", ""))
+            if source == "MrDiceGuyMore":
+                text = f"No number came up twice, so {self._name(target)} does not move."
+            elif source == "InchwormCreep":
+                power = CAST.get(card_id(engine.state.racers[by].name), {}).get("power", "a power")
+                text = f"{self._name(by)}'s {power}: a 1 came up, so {self._name(target)} does not move."
+            elif by is not None and by != target:
+                power = CAST.get(card_id(engine.state.racers[by].name), {}).get("power", "a power")
+                text = f"{self._name(by)}'s {power}: {self._name(target)} skips the main move."
+            else:
+                text = f"{self._name(target)} skips the main move."
+            self._frame("skip", text=text, force=True, racer=target, by=by)
         elif kind == "RacerFinishedEvent":
             place = engine.state.racers[target].finish_position
             self._frame("finish", text=f"{self._name(target)} finishes {'1st' if place == 1 else '2nd'}!", force=True,
@@ -640,7 +740,7 @@ class Match:
                          "secondCorner": board.second_turn, "wildcardAfter": board.twist_after_tile},
                 "sets": {"racers": self.racer_set, "tracks": self.track_set},
                 "players": [{"id": p.id, "name": p.name, "human": p.human, "score": p.score,
-                             "used": p.used if p.human else len(p.used)} for p in self.players],
+                             "used": p.used if p.human else len(p.used), "lapDog": p.lap_dog} for p in self.players],
                 "hand": me.hand,
                 "draft": self.draft and {
                     "pool": list(self.draft["pool"]),

@@ -106,6 +106,10 @@ class GameEngine:
     # Callback for external observers
     on_event_processed: Callable[[GameEngine, GameEvent], None] | None = None
     on_die_rolled: Callable[[int, int], None] | None = None  # (roller_idx, value) for every die that counts
+    # (roller_idx, value, owner_idx) for a die an ability throws out and has rolled again, before anything it causes
+    on_die_rejected: Callable[[int, int, int], None] | None = None
+    # (roller_idx, dice, source) when a whole main roll is thrown away to be rolled again
+    on_roll_discarded: Callable[[int, tuple[int, ...], str], None] | None = None
     # (from, to, die) when a board piece that is not a racer moves on its own die
     on_piece_moved: Callable[[int, int, int], None] | None = None
     verbose: bool = True
