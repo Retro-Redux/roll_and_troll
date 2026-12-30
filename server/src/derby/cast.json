@@ -558,5 +558,21 @@
     "details": "I keep the copy for the whole race. Powers that happen before the race, such as Mystery Box's, work for me too.",
     "engine": "Understudy",
     "set": "second"
+  },
+  "re_runner": {
+    "name": "Lap Dog",
+    "power": "One More Lap",
+    "summary": "After my first race, I race again in every race that is left, as an extra racer beside the one you pick.",
+    "details": "I have no power during a race. From your next race on you run two racers: the one you pick and me, and I take my turn right after your other racer. Both can place and both score for you. Racers that copy powers get nothing from me, because my power works between races.",
+    "engine": "ReRunner",
+    "set": "second"
+  },
+  "switcharoo": {
+    "name": "Swap Meet",
+    "power": "Trading Day",
+    "summary": "When I end my turn within 1 space of another racer, I may trade racers with that racer's player: they take me and I take theirs.",
+    "details": "Only who controls which racer changes. The pieces stay on their spaces and every player keeps their own points. If several racers are within 1 space, I choose. The new owner of Swap Meet can trade again on a later turn. A traded racer card stays with its new player, so trading for Lap Dog also gets you its extra laps.",
+    "engine": "Switcharoo",
+    "set": "second"
   }
 }

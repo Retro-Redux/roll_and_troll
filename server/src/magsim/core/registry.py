@@ -67,6 +67,7 @@ RACER_ABILITIES: dict[RacerName, set[AbilityName]] = {
     "Spoilsport": {"SpoilsportCancel"},
     "Soulmate": {"SoulmateWarp"},
     "Stunner": {"StunnerStopTraffic"},
+    "Switcharoo": {"SwitcharooSwap"},
     "SpeedDemon": {"SpeedDemonTerminalVelocity"},
     "Stepdad": {"StepdadStepUp"},
     "Stickler": {"SticklerStrictFinishManager"},
