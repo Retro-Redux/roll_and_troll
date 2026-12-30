@@ -628,13 +628,16 @@ function trayHtml(view, choices = null) {
     const owner = shared || !seat ? "" : `<span class="tray-name">${portrait(seat.card, { face: true })}${esc(state.cast[seat.card].name)}</span>`;
     const tag = tray.tags[index] ? `<span class="tray-tag">${esc(tray.tags[index])}</span>` : "";
     const inner = `${dieHtml(die.value, shared ? (index % 6) + 1 : (seat?.player ?? index) % 6 + 1)}${owner}${tag}`;
-    const answer = choices?.[die.value];
+    const answer = die.void ? null : choices?.[die.value];
     return answer != null ? `<button class="tray-die ${mark}" data-decision="${esc(answer)}" aria-label="Move ${die.value}">${inner}</button>`
       : `<span class="tray-die ${mark}">${inner}</span>`;
   }).join("")}</div>`;
 }
 
-function openTray(kind, dice, roller = null) { state.tray = { kind, dice, roller, marks: {}, tags: {} }; }
+function openTray(kind, dice, roller = null) {
+  state.tray = { kind, dice, roller, marks: {}, tags: {} };
+  dice.forEach((die, index) => { if (die.void) { state.tray.marks[index] = "void"; state.tray.tags[index] = "Rolled again"; } });
+}
 function closeTray() {
   state.tray = null;
   document.querySelector("#prompt .tray")?.remove();
@@ -645,32 +648,66 @@ function markTray(counting, tag) {
   const tray = state.tray;
   tray.tags = {};
   tray.dice.forEach((die, index) => {
+    // A die that a power threw out never counts. It stays on show, crossed out.
+    if (die.void) { tray.marks[index] = "void"; tray.tags[index] = "Rolled again"; return; }
     tray.marks[index] = counting(die, index) ? "win" : "quiet";
     if (counting(die, index) && tag) tray.tags[index] = tag;
   });
 }
 
 async function playDice(view, frame) {
-  const dice = frame.dice;
-  const values = dice.map((die) => die.value);
-  const name = racerName(view, dice[0].racer);
-  const last = view.pending && frame.seq === view.frameCount - 1; // a question follows at once: do not make them wait
-  if (dice.length === 1 && !(frame.run?.length > 1)) {
-    // One die: the infield die, with a line saying whose it is.
+  // `all` is the whole throw so far. Dice before `fresh` were shown already; a die marked void was thrown out
+  // by a power and is rolled again, so it never counts.
+  const all = frame.dice;
+  if (frame.discard) {
+    // A roll thrown away for a new one: nothing is thrown now, the dice on show are crossed out.
+    if (state.tray && state.tray.kind !== "run" && state.tray.roller === all[0].racer) {
+      state.tray.dice.forEach((die, index) => { die.void = true; state.tray.marks[index] = "void"; state.tray.tags[index] = "Rolled again"; });
+      say(`<p class="status">${esc(frame.text)}</p>${trayHtml(view)}`);
+    } else {
+      closeTray();
+      document.getElementById("die")?.classList.add("void");
+      say(`<p class="status">${esc(frame.text)}</p>`);
+    }
+    addLog(frame.text);
+    state.thrown = null;
+    await wait(1000);
     closeTray();
-    state.thrown = { racer: dice[0].racer };
+    return;
+  }
+  const fresh = frame.fresh ?? 0;
+  const dice = all.filter((die) => !die.void);
+  const values = dice.map((die) => die.value);
+  const out = frame.more ? all[all.length - 1] : null;
+  const name = racerName(view, (out ?? dice[0]).racer);
+  const last = view.pending && frame.seq === view.frameCount - 1; // a question follows at once: do not make them wait
+  const lone = all.length - fresh === 1 && dice.length <= 1 && !(frame.run?.length > 1) && !(state.tray && fresh);
+  document.getElementById("die")?.classList.remove("void");
+  if (lone) {
+    // One die: the infield die, with a line saying whose it is.
+    const die = all[all.length - 1];
+    closeTray();
+    state.thrown = { racer: die.racer };
     say(`<p class="status">${esc(name)} rolls…</p>`);
     sounds.roll();
-    await throwDice([infieldDie()], values, rolling());
-    say(`<p class="status">${esc(name)} rolls ${values[0]}.</p>`);
+    await throwDice([infieldDie()], [die.value], rolling());
+    if (out) {
+      // Thrown out: cross the die, say who did it, and let the new roll follow.
+      document.getElementById("die")?.classList.add("void");
+      say(`<p class="status">${esc(frame.text)}</p>`);
+      addLog(frame.text);
+      await wait(900);
+      return;
+    }
+    say(`<p class="status">${esc(name)} rolls ${die.value}.</p>`);
     // The main roll of the racer whose turn it is gets its own line when the roll resolves.
-    if (dice[0].racer !== frame.turn) { addLog(`${name} rolls ${values[0]}.`); await wait(450); }
+    if (die.racer !== frame.turn) { addLog(`${name} rolls ${die.value}.`); await wait(450); }
     return;
   }
   let opening, result;
   if (frame.showdown) {
     const other = racerName(view, dice[1].racer);
-    openTray("showdown", dice);
+    openTray("showdown", all);
     opening = `${name} calls a showdown with ${other}!`;
     const winner = racerName(view, frame.showdown.winner);
     result = values[0] === values[1] ? `Tie! Ties go to ${winner}, who wins the showdown.` : `${winner} wins the showdown.`;
@@ -682,15 +719,17 @@ async function playDice(view, frame) {
     opening = `${name} rolls again…`;
     result = bust ? `${name} rolls ${values[0]}: the same or lower, so no move.` : `${name} rolls ${values[0]}. Total so far: ${total}.${values[0] === 6 ? " Nothing beats a 6." : ""}`;
     if (bust) state.tray.bust = true;
-  } else if (new Set(dice.map((die) => die.racer)).size === 1) {
-    openTray("six", dice, dice[0].racer);
-    opening = `${name} rolls ${dice.length} dice…`;
+  } else if (new Set(all.map((die) => die.racer)).size === 1) {
+    openTray("six", all, all[0].racer);
+    opening = fresh ? `${name} rolls again…` : `${name} rolls ${all.length} dice…`;
     result = repeats(values).length ? `${name} can move ${repeats(values).sort((one, two) => two - one).join(" or ")}.` : `No repeats, so ${name} does not move.`;
   } else {
-    openTray("each", dice);
-    opening = "Everyone rolls…";
+    openTray("each", all);
+    opening = out ? "The dice roll…" : "Everyone rolls…";
     result = dice.map((die) => `${racerName(view, die.racer)} ${die.value}`).join(", ") + ".";
   }
+  // The die being thrown out is not crossed until it has landed.
+  if (out) { delete state.tray.marks[all.length - 1]; delete state.tray.tags[all.length - 1]; }
   const prompt = document.getElementById("prompt");
   if (prompt) prompt.innerHTML = `<p class="status">${esc(opening)}</p>${trayHtml(view)}`;
   const canvases = [...document.querySelectorAll("#prompt .tray canvas")];
@@ -698,7 +737,19 @@ async function playDice(view, frame) {
   if (state.tray.kind === "run") {
     canvases.slice(0, -1).forEach((canvas, index) => setDie(canvas, frame.run[index]));
     await throwDice(canvases.slice(-1), values, rolling());
-  } else await throwDice(canvases, values, rolling());
+  } else {
+    canvases.slice(0, fresh).forEach((canvas, index) => setDie(canvas, all[index].value));
+    await throwDice(canvases.slice(fresh), all.slice(fresh).map((die) => die.value), rolling());
+  }
+  if (out) {
+    // The throw is not over: cross the die out and wait for the one that replaces it.
+    state.tray.marks[all.length - 1] = "void";
+    state.tray.tags[all.length - 1] = "Rolled again";
+    say(`<p class="status">${esc(frame.text)}</p>${trayHtml(view)}`);
+    addLog(frame.text);
+    await wait(900);
+    return;
+  }
   if (state.tray.kind === "showdown") markTray((die) => die.racer === frame.showdown.winner, "Winner");
   else if (state.tray.kind === "six") markTray((die) => repeats(values).includes(die.value));
   else if (state.tray.bust) markTray(() => false);
@@ -837,6 +888,7 @@ async function playFrame(view, frame) {
     // A new turn starts with a clean die, so a question never sits beside the previous racer's number.
     closeTray();
     setDie(infieldDie(), null);
+    document.getElementById("die")?.classList.remove("void");
   }
   if (frame.kind === "power") {
     // The same power firing again straight away is folded into the caption already showing.
@@ -927,7 +979,7 @@ function showPending(view) {
     // A borrowed power is explained with the card it came from, not the card of the racer using it.
     const racer = state.cast[pending.card] ?? state.cast[seat.card];
     // A question about several dice keeps them on show, and the dice that can be picked are buttons too.
-    const several = pending.dice?.length > 1;
+    const several = pending.dice?.filter((die) => !die.void).length > 1;
     if (several && !state.tray) openTray("six", pending.dice, pending.racer);
     else if (!several && state.tray?.kind !== "run") state.tray = null;
     let choices = null;
@@ -936,6 +988,8 @@ function showPending(view) {
       choices = Object.fromEntries(pending.options.filter((option) => /^[1-6]$/.test(option.label)).map((option) => [option.label, option.id]));
       if (state.tray) markTray((die) => String(die.value) in choices);
       wording = (option) => (/^[1-6]$/.test(option.label) ? `Move ${option.label}` : option.label);
+    } else if (pending.power === "DuelistDuel") {
+      wording = (option) => (option.label === "Pass" ? "Not now" : option.label);
     } else if (pending.power === "ShowOffGuysWatch") {
       wording = (option) => (option.id === "yes" ? "Roll again" : "Stop and move");
     }

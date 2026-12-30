@@ -35,6 +35,8 @@ class PartyPooperNoiseComplaintAbility(Ability, DieRollHookMixin):
         engine.log_info(
             f"{owner.repr} complains about the noise: {roller.repr}'s 6 is rerolled ({self.name}).",
         )
+        if engine.on_die_rejected is not None:
+            engine.on_die_rejected(roller.idx, value, owner.idx)
         # Resolved synchronously: the move happens at the moment of the reroll,
         # before the roller's replacement roll is evaluated or its move executed.
         handle_move_cmd(

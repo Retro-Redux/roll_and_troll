@@ -413,6 +413,12 @@ button.tray-die:hover, button.tray-die:focus-visible { background: #ffe066; outl
 button.tray-die:disabled { cursor: default; opacity: .6; }
 .tray-die.quiet { opacity: .4; }
 .tray-die.win { border-color: var(--ink); background: #ffe066; }
+/* A die that a power threw out: greyed, with a red cross over the face. */
+.tray-die.void .die-face, .die.void .die-face { opacity: .45; filter: grayscale(1); }
+.tray-die.void, .die.void { --cross: #d8232a; }
+.tray-die.void::before, .die.void::before { content: ""; position: absolute; z-index: 1; left: 50%; top: 0; width: 100%; max-width: 100%; aspect-ratio: 1; transform: translateX(-50%); pointer-events: none;
+  background: linear-gradient(45deg, transparent 44%, var(--cross) 44% 56%, transparent 56%), linear-gradient(-45deg, transparent 44%, var(--cross) 44% 56%, transparent 56%); }
+.tray-die.void .tray-tag { background: var(--cross); }
 .tray-name { display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: .8rem; font-weight: 800; line-height: 1.1; text-align: center; }
 .tray-name .portrait { width: 30px; height: 30px; border-radius: 50%; }
 .tray-tag { padding: 1px 8px; border-radius: 999px; background: var(--ink); color: #fff; font-size: .72rem; font-weight: 800; letter-spacing: .03em; text-transform: uppercase; }

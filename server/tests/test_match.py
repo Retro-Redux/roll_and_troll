@@ -134,7 +134,9 @@ def _race_with(human: str, cpus: list[str], seed: int, answer: int = 0) -> tuple
 @pytest.mark.parametrize("seed", [1, 2, 3])
 def test_every_die_reaches_the_client_in_order_with_its_roller(human: str, cpus: list[str], seed: int) -> None:
     frames, _, rolled = _race_with(human, cpus, seed)
-    sent = [(die["racer"], die["value"]) for frame in frames if frame["kind"] == "dice" for die in frame["dice"]]
+    # A frame repeats the dice of a throw that a rerolled die interrupted; `fresh` says where the new ones start.
+    sent = [(die["racer"], die["value"]) for frame in frames if frame["kind"] == "dice"
+            for die in frame["dice"][frame.get("fresh", 0):] if not die.get("void")]
     assert sent == rolled
     assert [frame["seq"] for frame in frames] == list(range(len(frames)))
 
@@ -145,9 +147,10 @@ def test_six_dice_arrive_as_one_throw_before_the_question_about_them() -> None:
     assert asked
     for question in asked:
         throw = frames[question["frames_before"] - 1]
-        assert throw["kind"] == "dice" and len(throw["dice"]) == 6
+        assert throw["kind"] == "dice" and len([die for die in throw["dice"] if not die.get("void")]) == 6
         assert question["dice"] == throw["dice"]
-        repeated = {die["value"] for die in throw["dice"] if [d["value"] for d in throw["dice"]].count(die["value"]) > 1}
+        live = [die["value"] for die in throw["dice"] if not die.get("void")]
+        repeated = {value for value in live if live.count(value) > 1}
         assert {option["label"] for option in question["options"]} - {"Pass"} == {str(value) for value in repeated}
 
 
@@ -255,3 +258,44 @@ def test_a_race_nobody_can_finish_is_called_and_scored_by_position() -> None:
     assert all(entry["pos"] < 30 for entry in placed)
     others = [entry["pos"] for entry in first["results"] if not entry["place"] and not entry["out"]]
     assert placed[0]["pos"] >= placed[1]["pos"] >= max(others)
+
+
+def test_a_die_that_is_rolled_again_is_shown_crossed_out_and_the_throw_stays_whole() -> None:
+    frames, questions, rolled = _race_with("mr_dice_guy", ["party_pooper", "inchworm"], seed=1)
+    thrown_out = [frame for frame in frames if frame["kind"] == "dice" and frame.get("more")]
+    assert thrown_out
+    for frame in thrown_out:
+        out = frame["dice"][-1]
+        assert out["void"] and out["value"] == 6 and "rolled again" in frame["text"]
+        # The power's own move comes after the die it threw out, and the throw carries on in a later frame.
+        later = next(other for other in frames[frame["seq"] + 1:] if other["kind"] == "dice")
+        assert later["fresh"] == len(frame["dice"]) and later["dice"][:later["fresh"]] == frame["dice"]
+    # The die frame tells it, so the power is not announced a second time.
+    assert not [frame for frame in frames if frame["kind"] == "power" and frame.get("source") == "PartyPooperNoiseComplaint"]
+    for question in (question for question in questions if question["power"] == "MrDiceGuyMore"):
+        assert len([die for die in question["dice"] if not die.get("void")]) == 6
+
+
+def test_a_skipped_move_says_why() -> None:
+    frames, _, _ = _race_with("mr_dice_guy", ["party_pooper", "inchworm"], seed=1)
+    skips = [frame["text"] for frame in frames if frame["kind"] == "skip"]
+    assert any("a 1 came up" in text and "Snail" in text for text in skips)
+
+
+def test_a_roll_thrown_away_is_crossed_out_before_the_new_one() -> None:
+    frames, _, _ = _race_with("dicemonger", ["legs", "inchworm"], seed=3, answer=0)
+    crossed = [frame for frame in frames if frame["kind"] == "dice" and frame.get("discard")]
+    assert crossed
+    for frame in crossed:
+        before = next(other for other in reversed(frames[:frame["seq"]]) if other["kind"] == "dice")
+        after = frames[frame["seq"] + 1]
+        # The same dice as were on show, now void, named with the power, and the new throw follows at once.
+        assert [die["value"] for die in frame["dice"]] == [die["value"] for die in before["dice"] if not die.get("void")]
+        assert all(die["void"] for die in frame["dice"]) and frame["text"].startswith("Second Chance: ")
+        assert after["kind"] == "dice" and not after.get("discard")
+
+
+def test_a_showdown_is_told_by_its_dice_alone() -> None:
+    frames, _, _ = _race_with("duelist", ["legs", "inchworm", "alchemist"], seed=2)
+    assert [frame for frame in frames if frame.get("showdown")]
+    assert not [frame for frame in frames if frame["kind"] == "power" and frame.get("source") == "DuelistDuel"]

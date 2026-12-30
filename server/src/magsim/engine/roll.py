@@ -325,6 +325,12 @@ def trigger_reroll(engine: GameEngine, source_idx: int, source: Source) -> None:
     engine.log_info(
         f"RE-ROLL TRIGGERED by {engine.get_racer(source_idx).repr} ({source})",
     )
+    if engine.on_roll_discarded is not None:
+        engine.on_roll_discarded(
+            engine.state.current_racer_idx,
+            tuple(engine.state.roll_state.dice_values),
+            str(source),
+        )
     engine.state.roll_state.serial_id += 1
     engine.push_event(
         PerformMainRollEvent(
