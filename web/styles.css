@@ -717,3 +717,18 @@ button.tray-die:disabled { cursor: default; opacity: .6; }
   .manual-zoom-box { grid-template-columns: 150px minmax(0, 1fr); align-items: start; }
   .manual-zoom-text h3 { font-size: 1.4rem; } .manual-zoom-text p { font-size: .95rem; margin-bottom: 8px; }
 }
+/* A surprise card that asks a question: the card stays up, with the racers to choose between as full cards. */
+.wild-choice { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; padding: 16px; overflow: auto; background: #1b1b2fcc; animation: wild-dim .3s ease-out; }
+.wild-choice-box { display: grid; gap: clamp(10px, 2vh, 20px); width: min(820px, 96vw); padding: clamp(14px, 2.4vw, 26px); border: 4px solid #fff7e0; border-radius: 26px; background: var(--ink); color: #fff; box-shadow: 0 10px 0 #0008; }
+.wild-choice header { display: flex; gap: 16px; align-items: center; }
+.wild-choice header img { flex: none; width: clamp(72px, 12vw, 128px); aspect-ratio: 1; border: 3px solid #fff7e0; border-radius: 14px; }
+.wild-choice header small, .wild-option small { color: var(--yellow); font-weight: 800; text-transform: uppercase; letter-spacing: 1.5px; font-size: .75rem; }
+.wild-choice h2 { margin: 2px 0 6px; font: clamp(1.5rem, 3.4vw, 2.4rem)/1 Shrikhand, var(--display); }
+.wild-choice header p { margin: 0; font-size: clamp(.85rem, 1.5vw, 1.05rem); line-height: 1.35; }
+.wild-options { display: grid; grid-template-columns: 1fr auto 1fr; gap: clamp(8px, 2vw, 22px); align-items: center; justify-items: center; }
+.wild-option { display: grid; gap: 8px; justify-items: center; width: min(100%, 250px, 34vh); }
+.wild-option .card { cursor: pointer; transition: transform .15s; }
+.wild-option .card:hover, .wild-option .card:focus-visible { transform: translateY(-6px) rotate(-1deg); }
+.wild-option .big-button { width: 100%; padding-inline: .6em; font-size: clamp(.85rem, 1.6vw, 1.1rem); }
+.wild-or { font: clamp(1.1rem, 2.4vw, 1.8rem) Shrikhand, var(--display); color: var(--yellow); }
+@media (prefers-reduced-motion: reduce) { .wild-choice { animation: none; } .wild-option .card { transition: none; } }

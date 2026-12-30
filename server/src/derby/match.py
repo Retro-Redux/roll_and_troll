@@ -312,7 +312,8 @@ class Match:
             "racer": ctx.source_racer_idx,
             "card": ability_card(ctx.source.name),
             # A question from a surprise card is explained with that card, not with the racer's power.
-            "wildcard": dict(zip(("title", "rule"), WILDCARDS["Swap Meet"])) if ctx.source.name == "SwapMeetTwist" else None,
+            "wildcard": ({"title": WILDCARDS["Swap Meet"][0], "rule": WILDCARDS["Swap Meet"][1], "art": wildcard_art("Swap Meet")}
+                         if ctx.source.name == "SwapMeetTwist" else None),
             "note": self._decision_note(ctx),
             "dice": self._decision_dice(ctx, thrown),
             "options": options,
