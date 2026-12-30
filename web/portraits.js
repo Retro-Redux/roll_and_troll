@@ -1,31 +1,31 @@
 // Each portrait has a square viewport, including the ones inside the SVG board.
 // A racer with no painted portrait yet shows its drawn stand-in (the .svg) instead.
 // The idle stays underneath so a missing or slow sheet never blanks the card.
-// Where each racer's face is in its 512px portrait: [centre x, centre y, size of the square to show].
+// Where each racer's face is in its 512px portrait (the first frame of its animation): [centre x, centre y, size of the square to show].
 // Small round spots (board pieces, the racer list) zoom in on this so the racer is recognisable.
 const FACES = {
-  alchemist: [240, 220, 260], baba_yaga: [208, 250, 260], banana: [296, 230, 240], blimp: [314, 200, 260],
-  centaur: [212, 260, 300], cheerleader: [260, 250, 270], coach: [250, 200, 260], copycat: [238, 148, 230],
-  dicemonger: [256, 298, 270], duelist: [254, 238, 270], egg: [272, 288, 270], flip_flop: [220, 212, 300],
-  genius: [260, 226, 270], gunk: [248, 256, 270], hare: [276, 216, 300], heckler: [244, 140, 230],
-  huge_baby: [262, 216, 280], hypnotist: [240, 296, 270], inchworm: [390, 224, 240], lackey: [238, 204, 270],
-  leaptoad: [256, 150, 230], legs: [224, 150, 240], lovable_loser: [322, 184, 270], magician: [230, 234, 270],
-  mastermind: [250, 212, 280], mouth: [238, 252, 300], party_animal: [256, 232, 270], rocket_scientist: [284, 252, 270],
-  romantic: [252, 232, 270], scoocher: [260, 212, 260], sisyphus: [260, 260, 270], skipper: [308, 210, 250],
-  stickler: [256, 240, 270], suckerfish: [264, 220, 280], third_wheel: [302, 210, 250], twin: [230, 240, 270],
+  alchemist: [245, 228, 239], baba_yaga: [208, 250, 260], banana: [296, 230, 240], blimp: [323, 205, 256],
+  centaur: [212, 260, 300], cheerleader: [260, 250, 270], coach: [255, 189, 257], copycat: [254, 143, 229],
+  dicemonger: [255, 284, 280], duelist: [255, 233, 298], egg: [268, 299, 282], flip_flop: [214, 197, 301],
+  genius: [260, 226, 270], gunk: [242, 257, 286], hare: [284, 210, 320], heckler: [244, 140, 230],
+  huge_baby: [260, 212, 303], hypnotist: [240, 296, 270], inchworm: [371, 222, 281], lackey: [232, 215, 287],
+  leaptoad: [256, 150, 230], legs: [224, 150, 240], lovable_loser: [343, 155, 280], magician: [230, 234, 270],
+  mastermind: [250, 212, 280], mouth: [238, 252, 300], party_animal: [256, 232, 270], rocket_scientist: [299, 261, 288],
+  romantic: [263, 237, 272], scoocher: [258, 209, 268], sisyphus: [253, 251, 275], skipper: [317, 210, 253],
+  stickler: [256, 240, 270], suckerfish: [238, 224, 297], third_wheel: [328, 208, 286], twin: [244, 227, 301],
   // Second Spin, including the two reserved racers.
-  bite_mark: [264, 237, 256], blunderdog: [252, 248, 324], cheatah: [258, 192, 248],
-  critic: [241, 205, 244], diva: [271, 203, 216], doppelgangster: [275, 261, 248],
-  gloth: [240, 274, 200], hog_knight: [238, 162, 220], hopfrog: [311, 219, 216],
-  hotel: [216, 252, 226], icarus: [321, 200, 238], kingtripper: [256, 216, 404],
+  bite_mark: [283, 228, 276], blunderdog: [251, 235, 339], cheatah: [265, 193, 239],
+  critic: [259, 202, 238], diva: [278, 214, 199], doppelgangster: [273, 255, 230],
+  gloth: [253, 272, 191], hog_knight: [251, 178, 200], hopfrog: [324, 230, 203],
+  hotel: [216, 252, 226], icarus: [330, 197, 234], kingtripper: [256, 216, 404],
   kraken: [248, 262, 240], le_saboteur: [247, 293, 208], magical_athlete: [259, 201, 216],
-  mole: [300, 234, 268], mr_dice_guy: [256, 249, 243], mush: [315, 188, 204],
+  mole: [301, 231, 278], mr_dice_guy: [256, 249, 243], mush: [313, 174, 193],
   nemesis: [234, 194, 210], nepo_baby: [201, 173, 220], null: [250, 249, 215],
-  overtaker: [306, 305, 236], party_pooper: [252, 237, 242], penguin: [324, 269, 220],
-  show_off: [242, 161, 220], soulmate: [310, 208, 202], speed_demon: [300, 287, 202],
-  spoilsport: [256, 198, 242], stepdad: [248, 231, 219], streaker: [308, 214, 248],
-  stunner: [267, 223, 229], tail: [286, 247, 220], the_hose: [275, 263, 201],
-  understudy: [280, 212, 223], re_runner: [284, 201, 215], switcharoo: [259, 158, 192],
+  overtaker: [306, 305, 236], party_pooper: [252, 237, 242], penguin: [319, 280, 194],
+  show_off: [236, 135, 218], soulmate: [310, 208, 202], speed_demon: [315, 293, 198],
+  spoilsport: [253, 185, 237], stepdad: [248, 231, 219], streaker: [304, 240, 235],
+  stunner: [267, 223, 229], tail: [270, 255, 207], the_hose: [286, 269, 189],
+  understudy: [280, 212, 223], re_runner: [276, 201, 217], switcharoo: [265, 157, 183],
 };
 const DEFAULT_FACE = [256, 230, 300];
 
