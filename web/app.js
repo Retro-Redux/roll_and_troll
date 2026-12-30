@@ -449,8 +449,27 @@ function renderLineup(view) {
   });
 }
 
-function renderFinal(view) {
-  state.screen = "final";
+// --- results presentation ------------------------------------------------------
+// Both results screens play as a short sequence. One click, tap or key press anywhere on
+// them shows the finished screen at once; that input is swallowed so it cannot also press a button.
+const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+let skipReveal = null;
+let lastWinnerMove = "";
+
+function swallowSkip(event) {
+  if (!skipReveal || layerStack.length) return;
+  if (event.type === "keydown" && event.key !== "Enter" && event.key !== " ") return;
+  if (event.type === "click" && !event.target.closest(".podium, .final, .rainbow-wipe")) return;
+  event.preventDefault();
+  event.stopPropagation();
+  const finish = skipReveal;
+  skipReveal = null;
+  finish();
+}
+document.addEventListener("click", swallowSkip, true);
+window.addEventListener("keydown", swallowSkip, true);
+
+function finalMarkup(view) {
   const ranked = view.players.slice().sort((a, b) => b.score - a.score);
   const youWon = ranked[0].human;
   const cell = (player, race) => {
@@ -460,11 +479,98 @@ function renderFinal(view) {
     if (row.bonus) parts.push(`bonus ${row.bonus > 0 ? "+" : "−"}${Math.abs(row.bonus)}`);
     return `<td>${portrait(row.card, { label: esc(state.cast[row.card].name) })}<span>${esc(state.cast[row.card].name)}</span><small>${parts.join(", ") || "no points"}</small></td>`;
   };
-  app.innerHTML = `<main class="menu"><header class="menu-title"><h1>${youWon ? "You win!" : `${esc(ranked[0].name)} wins`}</h1><p>Final scores after ${view.race.of} races</p></header>
+  const heading = youWon ? "You win!" : `${ranked[0].name} wins`;
+  return `<main class="menu final"><header class="menu-title"><img class="trophy" src="assets/ui/trophy.webp" alt="" width="512" height="512" />
+      <div><h1 class="title-word" aria-label="${esc(heading)}">${Array.from(heading, (char, n) => `<i aria-hidden="true" style="--n:${n};--wait:${(-n * 0.13).toFixed(2)}s;--lean:4deg;--lift:5px;--bob:.76s;--tilt:1.1s">${char === " " ? "&nbsp;" : esc(char)}</i>`).join("")}</h1>
+      <p>Final scores after ${view.race.of} races</p></div></header>
     <section class="menu-panel wide"><table class="breakdown"><thead><tr><th>Player</th>${view.history.map((race) => `<th>Race ${race.race}</th>`).join("")}<th>Total</th></tr></thead>
       <tbody>${ranked.map((player) => `<tr><th><i style="background:${PLAYER_COLORS[player.id]}"></i>${esc(player.name)}${player.human ? " (you)" : ""}</th>${view.history.map((race) => cell(player, race)).join("")}<td class="total">${player.score}</td></tr>`).join("")}</tbody></table>
     <p class="hint">Bonus points come from star spaces and racer powers.</p>
     <div class="menu-row"><button class="big-button" data-action="again">Play again</button><button class="chip-button" data-action="menu">Main menu</button></div></section></main>`;
+}
+
+/** Draw the final standings. `instant` shows everything at once; otherwise the rows count up from last place. */
+function drawFinal(view, instant) {
+  skipReveal = null;
+  app.innerHTML = finalMarkup(view);
+  window.scrollTo(0, 0);
+  const title = app.querySelector(".menu-title");
+  const cup = title.querySelector(".trophy"), name = title.querySelector("h1"), sub = title.querySelector("p");
+  if (reducedMotion.matches) return;
+  const moves = TITLE_MOVES.filter((move) => move !== lastWinnerMove);
+  const move = lastWinnerMove = moves[Math.floor(Math.random() * moves.length)];
+  const sway = (delay) => cup.animate([0, 5, 0, -5, 0].map((angle) => ({ transform: `rotate(${angle}deg)`, easing: "ease-in-out" })), { duration: 2400, iterations: Infinity, delay });
+  if (instant) { name.dataset.move = move; sway(0); return; }
+
+  const rows = Array.from(app.querySelectorAll(".breakdown tbody tr")).reverse();
+  const start = 650, pace = 760;
+  const timers = [];
+  rows.forEach((row, n) => {
+    const delay = start + pace * n;
+    row.animate([{ opacity: 0, transform: "translateY(8px)" }, { opacity: 1, transform: "none" }], { duration: 165, delay, easing: "ease-out", fill: "backwards" });
+    row.querySelector(".total").animate([{ opacity: 0, transform: "scale(.55)" }, { opacity: 1, transform: "scale(1.15)", offset: 0.68 }, { opacity: 1, transform: "none" }], { duration: 180, delay: delay + 380, fill: "backwards", easing: "ease-out" });
+    timers.push(setTimeout(sounds.point, delay + 380));
+  });
+  const popDelay = start + pace * (rows.length - 1);
+  cup.animate([{ transform: "scale(0) rotate(-16deg)" }, { transform: "scale(1.1) rotate(4deg)", offset: 0.65 }, { transform: "scale(1) rotate(0)" }], { duration: 430, delay: popDelay, fill: "backwards", easing: "ease-out" });
+  timers.push(setTimeout(sounds.finish, popDelay));
+  const beat = popDelay + 430 + 350;
+  const swing = sway(beat);
+  const letters = Array.from(name.children);
+  const step = Math.min(66, 680 / letters.length);
+  letters.forEach((letter, n) => letter.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 1, delay: beat + n * step, fill: "backwards" }));
+  const done = sub.animate([{ opacity: 0, transform: "translateY(6px)" }, { opacity: 1, transform: "none" }], { duration: 220, delay: beat + step * (letters.length - 1), fill: "backwards" });
+  const finish = () => {
+    if (!name.isConnected) return;
+    skipReveal = null;
+    name.dataset.move = move;
+  };
+  done.onfinish = finish;
+  skipReveal = () => {
+    done.onfinish = null;
+    timers.forEach(clearTimeout);
+    for (const animation of app.getAnimations({ subtree: true })) {
+      if (animation === swing) { animation.currentTime = Math.max(animation.currentTime || 0, beat); continue; }
+      if (animation.effect.getTiming().iterations !== Infinity) animation.finish();
+    }
+    finish();
+  };
+}
+
+/** The end of the match: the menu rainbow sweeps up over the race, then opens onto the standings. */
+function renderFinal(view) {
+  if (document.querySelector(".rainbow-wipe")) return;
+  const fresh = state.screen !== "final";
+  state.screen = "final";
+  if (!fresh || reducedMotion.matches) return drawFinal(view, true);
+  const cover = document.createElement("div");
+  cover.className = "rainbow-wipe";
+  cover.setAttribute("aria-hidden", "true");
+  document.body.append(cover);
+  const radius = Math.ceil(Math.hypot(innerWidth / 2, innerHeight * 1.18)) + 4;
+  const colors = ["var(--pink)", "var(--orange)", "var(--yellow)", "var(--green)", "var(--blue)", "#a45cff"];
+  let first;
+  colors.forEach((color, n) => {
+    const disc = document.createElement("i");
+    disc.style.cssText = `background:${color};width:${2 * radius}px;height:${2 * radius}px`;
+    cover.append(disc);
+    const animation = disc.animate([{ transform: "translate(-50%,-50%) scale(0)" }, { transform: "translate(-50%,-50%) scale(1)" }], { duration: 570, easing: "cubic-bezier(.5,0,.35,1)", fill: "both", delay: n * 60 });
+    if (n === 0) first = animation;
+  });
+  // A skip during the wipe drops the cover and shows the finished standings.
+  skipReveal = () => { cover.remove(); if (state.screen === "final") drawFinal(view, true); };
+  first.onfinish = () => {
+    if (!cover.isConnected) return;
+    if (state.screen !== "final") return cover.remove();
+    drawFinal(view, false);
+    const reveal = skipReveal;
+    const menu = app.querySelector(".menu");
+    menu.style.zIndex = "90";
+    const enter = menu.animate([{ clipPath: "circle(0px at 50% 118vh)" }, { clipPath: `circle(${radius}px at 50% 118vh)` }], { duration: 610, easing: "cubic-bezier(.38,.06,.32,1)" });
+    const clear = () => { menu.style.zIndex = ""; cover.remove(); };
+    enter.onfinish = clear;
+    skipReveal = () => { clear(); reveal?.(); };
+  };
 }
 
 // --- race playback -----------------------------------------------------------
@@ -723,37 +829,105 @@ function showPending(view) {
   }
 }
 
-async function showPodium(view) {
+/** Why the second step is empty, in words that match what happened in this race. */
+function vacantNote(race, rows) {
+  const out = rows.filter((row) => row.out);
+  const finishers = rows.filter((row) => row.place).length;
+  const ending = finishers ? "Nobody finished second." : "Nobody finished this race.";
+  if (!out.length) return ending;
+  const everyoneElse = finishers === 1 && out.length === rows.length - 1 && out.length > 1;
+  const count = everyoneElse ? `all ${out.length} other racers` : out.length === 1 ? "1 racer" : `${out.length} racers`;
+  const kinds = new Set(out.map((row) => row.outBy?.kind ?? "unknown"));
+  const knockouts = ["Loose Beast", "Trapdoor", "Speed Trap"].filter((title) => race.wildcards?.includes(title));
+  const names = new Set(out.map((row) => row.outBy?.name));
+  let cause = "";
+  if (kinds.size === 1 && kinds.has("wildcard")) cause = knockouts.length === 1 ? `The ${knockouts[0]} card` : "The surprise cards";
+  else if (kinds.size === 1 && kinds.has("racer") && names.size === 1) cause = [...names][0];
+  return `${cause ? `${cause} knocked out ${count}` : `${count[0].toUpperCase()}${count.slice(1)} ${out.length === 1 && !everyoneElse ? "was" : "were"} knocked out`}. ${ending}`;
+}
+
+function showPodium(view) {
   const race = view.history.at(-1);
   if (!race || document.querySelector(".podium")) return;
-  const ordered = race.results.slice().sort((a, b) => (a.place ?? 9) - (b.place ?? 9) || b.points - a.points);
+  // Places come from the race results. Who is out and where everyone stopped come with them too,
+  // so a reload shows the same screen; the live pieces are only a fallback for older saves.
+  const rows = race.results.map((result) => {
+    const seat = view.lineup.find((entry) => entry.player === result.player);
+    const live = state.shown.find((entry) => entry.idx === (result.idx ?? seat?.idx));
+    return { ...result, out: result.out ?? Boolean(live?.out), pos: result.pos ?? live?.pos ?? null };
+  });
+  const rank = (row) => (row.place ? row.place : row.out ? 3 : 4);
+  rows.sort((a, b) => rank(a) - rank(b) || (b.pos ?? 0) - (a.pos ?? 0));
+  const first = rows.find((row) => row.place === 1), second = rows.find((row) => row.place === 2);
+  const gone = rows.filter((row) => row.out && !row.place);
+  const awards = (row) => {
+    const list = [];
+    if (row.placing) list.push(`<em>${chip(row.place === 1 ? "gold" : "silver", row.placing)}${row.place === 1 ? "1st place" : "2nd place"} +${row.placing}</em>`);
+    if (row.bonus) list.push(`<em>${chip("bonus", Math.abs(row.bonus))}${row.bonus > 0 ? "Bonus" : "Penalty"} ${row.bonus > 0 ? "+" : "−"}${Math.abs(row.bonus)}</em>`);
+    return list.join("") || '<em class="none">No points</em>';
+  };
   const overlay = document.createElement("div");
   overlay.className = "podium";
-  overlay.innerHTML = `<div class="podium-card"><h2>Race ${race.race} results</h2>
-    <div class="podium-steps">${ordered.map((result) => {
-      const player = view.players.find((entry) => entry.id === result.player);
-      return `<div tabindex="0" class="podium-step place-${result.place ?? 0}" data-player="${result.player}">${portrait(result.card)}
-        <strong>${esc(state.cast[result.card].name)}</strong><small>${esc(player.name)}${player.human ? " (you)" : ""}</small>
-        <span class="podium-points"></span><div class="plinth" style="background:${PLAYER_COLORS[result.player]}">${result.place === 1 ? "1st" : result.place === 2 ? "2nd" : ""}</div></div>`;
+  overlay.innerHTML = `<div class="podium-card"><h2>Race ${race.race}: ${esc(race.title)}</h2>
+    <div class="artwork"><div class="display-art${gone.length ? "" : " solo"}">
+      <div class="stage"><div class="first">${first ? `${portrait(first.card)}<b>1st</b>` : ""}</div><div class="second">${second ? `${portrait(second.card)}<b>2nd</b>` : ""}</div></div>
+      ${gone.length ? `<div class="grave"><strong>Out</strong><div>${gone.map((row) => portrait(row.card)).join("")}</div></div>` : ""}</div>
+      ${second ? "" : `<p>${esc(vacantNote(race, rows))}</p>`}</div>
+    <div class="podium-steps">${rows.map((row) => {
+      const player = view.players.find((entry) => entry.id === row.player);
+      const where = row.place ? "" : row.out ? " · <b>Out</b>" : row.pos != null ? ` · Space ${row.pos}` : "";
+      return `<div tabindex="0" class="podium-step ${row.place ? `place-${row.place}` : "unplaced"}${row.out && !row.place ? " eliminated" : ""}" style="--c:${PLAYER_COLORS[row.player]}">${portrait(row.card, { face: true })}
+        <strong>${esc(state.cast[row.card].name)}</strong><small>${esc(player.name)}${player.human ? " (you)" : ""}${where}</small>
+        <span class="podium-points">${awards(row)}</span></div>`;
     }).join("")}</div>
     <button class="big-button" data-action="continue" hidden>${view.race.number < view.race.of ? "Next race" : "Final scores"}</button></div>`;
-  document.querySelector(".board-wrap").appendChild(overlay);
+  document.querySelector("main.race").appendChild(overlay);
   say("");
-  await wait(700);
-  // Hand out the points one at a time so it is clear where each came from.
-  for (const result of ordered) {
-    const slot = overlay.querySelector(`[data-player="${result.player}"] .podium-points`);
-    const awards = [];
-    if (result.placing) awards.push(`${chip(result.place === 1 ? "gold" : "silver", result.placing)}${result.place === 1 ? "1st place" : "2nd place"} +${result.placing}`);
-    if (result.bonus) awards.push(`${chip("bonus", Math.abs(result.bonus))}Bonus ${result.bonus > 0 ? "+" : "−"}${Math.abs(result.bonus)}`);
-    for (const award of awards) {
-      slot.insertAdjacentHTML("beforeend", `<em>${award}</em>`);
-      sounds.point();
-      await wait(650);
-    }
-    if (!awards.length) slot.innerHTML = "<em class=\"none\">No points</em>";
+  presentRace(overlay);
+}
+
+/** The per-race sequence: title, podium, 2nd then 1st popping up, the graveyard, everyone else, the button. */
+function presentRace(overlay) {
+  const card = overlay.querySelector(".podium-card"), list = card.querySelector(".podium-steps"), button = card.querySelector("button");
+  if (reducedMotion.matches) { button.hidden = false; return; }
+  const animations = [], timers = [];
+  const play = (element, frames, delay, duration) => {
+    if (!element) return null;
+    const animation = element.animate(frames, { duration, delay, fill: "backwards", easing: "ease-out" });
+    animations.push(animation);
+    return animation;
+  };
+  const score = (row, time, sound) => {
+    play(row, [{ opacity: 0, transform: "translateX(20px)" }, { opacity: 1, transform: "none" }], time, 310);
+    if (sound && row?.querySelector(".podium-points em:not(.none)")) timers.push(setTimeout(sounds.point, time));
+  };
+  play(card.querySelector(".stage"), [{ opacity: 0, transform: "translateY(42px)" }, { opacity: 1, transform: "translateY(-4px)", offset: 0.8 }, { opacity: 1, transform: "none" }], 460, 430);
+  let time = 1020;
+  for (const [side, place] of [["second", 2], ["first", 1]]) {
+    const actor = card.querySelector(`.stage .${side} svg`);
+    if (!actor) continue; // an empty step adds no pause
+    play(actor, [{ translate: "0 115%" }, { translate: "0 -9%", offset: 0.63 }, { translate: "0 2%", offset: 0.84 }, { translate: "0 0" }], time, 500);
+    play(card.querySelector(`.stage .${side} b`), [{ opacity: 0 }, { opacity: 1 }], time + 200, 200);
+    score(list.querySelector(`.place-${place}`), time + 85, true);
+    time += 640;
   }
-  overlay.querySelector("button").hidden = false;
+  const grave = card.querySelector(".grave");
+  if (grave) {
+    play(grave, [{ clipPath: "inset(0 0 100% 0)", translate: "0 100%" }, { clipPath: "inset(0)", translate: "0 -3%", offset: 0.82 }, { clipPath: "inset(0)", translate: "0 0" }], time, 470);
+    for (const row of list.querySelectorAll(".eliminated")) score(row, time + 70, false);
+    timers.push(setTimeout(sounds.trip, time));
+    time += 560;
+  }
+  for (const row of list.querySelectorAll(".unplaced:not(.eliminated)")) { score(row, time, false); time += 120; }
+  play(card.querySelector(".artwork p"), [{ opacity: 0 }, { opacity: 1 }], time - 220, 240);
+  const last = play(list, [{ opacity: 1 }, { opacity: 1 }], time + 200, 1);
+  const skip = () => { timers.forEach(clearTimeout); for (const animation of animations) animation.finish(); };
+  last.onfinish = () => {
+    if (!card.isConnected) return;
+    button.hidden = false;
+    if (skipReveal === skip) skipReveal = null;
+  };
+  skipReveal = skip;
 }
 
 async function sync() {
@@ -815,7 +989,7 @@ async function startMatch() {
   state.error = "";
   try {
     state.view = await api("/api/match", { body: { name: state.name || "Player", opponents: state.opponents, draft: state.draft, racers: state.racers, tracks: state.tracks } });
-    state.played = 0; state.shown = []; state.log = []; state.screen = "";
+    state.played = 0; state.shown = []; state.log = []; state.screen = ""; skipReveal = null;
     sync();
   } catch (error) {
     state.error = error.message;
@@ -824,6 +998,8 @@ async function startMatch() {
 }
 
 function quit() {
+  skipReveal = null;
+  document.querySelector(".rainbow-wipe")?.remove();
   closeLayer(true);
   clearTimeout(state.timer);
   if (state.view) api(`/api/match/${state.view.id}`, { method: "DELETE" }).catch(() => {});

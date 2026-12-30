@@ -1,5 +1,7 @@
 # Roll & Troll
 
+![Four cartoon racers run over rainbow hills beneath the Roll & Troll logo](web/assets/ui/share.webp)
+
 A dice race where every racer bends the rules. Play solo in the browser against one to five computer players: get dealt five racers, send one into each of four races, and score points for finishing first or second.
 
 ## Play it in a browser

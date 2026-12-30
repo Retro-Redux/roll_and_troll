@@ -133,6 +133,7 @@ class Match:
         self.deck = sorted(card for card, entry in CAST.items() if self.racer_set in ("both", entry["set"]))
         self._board_shown: dict[str, Any] = {}
         self._wildcards_shown = 0
+        self._out_by: dict[int, dict[str, Any]] = {}
         self._dice: list[dict[str, int]] = []
         self._streak: list[int] = []
         self.id = uuid.uuid4().hex[:12]
@@ -362,6 +363,7 @@ class Match:
             self._last_snapshot = None
             self._board_shown = {}
             self._wildcards_shown = 0
+            self._out_by = {}
             self._dice = []
             self._streak = []
             self.status = "racing"
@@ -393,9 +395,15 @@ class Match:
             placing = race["rewards"][place - 1] if place in (1, 2) else 0
             points = racer.victory_points - player.score
             player.score = racer.victory_points
+            # How the racer ended the race, kept with the result so the results screen
+            # still knows who was knocked out and where everyone stood after a reload.
+            last = None if racer.position is None else max(0, min(racer.position, state.board.length))
             results.append({"player": player.id, "card": picks[player.id], "points": points,
-                            "place": place, "placing": placing, "bonus": points - placing})
-        self.history.append({"race": race_index + 1, "title": race["title"], "results": results})
+                            "place": place, "placing": placing, "bonus": points - placing,
+                            "idx": idx, "out": bool(racer.eliminated or racer.sidelined), "pos": last,
+                            "outBy": self._out_by.get(idx)})
+        self.history.append({"race": race_index + 1, "title": race["title"], "results": results,
+                             "wildcards": [WILDCARDS.get(name, (name, ""))[0] for name in state.board.twists]})
         self._frame("race_over", text="The race is over.", force=True, results=results)
         with self.lock:
             self.status = "race_over"
@@ -540,6 +548,14 @@ class Match:
             self._frame("finish", text=f"{self._name(target)} finishes {'1st' if place == 1 else '2nd'}!", force=True,
                         racer=target, place=place)
         elif kind == "RacerEliminatedEvent":
+            # Remember what knocked the racer out, for the results screen.
+            by = getattr(event, "responsible_racer_idx", None)
+            if getattr(event, "source", None) == "Board" or by is None:
+                self._out_by[target] = {"kind": "wildcard"}
+            elif by == target:
+                self._out_by[target] = {"kind": "self"}
+            else:
+                self._out_by[target] = {"kind": "racer", "name": self._name(by)}
             self._frame("out", text=f"{self._name(target)} is out of the race.", force=True, racer=target)
         else:
             self._frame("state")
