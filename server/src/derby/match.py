@@ -122,6 +122,7 @@ class Match:
         self.deck = sorted(card for card, entry in CAST.items() if self.racer_set in ("both", entry["set"]))
         self._board_shown: dict[str, Any] = {}
         self._wildcards_shown = 0
+        self._dice: list[dict[str, int]] = []
         self.id = uuid.uuid4().hex[:12]
         self.rng = random.Random(seed)
         self.players = [Player(0, human_name or "Player", human=True)]
@@ -220,13 +221,28 @@ class Match:
         who = "You" if roller == ctx.source_racer_idx else self._name(roller)
         return f"{who} rolled {', '.join(str(die) for die in dice)}."
 
+    def _decision_dice(self, ctx: Any, thrown: list[dict[str, int]]) -> list[dict[str, int]]:
+        """The dice a question is about, as values: the throw just made, or the main roll being reacted to."""
+        if thrown:
+            return thrown
+        event, engine = ctx.event, self.engine
+        if engine is None or type(event).__name__ not in ("RollModificationWindowEvent", "RollResultEvent"):
+            return []
+        roller = getattr(event, "target_racer_idx", None)
+        if roller is None:
+            return []
+        return [{"racer": roller, "value": die} for die in engine.state.roll_state.dice_values]
+
     def ask_decision(self, ctx: Any, options: list[dict[str, Any]]) -> str:
+        # Show the dice before the question about them.
+        thrown = self._flush_dice()
         return self._ask({
             "type": "decision",
             "power": ctx.source.name,
             "racer": ctx.source_racer_idx,
             "card": ABILITY_CARDS.get(ctx.source.name),
             "note": self._decision_note(ctx),
+            "dice": self._decision_dice(ctx, thrown),
             "options": options,
         })
 
@@ -334,6 +350,7 @@ class Match:
             self._last_snapshot = None
             self._board_shown = {}
             self._wildcards_shown = 0
+            self._dice = []
             self.status = "racing"
         self.engine = None
         engine = GameEngine(
@@ -345,6 +362,7 @@ class Match:
         )
         self.engine = engine
         engine.on_event_processed = self._on_event
+        engine.on_die_rolled = self._on_die
         self._frame("start", text=f"Race {race_index + 1} begins on {race['title']}.", force=True)
 
         while state.race_active:
@@ -353,6 +371,7 @@ class Match:
                 self._ask({"type": "roll", "racer": human_idx, "tripped": current.tripped})
             engine.run_turn()
             engine.advance_turn()
+            self._flush_dice()
 
         results = []
         for idx, player in enumerate(order):
@@ -427,6 +446,27 @@ class Match:
                                 "turn": self.engine.state.current_racer_idx if self.engine else 0, **extra})
             self.lock.notify_all()
 
+    def _on_die(self, roller: int, value: int) -> None:
+        """Every die the engine rolls, in order. Thinking-ahead copies of the game have no such hook."""
+        self._dice.append({"racer": roller, "value": value})
+
+    def _flush_dice(self) -> list[dict[str, int]]:
+        """Send the dice rolled since the last frame as one throw, ahead of whatever they cause.
+
+        Dice rolled together (a six-dice main roll, the two dice of a showdown) land in one frame;
+        dice with a question or an event between them arrive as separate throws.
+        """
+        if not self._dice:
+            return []
+        thrown, self._dice = self._dice, []
+        # Positions stay as last shown, so the move these dice cause is still sent as its own frame.
+        with self.lock:
+            self.frames.append({"seq": len(self.frames), "kind": "dice", "text": "", "dice": thrown,
+                                "racers": self._last_snapshot or self._snapshot(),
+                                "turn": self.engine.state.current_racer_idx if self.engine else 0})
+            self.lock.notify_all()
+        return thrown
+
     def _name(self, idx: int | None) -> str:
         if idx is None or self.engine is None:
             return "Someone"
@@ -437,6 +477,7 @@ class Match:
             return
         kind = type(event).__name__
         target = getattr(event, "target_racer_idx", None)
+        self._flush_dice()
         drawn = engine.state.board.twists
         while self._wildcards_shown < len(drawn):
             title, rule = WILDCARDS.get(drawn[self._wildcards_shown], (drawn[self._wildcards_shown], ""))
@@ -449,7 +490,8 @@ class Match:
             text = f"{self._name(target)} rolls {die}." if die is not None else f"{self._name(target)} moves {final}."
             if die is not None and final != die:
                 text += f" Moves {final}."
-            self._frame("roll", text=text, force=True, racer=target, die=die, move=final)
+            self._frame("roll", text=text, force=True, racer=target, die=die, move=final,
+                        dice=list(event.dice_values))
         elif kind == "AbilityTriggeredEvent":
             owner = event.responsible_racer_idx
             power = CAST.get(card_id(engine.state.racers[owner].name), {}).get("power", "a power")

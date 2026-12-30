@@ -392,6 +392,8 @@ async function playFrame(view, frame) {
     if (frame.board) state.board = frame.board;
     if (svg) drawTiles(svg, view.race, state.board, state.wildcardWaiting);
   }
+  // Each throw of dice with its rollers. Nothing draws these yet: the roll frame still shows the main die.
+  if (frame.kind === "dice") return;
   if (frame.kind === "wildcard") {
     // A surprise card stops the race for a moment so there is time to read it.
     state.shown = frame.racers;
