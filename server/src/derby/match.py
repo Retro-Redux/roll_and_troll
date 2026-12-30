@@ -519,7 +519,10 @@ class Match:
         """The loose beast's own roll and move after a turn, sent ahead of the knock-outs it causes."""
         self._flush_dice()
         length = self.engine.state.board.length if self.engine else end
-        self._frame("beast", text=f"The Beast rolls {die}.", force=True, die=die,
+        # Who it runs over on the way, nearest first, so the board can show it stopping on them.
+        caught = sorted((racer for racer in self.engine.get_active_racers() if start < racer.position < end),
+                        key=lambda racer: racer.position) if self.engine else []
+        self._frame("beast", text=f"The Beast rolls {die}.", force=True, die=die, caught=[racer.idx for racer in caught],
                     **{"from": start, "to": min(end, length), "away": end >= length})
 
     def _flush_dice(self) -> list[dict[str, int]]:

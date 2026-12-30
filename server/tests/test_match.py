@@ -220,6 +220,8 @@ def test_the_loose_beast_shows_its_roll_and_move_before_its_knock_outs(seed: int
             last, standing = frame, {racer["idx"]: racer["pos"] for racer in frame["racers"]}
         elif frame["kind"] == "out" and frame.get("by") == "beast":
             assert last is not None and last["from"] < standing[frame["racer"]] < last["to"]
+            # The beast's own frame already named everyone it was about to run over.
+            assert frame["racer"] in last["caught"]
         elif frame["kind"] == "turn":
             last = None
     # A racer the beast caught is listed as lost to the surprise card, not to whoever's turn it was.
