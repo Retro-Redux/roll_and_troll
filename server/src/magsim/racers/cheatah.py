@@ -118,6 +118,9 @@ class CheatahSleightOfPaw(Ability, SelectionDecisionMixin[int]):
 
         _, guess_mix = solve_mix(face_utilities(engine, owner, FACES))
         guess = sample(engine, guess_mix) if len(guess_mix) > 0 else None
+        # The player to the owner's right guesses; a host can put that question to a person.
+        if engine.on_guess is not None and (asked := engine.on_guess(owner.idx)) is not None:
+            guess = asked
 
         if engine.on_secret_die is not None:
             engine.on_secret_die(owner.idx, face, guess)

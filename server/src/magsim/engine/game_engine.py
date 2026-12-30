@@ -114,6 +114,10 @@ class GameEngine:
     on_roll_discarded: Callable[[int, tuple[int, ...], str], None] | None = None
     # (from, to, die) when a board piece that is not a racer moves on its own die
     on_piece_moved: Callable[[int, int, int], None] | None = None
+    # (owner_idx) -> a guess at a die set in secret, or None to let the engine guess
+    on_guess: Callable[[int], int | None] | None = None
+    # (racer_idx) when a twist card eliminates a racer and sends it on to the next race
+    on_sent_on: Callable[[int], None] | None = None
     verbose: bool = True
     _logger: logging.Logger = field(init=False, repr=False)
 
