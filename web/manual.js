@@ -80,18 +80,11 @@ function racerPages(cast) {
 }
 
 // The surprise cards, a few to a page so the pictures can be big. The pages are as even as the count allows.
-const WILDS_PER_PAGE = 3;
+// The surprise cards: one page that scrolls, three across, like the racer pages.
 function wildcardPages(wildcards) {
   if (!wildcards.length) return [rules("wildcards", "The wildcards", `<p>One of these turns over in every race on ${esc(TRACKS.wildcard)}. The cards are listed here once the game has loaded them.</p>`)];
-  const count = Math.ceil(wildcards.length / WILDS_PER_PAGE);
-  let at = 0;
-  return Array.from({ length: count }, (_, part) => {
-    const size = Math.ceil((wildcards.length - at) / (count - part));
-    const shown = wildcards.slice(at, at + size);
-    at += size;
-    return rules(part ? `wildcards-${part + 1}` : "wildcards", "The wildcards", `${part ? "" : `<p class="manual-lead">One of these turns over in every race on ${esc(TRACKS.wildcard)}. Nobody knows which until it happens.</p>`}
-      <div class="manual-wilds">${shown.map((one) => `<div>${one.art ? `<img src="assets/wildcards/${one.art}.webp" alt="" loading="lazy" />` : ""}<p><b>${esc(one.title)}</b>${esc(one.rule)}</p></div>`).join("")}</div>`, "", { kind: "wilds", listed: part === 0, part: count > 1 ? `${part + 1} of ${count}` : "" });
-  });
+  return [rules("wildcards", "The wildcards", `<p class="manual-lead">One of these turns over in every race on ${esc(TRACKS.wildcard)}. Nobody knows which until it happens.</p>
+      <div class="manual-wilds">${wildcards.map((one) => `<div>${one.art ? `<img src="assets/wildcards/${one.art}.webp" alt="" loading="lazy" />` : ""}<p><b>${esc(one.title)}</b>${esc(one.rule)}</p></div>`).join("")}</div>`, "", { kind: "wilds", scrolls: true })];
 }
 
 const numbered = (face) => `<span class="manual-number" role="img" aria-label="A die showing the number ${face}"><img src="assets/dice/shell.webp" alt="" /><b>${face}</b></span>`;

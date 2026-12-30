@@ -1,5 +1,5 @@
 // The illustrated manual in a real browser: every page is reachable, the approved paintings load and are shown whole,
-// the words that go with them are still there, and on a computer only the racer pages and the notes scroll.
+// the words that go with them are still there, and on a computer only the surprise cards, the racer pages and the notes scroll.
 // Usage: node tools/test_manual.cjs http://localhost:8000 [chromium|firefox] [folder for screenshots]
 const assert = require("node:assert/strict");
 const playwright = require("playwright");
@@ -9,7 +9,7 @@ const browserName = process.argv[3] || "chromium";
 const shots = process.argv[4];
 const PAINTED = ["cover", "chaos", "roll", "powers", "four-races", "setup", "race", "example", "final", "second", "odds"];
 const FULL_PAGE = PAINTED.slice(0, 5);
-const SCROLLS = ["racers-base", "racers-second", "notes"];
+const SCROLLS = ["wildcards", "racers-base", "racers-second", "notes"];
 const SIZES = [[1440, 900], [1366, 768], [1024, 768], [1018, 811], [768, 1024], [430, 932], [390, 844], [375, 667], [320, 568], [844, 390]];
 
 (async () => {
@@ -30,7 +30,7 @@ const SIZES = [[1440, 900], [1366, 768], [1024, 768], [1018, 811], [768, 1024], 
     const total = ids.length;
     const wildcards = await (await page.request.get(`${base}/api/wildcards`)).json();
     const wildPages = ids.filter((id) => id.startsWith("wildcards"));
-    assert.equal(wildPages.length, Math.max(1, Math.ceil(wildcards.length / 3)), "three surprise cards to a page");
+    assert.equal(wildPages.length, 1, "the surprise cards share one page");
     assert.equal(await page.locator(".manual-wilds > div").count(), wildcards.length, "every surprise card is shown");
     assert.deepEqual(ids.filter((id) => !id.startsWith("wildcards")), ["cover", "chaos", "roll", "powers", "four-races", "setup", "team", "race", "turn", "collide", "example", "after", "final", "track", "second", "words", "odds", "racers-base", "racers-second", "notes"]);
     const computer = await page.evaluate(() => !matchMedia("(max-width: 760px), (orientation: portrait) and (max-width: 1000px), (max-height: 520px) and (min-width: 600px) and (orientation: landscape)").matches);
@@ -116,7 +116,8 @@ const SIZES = [[1440, 900], [1366, 768], [1024, 768], [1018, 811], [768, 1024], 
       }
       if (wildPages.includes(id)) {
         const arts = sheet.locator(".manual-wilds img");
-        assert.ok((await arts.count()) <= 3);
+        const rows = await sheet.locator(".manual-wilds > div").evaluateAll((all) => all.slice(0, 4).map((one) => one.offsetTop));
+        if (computer) assert.ok(rows[0] === rows[2] && rows[3] > rows[0], "surprise cards are three across");
         const art = await arts.first().boundingBox();
         if (computer) assert.ok(art.width >= box.width * 0.24, `surprise card art is large at ${width}x${height}: ${art.width}`);
       }
