@@ -37,6 +37,9 @@
 .manual-page.rules { --type: clamp(10px, 1.9cqw, 22px); display: grid; grid-template-columns: minmax(0, 1.12fr) minmax(0, .88fr); gap: 28px; align-items: center; padding: 2.4cqw 3.4cqw; font-size: calc(var(--type) * var(--fit, 1)); line-height: 1.45; }
 .manual-page.rules.even { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 .manual-page.rules.wide { grid-template-columns: minmax(0, 1fr); }
+/* A heading across the top, with both columns starting level under it. */
+.manual-page.rules.banner { align-items: start; align-content: center; row-gap: .4em; }
+.manual-page.rules.banner > .manual-heading { grid-column: 1 / -1; margin: 0; }
 .manual-heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: .1em .4em; margin: 0 0 .25em; font-family: var(--display); font-size: 3.5em; line-height: .98; text-transform: uppercase; letter-spacing: .01em; }
 .manual-heading i { font-style: normal; }
 .manual-heading small { color: var(--cream); font: 800 .3em/1 "Trebuchet MS", "Segoe UI", system-ui, sans-serif; letter-spacing: 0; opacity: .8; text-transform: none; }
@@ -70,7 +73,7 @@
 .manual-number { position: relative; display: grid; place-items: center; container-type: inline-size; }
 .manual-number img { position: absolute; inset: 0; width: 100%; height: 100%; }
 .manual-number b { position: relative; color: var(--ink); font: bold 56cqw/1 Georgia, serif; }
-.manual-order { display: grid; gap: .7em; width: 100%; margin: 0; padding: 0; list-style: none; font-size: calc(4.1cqw * var(--fit, 1)); }
+.manual-order { display: grid; gap: .7em; width: 100%; margin: 0; padding: 0; list-style: none; font-size: calc(3.8cqw * var(--fit, 1)); }
 .manual-order li { display: flex; align-items: center; gap: .5em; padding: .55em .6em; border: 3px solid var(--ink); border-radius: 16px; background: var(--c); color: var(--ink); font-family: var(--display); line-height: 1.1; }
 .manual-order small { flex: none; padding: .15em .55em; border-radius: 999px; background: var(--ink); color: var(--cream); font-family: inherit; font-size: .7em; }
 /* The worked example: the picture is nearly as wide as the two strips of track under it. */
@@ -78,9 +81,10 @@
 .manual-page.example .manual-side .manual-painted { width: min(96%, 50cqh * var(--fit, 1)); }
 .manual-strip { width: min(100%, 53cqh * var(--fit, 1)); margin: 0; }
 .manual-strip > div { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; }
-.manual-space { position: relative; display: flex; flex-wrap: wrap; align-content: center; justify-content: center; gap: 2px; aspect-ratio: 1; padding: 14px 2px 2px; border: 3px solid var(--cream); border-radius: 10px; background: var(--c); }
+.manual-space { position: relative; aspect-ratio: 1; border: 3px solid var(--cream); border-radius: 10px; background: var(--c); }
 .manual-space small { position: absolute; top: 1px; left: 5px; color: var(--ink); font-weight: 800; font-size: .75rem; }
-.manual-space span { width: 46%; aspect-ratio: 1; border: 2px solid var(--ink); border-radius: 50%; background: var(--cream); overflow: hidden; }
+/* Racers stand where they do on the game board; the places come from spot() in manual.js. */
+.manual-space span { position: absolute; aspect-ratio: 1; border: 2px solid var(--ink); border-radius: 50%; background: var(--cream); overflow: hidden; }
 .manual-space span.down { rotate: 90deg; filter: grayscale(1); }
 .manual-space .portrait { width: 100%; height: 100%; }
 .manual-strip figcaption { margin-top: 2px; text-align: center; font-weight: 800; font-size: .85em; opacity: .85; }
@@ -113,7 +117,7 @@
 /* Racer pages: the game's own cards, three across, on a page that scrolls. */
 .manual-page.cards, .manual-page.notes { align-items: start; }
 .manual-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1em; padding-bottom: .6em; }
-.manual-cards .card { cursor: zoom-in; transition: translate .12s; }
+.manual-cards .card { cursor: pointer; transition: translate .12s; }
 .manual-cards .card:hover { translate: 0 -4px; }
 .manual-cards .card:focus-visible { outline: 4px solid var(--yellow); outline-offset: 3px; }
 .manual-page .help-search { color: var(--ink); font-size: 1em; }
@@ -124,9 +128,10 @@
 .manual-page .help-racers .fine { font-size: .9em; }
 .manual-zoom { position: absolute; inset: 0; z-index: 3; display: grid; place-items: center; padding: 18px; overflow-y: auto; background: #1b1b2ff2; }
 .manual-zoom[hidden] { display: none; }
-.manual-zoom-box { display: grid; grid-template-columns: minmax(170px, 290px) minmax(0, 420px); gap: 26px; align-items: center; }
-.manual-zoom-text h3 { margin: 0 0 8px; font-family: var(--display); font-size: 2rem; color: var(--yellow); }
-.manual-zoom-text p { margin: 0 0 12px; font-size: 1.08rem; line-height: 1.5; }
+.manual-zoom-box { display: grid; grid-template-columns: min(40cqw, 60cqh) minmax(0, 42cqw); gap: 3.4cqw; align-items: center; }
+.manual-zoom-text h3 { margin: 0 0 .2em; font-family: var(--display); font-size: clamp(2rem, 5cqw, 4rem); line-height: 1; color: var(--yellow); }
+.manual-zoom-text p { margin: 0 0 .7em; font-size: clamp(1.08rem, 2.35cqw, 1.8rem); line-height: 1.42; }
+.manual-zoom-text .chip-button { min-height: 2.6em; padding: 0 1.3em; font-size: clamp(.95rem, 2cqw, 1.5rem); cursor: pointer; }
 .manual-zoom-text .fine { opacity: .85; }
 
 /* Contents */
@@ -160,6 +165,7 @@
   .manual-captions li { margin: 0; font-size: 1rem; text-align: left; }
   .manual-page.rules, .manual-page.rules.even { --type: 1.05rem; grid-template-columns: minmax(0, 1fr); align-items: start; align-content: start; gap: 16px; padding: 16px 18px 22px; }
   .manual-heading { font-size: clamp(2rem, 9vw, 3.2rem); }
+  .manual-page.rules.banner { align-content: start; }
   .manual-side { order: -1; }
   .manual-page.example .manual-side { order: 0; }
   .manual-side .manual-painted, .manual-page.example .manual-side .manual-painted { width: min(70%, 320px); }
@@ -176,7 +182,8 @@
   .manual-page .help-pair .portrait { width: 6em; height: 6em; }
   .manual-cards { gap: 8px; }
   .manual-zoom-box { grid-template-columns: 1fr; justify-items: center; gap: 16px; }
-  .manual-zoom-box .card { width: min(250px, 66vw); }
+  .manual-zoom-box .card { width: min(320px, 78vw); }
+  .manual-zoom-text h3 { font-size: 2rem; } .manual-zoom-text p { font-size: 1.12rem; } .manual-zoom-text .chip-button { font-size: 1rem; }
 }
 @media (max-width: 480px) {
   .manual-terms { grid-template-columns: 1fr; gap: .1em; } .manual-terms dd { margin-bottom: .55em; }
@@ -204,9 +211,10 @@
   .manual-captions li { margin: 0; padding: 5px 10px; font-size: .82rem; text-align: left; box-shadow: none; }
   .manual-page.rules { --type: 1rem; padding: 12px 20px 16px; align-items: start; }
   .manual-heading { font-size: 2.2em; }
+  .manual-page.rules.banner { align-content: start; }
   .manual-side .manual-painted, .manual-page.example .manual-side .manual-painted { width: min(100%, 240px); }
   .manual-strip { width: 100%; }
   .manual-order { font-size: 1.15em; } .manual-points { font-size: 1.05em; }
   .manual-zoom-box { grid-template-columns: 150px minmax(0, 1fr); align-items: start; }
-  .manual-zoom-text h3 { font-size: 1.4rem; } .manual-zoom-text p { font-size: .95rem; margin-bottom: 8px; }
+  .manual-zoom-text h3 { font-size: 1.4rem; } .manual-zoom-text p { font-size: .95rem; margin-bottom: 8px; } .manual-zoom-text .chip-button { font-size: .9rem; }
 }

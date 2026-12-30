@@ -50,19 +50,29 @@ function panel(id, title, lede, extra = "") {
 const headline = (text) => `<h3 class="manual-headline">${text}</h3>`;
 
 // The rule pages: a big heading and words on the left, a picture or a diagram on the right.
+// With the banner option the heading runs across the top and the two columns start level under it.
 // On a computer these never scroll: the book shrinks a page's type until it fits (see fitPages).
 function rules(id, title, body, side = "", options = {}) {
   const heading = `<h3 class="manual-heading">${rainbow(title)}${options.part ? `<small>${options.part}</small>` : ""}</h3>`;
   return { id, title, kind: `rules ${side ? "" : "wide"} ${options.kind ?? ""}`, listed: options.listed ?? true, scrolls: Boolean(options.scrolls),
-    html: `<div class="manual-words">${heading}${body}</div>${side ? `<div class="manual-side">${side}</div>` : ""}` };
+    html: `${options.banner ? heading : ""}<div class="manual-words">${options.banner ? "" : heading}${body}</div>${side ? `<div class="manual-side">${side}</div>` : ""}` };
 }
 
 // A strip of track with racers standing on it, for the worked example.
+// Where racers stand on a space, as on the game board (web/board.js): one fills the space, two sit lower left and
+// upper right, a third takes the lower right and a fourth the upper left. Sizes are parts of a 100-wide space.
+function spot(count, slot) {
+  const radius = count === 1 ? 38 : count === 2 ? 26 : 22;
+  const corner = count === 2 ? 21 : 23;
+  const [dx, dy] = count === 1 ? [0, 0] : [[-corner, corner], [corner, -corner], [corner, corner], [-corner, -corner]][slot] ?? [0, 0];
+  return `width:${radius * 2}%;left:${50 + dx - radius}%;top:${50 + dy - radius}%`;
+}
+
 function strip(cast, from, to, standing, caption) {
   let cells = "";
   for (let space = from; space <= to; space += 1) {
     const here = standing[space] ?? [];
-    cells += `<div class="manual-space" style="--c:${COLOURS[space % COLOURS.length]}"><small>${space}</small>${here.map(([id, down]) => `<span class="${down ? "down" : ""}" title="${name(cast, id)}${down ? ", tripped" : ""}">${portrait(id, { face: true })}</span>`).join("")}</div>`;
+    cells += `<div class="manual-space" style="--c:${COLOURS[space % COLOURS.length]}"><small>${space}</small>${here.map(([id, down], slot) => `<span class="${down ? "down" : ""}" style="${spot(here.length, slot)}" title="${name(cast, id)}${down ? ", tripped" : ""}">${portrait(id, { face: true })}</span>`).join("")}</div>`;
   }
   return `<figure class="manual-strip"><div>${cells}</div><figcaption>${caption}</figcaption></figure>`;
 }
@@ -133,7 +143,7 @@ function pages(cast, wildcards) {
       <p>Racers move in plenty of other ways too. Many powers care only about the main move, so watch for those two words on a card.</p></div></div>
       <p>If your power offers a choice, the game stops and asks you. Pass is there whenever using it is optional.</p>
       <p>If you are tripped, your next turn is spent getting back up: you skip that main move, though your power keeps working.</p>`,
-    `<div class="manual-dice">${die(5)}${numbered(3)}${die(2)}${numbered(6)}${die(4)}${numbered(1)}</div><p class="manual-under">Pips or numbers: choose your dice in the Menu.</p>`),
+    `<div class="manual-dice">${die(5)}${numbered(3)}${die(2)}${numbered(6)}${die(4)}${numbered(1)}</div>`),
 
     rules("collide", "When powers collide", `
       <p>A power can go off because you chose to use it, because something set it off, or simply all the time.</p>
@@ -143,7 +153,7 @@ function pages(cast, wildcards) {
         <li><b>A move finishes before anything reacts to it.</b> Tripping never cuts a move short.</li>
         <li><b>Optional powers ask.</b> "I may" means you choose each time. Powers without "may" always happen, even when they hurt you.</li>
       </ul>`,
-    `<ol class="manual-order"><li style="--c:#3ecf6e"><small>1st</small>Track spaces</li><li style="--c:#ffc914"><small>2nd</small>Whose turn it is</li><li style="--c:#19b5fe"><small>3rd</small>Everyone else, around the table</li></ol>`, { kind: "even" }),
+    `<ol class="manual-order"><li style="--c:#3ecf6e"><small>1st</small>Track spaces</li><li style="--c:#ffc914"><small>2nd</small>Whose turn it is</li><li style="--c:#19b5fe"><small>3rd</small>Everyone else, around the table</li></ol>`, { kind: "even banner", banner: true }),
 
     rules("example", "For example", `
       <p>It is ${name(cast, "centaur")}'s turn. ${name(cast, "centaur")} stands on space 3 beside ${name(cast, "baba_yaga")} and rolls a 4.</p>

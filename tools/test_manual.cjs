@@ -107,7 +107,9 @@ const SIZES = [[1440, 900], [1366, 768], [1024, 768], [1018, 811], [768, 1024], 
         assert.ok(!(await sheet.textContent()).includes(cast[first].details), "no fine print on the racer pages");
         if (set === "base") {
           await cards.first().click();
+          assert.equal(await cards.first().evaluate((one) => getComputedStyle(one).cursor), "pointer");
           const zoom = page.locator(".manual-zoom");
+          if (computer) assert.ok((await zoom.locator(".card").boundingBox()).width >= box.width * 0.3, "the opened card is large");
           assert.ok((await zoom.textContent()).includes(cast[first].details), "the large card shows the notes");
           await page.keyboard.press("Escape");
           assert.equal(await zoom.isVisible(), false);
@@ -126,7 +128,19 @@ const SIZES = [[1440, 900], [1366, 768], [1024, 768], [1018, 811], [768, 1024], 
         const tiles = await sheet.locator(".manual-tiles > div").evaluateAll((all) => all.map((one) => Math.round(one.getBoundingClientRect().top)));
         if (computer) assert.ok(tiles.length === 6 && Math.abs(tiles[0] - tiles[2]) < 3 && Math.abs(tiles[3] - tiles[5]) < 3 && tiles[3] > tiles[0] + 20, "six spaces in two rows of three");
       }
+      if (id === "collide" && computer) {
+        // The heading runs across the top and the two columns start level under it.
+        const tops = await sheet.evaluate((one) => [one.querySelector(".manual-words"), one.querySelector(".manual-side")].map((part) => part.getBoundingClientRect().top));
+        assert.ok(Math.abs(tops[0] - tops[1]) < 2, `the order list starts level with the words at ${width}x${height}`);
+      }
+      if (id === "turn") assert.equal(await sheet.locator(".manual-under").count(), 0, "no line under the dice");
       if (id === "example") {
+        // Racers stand as on the game board: one fills the space, two sit lower left and upper right.
+        const spots = await sheet.locator(".manual-strip").first().locator(".manual-space").first().evaluate((space) => { const box = space.getBoundingClientRect(); return [...space.querySelectorAll("span")].map((one) => { const at = one.getBoundingClientRect(); return [(at.left + at.width / 2 - box.left) / box.width, (at.top + at.height / 2 - box.top) / box.height, at.width / box.width]; }); });
+        assert.equal(spots.length, 2);
+        assert.ok(spots[0][0] < 0.4 && spots[0][1] > 0.6 && spots[1][0] > 0.6 && spots[1][1] < 0.4, "two racers sit lower left and upper right");
+        assert.ok(Math.abs(spots[0][2] - 0.52) < 0.06, `two racers are each about half the space wide: ${spots[0][2]}`);
+
         assert.equal(await sheet.locator(".manual-strip").count(), 2);
         assert.deepEqual(await sheet.locator(".manual-strip figcaption").allTextContents(), ["Before the roll", "After it"]);
         for (const strip of await sheet.locator(".manual-strip").all()) assert.ok((await strip.boundingBox()).width >= 200, `the example's track diagrams stay readable at ${width}x${height}`);
