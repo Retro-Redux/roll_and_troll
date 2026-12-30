@@ -288,6 +288,8 @@ class SimultaneousWarpCmdEvent(GameEvent, EmitsAbilityTriggeredEvent):
 class PostMoveEvent(GameEvent, HasTargetRacer):
     start_tile: int
     end_tile: int
+    # Landed as one of a group: powers about stopping on a space with someone ignore it.
+    together: bool = False
 
 
 @dataclass(frozen=True)

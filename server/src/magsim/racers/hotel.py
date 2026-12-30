@@ -38,7 +38,7 @@ class HotelMonopolize(Ability):
         if (
             not isinstance(event, (PostMoveEvent, PostWarpEvent))
             or event.target_racer_idx == owner.idx
-            or (isinstance(event, PostWarpEvent) and event.together)
+            or event.together
             or event.end_tile != owner.position
             or (guest := engine.get_active_racer(event.target_racer_idx)) is None
         ):

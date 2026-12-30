@@ -162,6 +162,11 @@ def _process_passing_and_logs(
                 break
 
 
+def _turn_distance(engine: GameEngine, racer_idx: int) -> int:
+    """How many seats after the racer whose turn it is this racer sits."""
+    return (racer_idx - engine.state.current_racer_idx) % len(engine.state.racers)
+
+
 def _trigger_stopped_on(engine: GameEngine, mover_idx: int, tile: int) -> None:
     for other in engine.get_racers_at_position(tile, except_racer_idx=mover_idx):
         for mod in list(other.modifiers):
@@ -174,6 +179,7 @@ def _finalize_committed_move(
     evt: MoveCmdEvent,
     start_tile: int,
     end_tile: int,
+    together: bool = False,
 ):
     racer = engine.get_racer(evt.target_racer_idx)
     # 1. Telemetry (ALWAYS)
@@ -184,6 +190,7 @@ def _finalize_committed_move(
         source=evt.source,
         phase=evt.phase,
         responsible_racer_idx=evt.responsible_racer_idx,
+        together=together,
     )
     if engine.on_event_processed:
         engine.on_event_processed(engine, post_move_event)
@@ -195,7 +202,8 @@ def _finalize_committed_move(
         return
 
     # 3. Subscribers (Abilities) - Only if race is active
-    _trigger_stopped_on(engine, evt.target_racer_idx, end_tile)
+    if not together:
+        _trigger_stopped_on(engine, evt.target_racer_idx, end_tile)
     engine.resync_position_auras()
     engine.publish_to_subscribers(post_move_event)
 
@@ -315,6 +323,9 @@ def handle_simultaneous_move_cmd(engine: GameEngine, evt: SimultaneousMoveCmdEve
     for sub_evt, _, end, _ in filtered_planned:
         engine.get_racer(sub_evt.target_racer_idx).position = end
 
+    # Racers that land in the same instant are dealt with in turn order, starting with the racer
+    # whose turn it is: that decides who placed first when several cross the line together.
+    filtered_planned.sort(key=lambda move: _turn_distance(engine, move.move_cmd_event.target_racer_idx))
     for sub_evt, start, end, _ in filtered_planned:
         # A racer knocked out by an earlier arrival of this same move is gone: it does not land.
         if engine.get_racer(sub_evt.target_racer_idx).eliminated:
@@ -513,6 +524,8 @@ def handle_simultaneous_warp_cmd(engine: GameEngine, evt: SimultaneousWarpCmdEve
 
     # 4. Finalize: Run landing hooks and arrival events
     # Now that the board state is "finalized" for everyone, listeners will see the correct state.
+    # Turn order from the racer whose turn it is decides who is dealt with first.
+    planned_warps.sort(key=lambda warp: _turn_distance(engine, warp[0].target_racer_idx))
     for single_evt, start, resolved in planned_warps:
         # A racer knocked out by an earlier arrival of this same warp is gone: it does not land.
         if not is_active(engine.get_racer(single_evt.target_racer_idx)):

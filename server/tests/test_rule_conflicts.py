@@ -631,3 +631,24 @@ def test_a_showdown_that_always_lands_back_on_the_same_space_ends() -> None:
     game.run_turn()  # nothing to do with them; then Knuckles' own turn starts with showdowns
     game.run_turn()
     assert game.engine.bug_reason is None
+
+
+# --- N's rulings of 2026-12-30 -------------------------------------------------------------------
+
+def test_a_pair_arriving_together_counts_twice_for_matchmaker_as_its_fine_print_says() -> None:
+    # Pep Talk moves both back markers 7 onto the same space: each one's arrival makes a pair.
+    game = card("Roast Chicken", ("plain", 12), ("plain", 3), ("plain", 3), ("romantic", 20), dice=[2])
+    game.run_turn()
+    assert spaces(game) == [14, 10, 10, 24]
+
+
+def test_racers_crossing_the_line_together_place_in_turn_order_from_the_racer_on_turn() -> None:
+    from magsim.core.events import MoveData, Phase  # noqa: PLC0415
+    from magsim.engine.movement import push_simultaneous_move  # noqa: PLC0415
+
+    game = track(("plain", 27), ("plain", 0), ("plain", 27), dice=[1])
+    game.state.current_racer_idx = 1
+    push_simultaneous_move(game.engine, [MoveData(moving_racer_idx=0, distance=6), MoveData(moving_racer_idx=2, distance=6)], Phase.REACTION, source="System", emit_ability_triggered="never",
+                           responsible_racer_idx=1)
+    game.run_turn()
+    assert game.get_racer(2).finish_position == 1 and game.get_racer(0).finish_position == 2

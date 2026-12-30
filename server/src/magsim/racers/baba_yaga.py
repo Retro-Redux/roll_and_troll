@@ -34,7 +34,7 @@ class BabaYagaTrip(Ability):
     ) -> AbilityTriggeredEventOrSkipped:
         if not isinstance(event, (PostMoveEvent, PostWarpEvent)):
             return "skip_trigger"
-        if isinstance(event, PostWarpEvent) and event.together:
+        if event.together:
             return "skip_trigger"
 
         # CASE 1: Baba Yaga Moved onto someone

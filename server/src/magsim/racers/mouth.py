@@ -36,7 +36,7 @@ class MouthDevour(Ability):
         if (
             not isinstance(event, (PostWarpEvent, PostMoveEvent))
             or event.target_racer_idx != owner.idx
-            or (isinstance(event, PostWarpEvent) and event.together)
+            or event.together
         ):
             return "skip_trigger"
 
