@@ -43,7 +43,6 @@ Then open http://localhost:8000.
 | `server/src/derby/` | The play layer: match flow, the person's turns and choices, the HTTP API |
 | `server/src/derby/cast.json` | Racer names, power titles and card text |
 | `server/src/magsim/` | The rules engine (third-party, see below) |
-| `tools/make_art.py` | Regenerates the legacy SVG placeholders and chips. Leaves WebP artwork untouched |
 
 ## Tests
 

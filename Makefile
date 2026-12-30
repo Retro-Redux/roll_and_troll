@@ -1,13 +1,10 @@
-.PHONY: run test art site
+.PHONY: run test site
 
 run:
 	cd server && uv run uvicorn derby.app:app --reload --port 8000
 
 test:
 	cd server && uv run --extra dev pytest
-
-art:
-	python3 tools/make_art.py
 
 # Static build that plays without a server (what GitHub Pages serves). Preview: python3 -m http.server -d _site
 site:
