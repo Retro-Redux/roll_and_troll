@@ -280,6 +280,8 @@ class WarpData:
 class SimultaneousWarpCmdEvent(GameEvent, EmitsAbilityTriggeredEvent):
     warps: Sequence[WarpData]  # (racer_idx, target_tile)
     emit_ability_triggered: EventTriggerMode = "never"
+    # The racers land as one, so powers about stopping on a space with someone stay quiet.
+    together: bool = False
 
 
 @dataclass(frozen=True)
@@ -292,6 +294,8 @@ class PostMoveEvent(GameEvent, HasTargetRacer):
 class PostWarpEvent(GameEvent, HasTargetRacer):
     start_tile: int
     end_tile: int
+    # Landed as one of a group: powers about stopping on a space with someone ignore it.
+    together: bool = False
 
 
 # -- Passing and Tripping --

@@ -19,7 +19,9 @@ cp -r "$ROOT/server/src/magsim/." "$WORK/overlay/magsim/"
 
 # Where we rule differently on purpose (see server/tests/test_rule_conflicts.py):
 #  - two racers with the same prediction power no longer both take second place;
-#  - a loop of powers now ends when it repeats, instead of stopping the race with an error.
+#  - a loop of powers now ends when it repeats, instead of stopping the race with an error;
+#  - racers pulled in by the once-per-race round-up land together, so no stop-on-my-space power goes off,
+#    the toll included (that racer's own fine print).
 # The third needs a newer table library than theirs pins and has nothing to do with rules.
 cd "$WORK/upstream"
 PYTHONPATH="$WORK/overlay" uv run --no-project --python 3.13 \
@@ -27,5 +29,6 @@ PYTHONPATH="$WORK/overlay" uv run --no-project --python 3.13 \
   python -m pytest tests/racers tests/engine tests/core tests/misc -q -p no:cacheprovider \
   --deselect tests/racers/test_open_questions.py::test_understudy_copying_mastermind_and_mastermind_both_claim_second \
   --deselect tests/engine/test_loop_detection.py::test_scoocher_understudy_cascade_on_bonkbug_board_is_aborted \
+  --deselect tests/racers/test_hotel.py::test_hotel_charges_racer_warped_onto_it \
   --deselect tests/misc/test_racer_speed_stat.py \
   "$@"

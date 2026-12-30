@@ -72,6 +72,7 @@ class KrakenPull(Ability, BooleanDecisionMixin):
                 phase=event.phase,
                 source=self.name,
                 responsible_racer_idx=owner.idx,
+                together=True,  # fine print: stopping-together powers stay quiet
             )
         for racer in others:
             push_trip(

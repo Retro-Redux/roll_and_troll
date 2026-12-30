@@ -405,6 +405,21 @@ def test_a_racer_passing_static_keeps_its_full_move_but_not_its_power() -> None:
     assert spaces(game)[0] == 9 and not game.get_racer(0).tripped
 
 
+def test_lasso_brings_everyone_at_once_so_stopping_together_sets_nothing_off() -> None:
+    """Its fine print: they all arrive at the same moment. Bramble used to trip Lasso itself, Matchmaker
+    moved, and a lone Gobbler pulled onto Lasso ate it."""
+    game = track(("kraken", 6, Chooses(yes=True)), ("baba_yaga", 2), ("romantic", 20), ("hotel", 11), dice=[2])
+    for racer in game.state.racers:
+        racer.victory_points = 2
+    game.run_turn()
+    assert spaces(game) == [8, 6, 6, 6]
+    assert all(racer.tripped for racer in game.state.racers[1:]) and not game.get_racer(0).tripped
+    assert [racer.victory_points for racer in game.state.racers] == [2, 2, 2, 2]  # no toll either
+    alone = track(("kraken", 6, Chooses(yes=True)), ("mouth", 11), dice=[2])
+    alone.run_turn()
+    assert not alone.get_racer(0).eliminated and spaces(alone) == [8, 6]
+
+
 def test_sled_trips_when_passed_then_rolls_double_and_gets_up() -> None:
     game = track(("plain", 3), ("penguin", 5), dice=[4, 3])
     game.run_turn()

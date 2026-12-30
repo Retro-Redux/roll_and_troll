@@ -354,6 +354,7 @@ def _finalize_committed_warp(
     *,
     start_tile: int,
     end_tile: int,
+    together: bool = False,
 ):
     racer = engine.get_racer(event.target_racer_idx)
     racer.position = end_tile
@@ -367,6 +368,7 @@ def _finalize_committed_warp(
         source=event.source,
         phase=event.phase,
         responsible_racer_idx=event.responsible_racer_idx,
+        together=together,
     )
     if engine.on_event_processed:
         engine.on_event_processed(engine, post_warp_event)
@@ -378,7 +380,8 @@ def _finalize_committed_warp(
         return
 
     # 3. Subscribers
-    _trigger_stopped_on(engine, event.target_racer_idx, end_tile)
+    if not together:
+        _trigger_stopped_on(engine, event.target_racer_idx, end_tile)
     engine.resync_position_auras()
     engine.publish_to_subscribers(post_warp_event)
 
@@ -519,6 +522,7 @@ def handle_simultaneous_warp_cmd(engine: GameEngine, evt: SimultaneousWarpCmdEve
             event=single_evt,
             start_tile=start,
             end_tile=resolved,
+            together=evt.together,
         )
 
 
@@ -631,10 +635,12 @@ def push_simultaneous_warp(
     source: Source,
     responsible_racer_idx: int | None,
     emit_ability_triggered: EventTriggerMode = "after_resolution",
+    together: bool = False,
 ):
     engine.push_event(
         SimultaneousWarpCmdEvent(
             warps=warps,
+            together=together,
             source=source,
             phase=phase,
             emit_ability_triggered=emit_ability_triggered,

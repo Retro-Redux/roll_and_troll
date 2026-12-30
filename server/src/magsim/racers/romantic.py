@@ -33,6 +33,8 @@ class RomanticMove(Ability):
     ):
         if not isinstance(event, (PostMoveEvent, PostWarpEvent)):
             return "skip_trigger"
+        if isinstance(event, PostWarpEvent) and event.together:
+            return "skip_trigger"
 
         racers_on_tile = engine.get_racers_at_position(event.end_tile)
 
