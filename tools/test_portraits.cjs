@@ -40,6 +40,32 @@ async function check(browser) {
     assert.equal(await page.locator(moving).count(), 0);
   }
   assert.equal(sheets.size, ids.length);
+  // The still picture is the first frame of the animation, so hovering never makes the racer jump.
+  const drift = await page.evaluate(async all => {
+    const load = src => new Promise((resolve, reject) => {
+      const image = new Image();
+      image.onload = () => resolve(image);
+      image.onerror = () => reject(new Error(src));
+      image.src = src;
+    });
+    const pixels = image => {
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = 512;
+      const context = canvas.getContext("2d");
+      context.drawImage(image, 0, 0, 512, 512, 0, 0, 512, 512);
+      return context.getImageData(0, 0, 512, 512).data;
+    };
+    const off = [];
+    for (const id of all) {
+      const still = await load("assets/racers/" + id + "-idle.webp");
+      const a = pixels(still), b = pixels(await load("assets/racers/" + id + ".webp"));
+      let sum = 0;
+      for (let i = 0; i < a.length; i++) sum += Math.abs(a[i] - b[i]);
+      if (still.naturalWidth !== 512 || still.naturalHeight !== 512 || sum / a.length > 3) off.push(id);
+    }
+    return off;
+  }, [...ids, "re_runner", "switcharoo"]);
+  assert.deepEqual(drift, []);
   const first = cards.first();
   await page.locator('[data-action="menu"]').focus();
   await page.keyboard.press("Tab");
