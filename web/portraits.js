@@ -13,7 +13,7 @@ const FACES = {
   mastermind: [250, 212, 280], mouth: [238, 252, 300], party_animal: [256, 232, 270], rocket_scientist: [299, 261, 288],
   romantic: [263, 237, 272], scoocher: [258, 209, 268], sisyphus: [253, 251, 275], skipper: [317, 210, 253],
   stickler: [256, 240, 270], suckerfish: [238, 224, 297], third_wheel: [328, 208, 286], twin: [244, 227, 301],
-  // Second Spin, including the two reserved racers.
+  // Second Spin.
   bite_mark: [283, 228, 276], blunderdog: [251, 235, 339], cheatah: [265, 193, 239],
   critic: [259, 202, 238], diva: [278, 214, 199], doppelgangster: [273, 255, 230],
   gloth: [253, 272, 191], hog_knight: [251, 178, 200], hopfrog: [324, 230, 203],

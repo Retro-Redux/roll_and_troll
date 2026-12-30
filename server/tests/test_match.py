@@ -31,7 +31,7 @@ def play_to_end(match: Match, limit: float = 60.0) -> None:
 
 
 def test_every_cast_member_exists_in_the_engine() -> None:
-    assert len(CAST) == 70
+    assert len(CAST) == 72
     assert all(entry["engine"] in RACER_ABILITIES for entry in CAST.values())
 
 
@@ -182,3 +182,56 @@ def test_a_race_nobody_can_finish_is_called_and_scored_by_position() -> None:
     assert all(entry["pos"] < 30 for entry in placed)
     others = [entry["pos"] for entry in first["results"] if not entry["place"] and not entry["out"]]
     assert placed[0]["pos"] >= placed[1]["pos"] >= max(others)
+
+
+def stacked(human_card: str, cpu_card: str, seed: int) -> Match:
+    """A Second Spin match where the person holds one chosen card and the first CPU player another."""
+    match = Match("Tester", opponents=2, seed=seed, racers="second", tracks="second")
+    for player, card in ((match.players[0], human_card), (match.players[1], cpu_card)):
+        if card not in player.hand:
+            spare = next(held for held in player.hand if held not in (human_card, cpu_card))
+            for other in match.players:  # whoever was dealt the card takes the spare instead
+                other.hand = [spare if held == card else held for held in other.hand]
+            player.hand[player.hand.index(spare)] = card
+        player.hand.sort(key=lambda held: held != card)  # play_to_end picks the first card left
+    return match
+
+
+@pytest.mark.parametrize("seed", range(4))
+def test_lap_dog_runs_again_beside_the_racer_its_player_picks(seed: int) -> None:
+    match = stacked("re_runner", "bite_mark", seed)
+    match.start()
+    play_to_end(match)
+    assert match.status == "finished", match.error
+    assert len(match.history[0]["results"]) == 3
+    holder = next(row["player"] for row in match.history[0]["results"] if row["card"] == "re_runner")
+    for race in match.history[1:]:
+        # One extra racer: Lap Dog, lined up straight after the racer its holder picked.
+        cards = [row["card"] for row in race["results"]]
+        assert len(cards) == 4 and cards.count("re_runner") == 1
+        seats = {row["idx"]: row for row in race["results"]}
+        dog = cards.index("re_runner")
+        assert dog > 0 and match.players[holder].used[race["race"] - 1] == seats[dog - 1]["card"]
+        holder = seats[dog]["player"]  # a trade during the race hands the card on
+    for player in match.players:
+        rows = [row for race in match.history for row in race["results"] if row["player"] == player.id]
+        assert sum(row["points"] for row in rows) == player.score >= 0
+
+
+def test_swap_meet_trades_racers_and_each_player_keeps_their_points() -> None:
+    trades = 0
+    for seed in range(12):
+        match = stacked("switcharoo", "re_runner", seed)
+        match.start()
+        play_to_end(match)
+        assert match.status == "finished", match.error
+        for player in match.players:
+            rows = [row for race in match.history for row in race["results"] if row["player"] == player.id]
+            assert sum(row["points"] for row in rows) == player.score >= 0
+        first = match.history[0]["results"]
+        if next(row["player"] for row in first if row["card"] == "switcharoo") != 0:
+            trades += 1
+            # The person took someone else's racer, and that player took Swap Meet.
+            assert [row["card"] for row in first if row["player"] == 0] != ["switcharoo"]
+            assert sorted(row["player"] for row in first) == [0, 1, 2]
+    assert trades, "Swap Meet never traded in any of these matches"

@@ -195,6 +195,8 @@ button.card:hover, button.card:focus-visible { transform: translateY(-10px) rota
 .breakdown td .portrait { width: 34px; height: 34px; float: left; margin: 0 8px 0 0; }
 .breakdown td span { display: block; font-weight: 700; white-space: nowrap; }
 .breakdown td small { display: block; opacity: .75; white-space: nowrap; }
+/* A second racer in the same race (Lap Dog) starts on its own line. */
+.breakdown td .next-racer { display: block; clear: left; content: ""; height: .35em; }
 .breakdown .total { font-family: var(--display); font-size: 1.5rem; text-align: right; }
 .hint { font-size: .75rem; opacity: .7; text-align: center; }
 

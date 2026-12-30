@@ -360,10 +360,11 @@ function renderSelect(view) {
   state.turn = null;
   state.board = null;
   state.wildcardWaiting = view.race.wildcardAfter != null;
+  state.lineup = null;
   const me = view.players[0];
   app.innerHTML = `${topbar(view)}<main class="page">
     <header class="page-head"><div><h2>Race ${view.race.number}: ${esc(view.race.title)}</h2>
-      <p>Pick one racer. Each racer runs only once. 1st place earns ${view.race.rewards[0]} points, 2nd earns ${view.race.rewards[1]}.</p></div>${scoreboard(view)}</header>
+      <p>Pick one racer. Each racer runs only once. 1st place earns ${view.race.rewards[0]} points, 2nd earns ${view.race.rewards[1]}.${me.lapDog ? ` ${esc(state.cast.re_runner?.name ?? "Lap Dog")} runs again beside the racer you pick.` : ""}</p></div>${scoreboard(view)}</header>
     <div class="card-grid hand">${view.hand.map((id) => me.used.includes(id)
       ? cardHtml(id, { extra: "spent", badge: "Already raced" })
       : cardHtml(id, { tag: "button", extra: "pick" })).join("")}</div></main>`;
@@ -438,8 +439,9 @@ function renderLineup(view) {
       lineup.append(row);
     }
     row.classList.toggle("active", seat.idx === state.turn);
-    if (row.dataset.racer !== seat.card) {
-      row.dataset.racer = seat.card;
+    // A trade changes whose colour the row wears.
+    if (row.dataset.racer !== `${seat.card}:${seat.player}`) {
+      row.dataset.racer = `${seat.card}:${seat.player}`;
       row.innerHTML = `<summary><i style="background:${PLAYER_COLORS[seat.player]}"></i>${portrait(seat.card, { face: true })}
       <span><strong>${esc(racer.name)}</strong><small></small></span><em></em></summary>
       <p><b>${esc(racer.power)}.</b> ${esc(racer.summary)} ${esc(racer.details)}</p>`;
@@ -473,11 +475,13 @@ function finalMarkup(view) {
   const ranked = view.players.slice().sort((a, b) => b.score - a.score);
   const youWon = ranked[0].human;
   const cell = (player, race) => {
-    const row = race.results.find((result) => result.player === player.id);
-    const parts = [];
-    if (row.placing) parts.push(`${row.place === 1 ? "1st" : "2nd"} +${row.placing}`);
-    if (row.bonus) parts.push(`bonus ${row.bonus > 0 ? "+" : "−"}${Math.abs(row.bonus)}`);
-    return `<td>${portrait(row.card, { label: esc(state.cast[row.card].name) })}<span>${esc(state.cast[row.card].name)}</span><small>${parts.join(", ") || "no points"}</small></td>`;
+    // Usually one racer each. Lap Dog gives its player a second one, and a trade can leave someone with another's.
+    return `<td>${race.results.filter((result) => result.player === player.id).map((row) => {
+      const parts = [];
+      if (row.placing) parts.push(`${row.place === 1 ? "1st" : "2nd"} +${row.placing}`);
+      if (row.bonus) parts.push(`bonus ${row.bonus > 0 ? "+" : "−"}${Math.abs(row.bonus)}`);
+      return `${portrait(row.card, { label: esc(state.cast[row.card].name) })}<span>${esc(state.cast[row.card].name)}</span><small>${parts.join(", ") || "no points"}</small>`;
+    }).join('<br class="next-racer">')}</td>`;
   };
   const heading = youWon ? "You win!" : `${ranked[0].name} wins`;
   return `<main class="menu final"><header class="menu-title"><img class="trophy" src="assets/ui/trophy.webp" alt="" width="512" height="512" />
@@ -706,6 +710,11 @@ async function playFrame(view, frame) {
     if (frame.board) state.board = frame.board;
     if (svg) drawTiles(svg, view.race, state.board, state.wildcardWaiting);
   }
+  if (frame.lineup) {
+    state.lineup = { race: view.race.number, seats: frame.lineup };
+    view.lineup = frame.lineup;
+    renderLineup(view);
+  }
   if (frame.kind === "dice") return playDice(view, frame);
   if (frame.kind === "wildcard") {
     // A surprise card stops the race for a moment so there is time to read it.
@@ -794,7 +803,7 @@ async function playFrame(view, frame) {
     document.querySelector(`.seat[data-idx="${frame.racer}"]`)?.classList.add("pulse");
   } else if (frame.kind === "trip") sounds.trip();
   else if (frame.kind === "finish") { sounds.finish(); document.querySelector(".board-wrap")?.classList.add("shake"); setTimeout(() => document.querySelector(".board-wrap")?.classList.remove("shake"), 500); }
-  await wait(frame.kind === "power" || frame.kind === "finish" ? 850 : frame.kind === "turn" ? 200 : 500);
+  await wait(frame.kind === "power" || frame.kind === "finish" ? 850 : frame.kind === "trade" ? 1400 : frame.kind === "turn" ? 200 : 500);
 }
 
 function showPending(view) {
@@ -941,6 +950,8 @@ async function sync() {
     state.view = null;
     return renderMenu();
   }
+  // Racers can change hands mid-race. The screen follows the trades it has shown so far, not the ones still to come.
+  if (state.lineup?.race === view.race.number && view.status !== "select") view.lineup = state.lineup.seats;
   state.view = view;
   if (view.status === "error") { state.error = `The game hit a problem: ${view.error}`; state.view = null; return renderMenu(); }
   if (view.status === "finished") return renderFinal(view);

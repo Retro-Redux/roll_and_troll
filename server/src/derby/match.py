@@ -47,6 +47,7 @@ def plan_races(tracks: str) -> tuple[dict[str, Any], ...]:
 RACES = plan_races("base")
 # Normal races take about 7 rounds and never more than 30. Past this many, nobody can finish and the race is called.
 STALL_ROUNDS = 40
+LAP_DOG = "re_runner"
 # The surprise cards of Wildcard Way: what the rules engine calls each one, and our name and wording for it.
 WILDCARDS = {
     "Roast Chicken": ("Pep Talk", "Every racer in last place moves 7."),
@@ -95,6 +96,7 @@ class Player:
     human: bool
     hand: list[str] = field(default_factory=list)
     used: list[str] = field(default_factory=list)
+    lap_dog: bool = False  # holds Lap Dog after its first race, so it runs as an extra racer
     score: int = 0
 
 
@@ -225,6 +227,8 @@ class Match:
                     "The same number or lower means no move at all.")
         if source.name == "MrDiceGuyMore":
             return "Pick one of the numbers that came up more than once. That is how far you move."
+        if source.name == "SwitcharooSwap":
+            return "Trade racers with the player of a racer within 1 space, or pass to keep this one."
         if source.name == "CheatahSleightOfPaw":
             return "Set your die in secret, or pass to roll normally."
         event = ctx.event
@@ -348,20 +352,30 @@ class Match:
 
         # The first seat rotates each race.
         order = [self.players[(race_index + offset) % len(self.players)] for offset in range(len(self.players))]
-        racers = [RacerState(idx, CAST[picks[player.id]]["engine"]) for idx, player in enumerate(order)]
+        # One seat per racer. A player who holds Lap Dog after its first race runs it as a second racer,
+        # straight after the racer they picked.
+        seats: list[tuple[Player, str]] = []
+        for player in order:
+            seats.append((player, picks[player.id]))
+            if player.lap_dog and picks[player.id] != LAP_DOG:
+                seats.append((player, LAP_DOG))
+        cards = [card for _, card in seats]
+        control = [player for player, _ in seats]
+        racers = [RacerState(idx, CAST[card]["engine"]) for idx, card in enumerate(cards)]
         board = BOARD_DEFINITIONS[race["track"]]()
         state = GameState(racers, board=board, rules=GameRules(winner_vp=race["rewards"]))
         # A racer brings its player's points into the race: some powers count them or take them.
-        for idx, player in enumerate(order):
+        for idx, player in enumerate(control):
             racers[idx].victory_points = racers[idx].starting_vp = player.score
         # Keep powers that draw extra racers inside the set of racers this match is played with.
         in_play = {CAST[card]["engine"] for card in self.deck}
         state.remove_racers([name for name in RACER_ABILITIES if name not in in_play])
 
         human = HumanAgent(self)
-        human_idx = next(idx for idx, player in enumerate(order) if player.human)
         with self.lock:
-            self.lineup = [{"idx": idx, "player": player.id, "card": picks[player.id]} for idx, player in enumerate(order)]
+            # Who controls whom when the race starts. A trade arrives later as a frame with the new lineup,
+            # so the screen changes hands at the moment the trade is shown.
+            self.lineup = [{"idx": idx, "player": player.id, "card": cards[idx]} for idx, player in enumerate(control)]
             self.frames = []
             self._last_snapshot = None
             self._board_shown = {}
@@ -375,12 +389,25 @@ class Match:
             state,
             self.rng,
             log_context=LogContext(engine_id=next(ENGINE_ID_COUNTER), engine_level=0, parent_engine_id=None),
-            agents={human_idx: human},
+            agents={idx: human for idx, player in enumerate(control) if player.human},
             verbose=False,
         )
         self.engine = engine
         engine.on_event_processed = self._on_event
         engine.on_die_rolled = self._on_die
+        engine.teams = {idx: player.id for idx, player in enumerate(control)}
+
+        def trade(mine: int, theirs: int) -> None:
+            """Swap Meet's power: two players trade the racers they control."""
+            control[mine], control[theirs] = control[theirs], control[mine]
+            engine.agents[mine], engine.agents[theirs] = engine.agents[theirs], engine.agents[mine]
+            engine.teams = {idx: player.id for idx, player in enumerate(control)}
+            self._frame("trade", force=True, racer=mine, target=theirs,
+                        lineup=[{"idx": idx, "player": player.id, "card": cards[idx]} for idx, player in enumerate(control)],
+                        text=f"{control[mine].name} and {control[theirs].name} trade racers: {control[mine].name} now runs "
+                             f"{self._name(mine)}, and {control[theirs].name} runs {self._name(theirs)}.")
+
+        engine.on_control_swap = trade
         self._frame("start", text=f"Race {race_index + 1} begins on {race['title']}.", force=True)
 
         turns, called = 0, False
@@ -391,23 +418,29 @@ class Match:
                 break
             turns += 1
             current = state.racers[state.current_racer_idx]
-            if state.current_racer_idx == human_idx and current.active:
-                self._ask({"type": "roll", "racer": human_idx, "tripped": current.tripped})
+            if control[state.current_racer_idx].human and current.active:
+                self._ask({"type": "roll", "racer": state.current_racer_idx, "tripped": current.tripped})
             engine.run_turn()
             engine.advance_turn()
             self._flush_dice()
 
         results = []
-        for idx, player in enumerate(order):
+        for idx, player in enumerate(control):
             racer = state.racers[idx]
             place = racer.finish_position
             placing = race["rewards"][place - 1] if place in (1, 2) else 0
-            points = racer.victory_points - player.score
-            player.score = racer.victory_points
+            # Points travel with the player through a trade, so each racer ends holding its player's tally.
+            # Two racers of one player draw on the same points, so together they cannot spend more than there are.
+            points = max(racer.victory_points - racer.starting_vp, -player.score)
+            player.score += points
+            if cards[idx] == LAP_DOG:
+                # Lap Dog runs again for whoever holds its card when its race ends.
+                for other in self.players:
+                    other.lap_dog = other is player
             # How the racer ended the race, kept with the result so the results screen
             # still knows who was knocked out and where everyone stood after a reload.
             last = None if racer.position is None else max(0, min(racer.position, state.board.length))
-            results.append({"player": player.id, "card": picks[player.id], "points": points,
+            results.append({"player": player.id, "card": cards[idx], "points": points,
                             "place": place, "placing": placing, "bonus": points - placing,
                             "idx": idx, "out": bool(racer.eliminated or racer.sidelined), "pos": last,
                             "outBy": self._out_by.get(idx)})
@@ -606,7 +639,7 @@ class Match:
                          "secondCorner": board.second_turn, "wildcardAfter": board.twist_after_tile},
                 "sets": {"racers": self.racer_set, "tracks": self.track_set},
                 "players": [{"id": p.id, "name": p.name, "human": p.human, "score": p.score,
-                             "used": p.used if p.human else len(p.used)} for p in self.players],
+                             "used": p.used if p.human else len(p.used), "lapDog": p.lap_dog} for p in self.players],
                 "hand": me.hand,
                 "draft": self.draft and {
                     "pool": list(self.draft["pool"]),

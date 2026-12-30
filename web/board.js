@@ -139,6 +139,9 @@ export function drawPieces(svg, racers, lineup, length, highlight, roll = null) 
       piece.innerHTML = `<circle class="piece-ring" r="50" fill="${PLAYER_COLORS[seat?.player ?? 0]}"/><g clip-path="url(#token-circle)">${portrait(racer.card, { token: true })}</g><text class="piece-flag" y="-34"></text><text class="piece-roll" y="-64"></text>`;
       layer.appendChild(piece);
     }
+    // A trade hands the piece to another player, so its ring takes that player's colour.
+    const owner = lineup.find((entry) => entry.idx === racer.idx)?.player ?? 0;
+    piece.querySelector(".piece-ring").setAttribute("fill", PLAYER_COLORS[owner]);
     const spot = placed.get(racer.idx);
     piece.classList.toggle("gone", !spot);
     piece.classList.toggle("tripped", !!racer.tripped);
