@@ -412,6 +412,8 @@ class Match:
             self._dice = []
             self._streak = []
             self._partial = []
+            self._crossed = False
+            self._owe_roll = self._turn_told = None
             self.status = "racing"
         self.engine = None
         engine = GameEngine(
