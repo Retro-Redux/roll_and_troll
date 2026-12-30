@@ -878,10 +878,10 @@ function showPodium(view) {
     <div class="artwork"><div class="display-art${gone.length ? "" : " solo"}">
       <div class="stage"><div class="first">${first ? `${portrait(first.card)}<b>1st</b>` : ""}</div><div class="second">${second ? `${portrait(second.card)}<b>2nd</b>` : ""}</div></div>
       ${gone.length ? `<div class="grave"><strong>Out</strong><div>${gone.map((row) => portrait(row.card)).join("")}</div></div>` : ""}</div>
-      ${second ? "" : `<p>${esc(vacantNote(race, rows))}</p>`}</div>
+      ${race.called ? "<p>Nobody could reach the finish, so the race was called. Places went to the racers furthest along.</p>" : second ? "" : `<p>${esc(vacantNote(race, rows))}</p>`}</div>
     <div class="podium-steps">${rows.map((row) => {
       const player = view.players.find((entry) => entry.id === row.player);
-      const where = row.place ? "" : row.out ? " · <b>Out</b>" : row.pos != null ? ` · Space ${row.pos}` : "";
+      const where = row.place ? (race.called && row.pos != null ? ` · Space ${row.pos}` : "") : row.out ? " · <b>Out</b>" : row.pos != null ? ` · Space ${row.pos}` : "";
       return `<div tabindex="0" class="podium-step ${row.place ? `place-${row.place}` : "unplaced"}${row.out && !row.place ? " eliminated" : ""}" style="--c:${PLAYER_COLORS[row.player]}">${portrait(row.card, { face: true })}
         <strong>${esc(state.cast[row.card].name)}</strong><small>${esc(player.name)}${player.human ? " (you)" : ""}${where}</small>
         <span class="podium-points">${awards(row)}</span></div>`;
