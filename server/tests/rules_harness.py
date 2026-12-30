@@ -176,3 +176,79 @@ def run_race(cards: tuple[str, ...], track: str, seed: int, *, points: tuple[int
     report.places = {r.idx: r.finish_position for r in state.racers if r.finished}
     report.gained = [r.victory_points - r.starting_vp for r in state.racers]
     return report
+
+
+# --- whole matches ----------------------------------------------------------------------------
+
+def play_match(seed: int, *, opponents: int, racers: str, tracks: str, draft: bool = False,
+               hands: dict[int, list[str]] | None = None) -> Any:
+    """A whole match as the browser plays it, the person answering at random, with every rule checked.
+
+    Raises RuleBroken on the first broken rule and returns the finished match otherwise.
+    """
+    from derby.local import LocalMatch  # noqa: PLC0415
+    from derby.match import REWARDS  # noqa: PLC0415
+
+    choose = random.Random(seed * 7919 + 1)
+    original = GameEngine.advance_turn
+
+    def checked(engine: GameEngine) -> None:
+        original(engine)
+        if engine.log_context.engine_level == 0:
+            check_state(engine)
+
+    GameEngine.advance_turn = checked  # type: ignore[method-assign]
+    try:
+        match = LocalMatch("Tester", opponents, seed, draft=draft, racers=racers, tracks=tracks)
+        if hands:
+            for player, hand in hands.items():
+                match.players[player].hand = list(hand)
+            match._checkpoint = None  # noqa: SLF001 - the hands changed, so the first race starts over
+            match._advance()  # noqa: SLF001
+        for _ in range(20000):
+            match.tick()
+            view = match.view()
+            if view["status"] == "error":
+                raise RuleBroken(f"the match stopped: {view['error']}")
+            if view["status"] == "finished":
+                break
+            pending = view["pending"]
+            if pending is None:
+                continue
+            kind = pending["type"]
+            if kind == "select":
+                value: Any = choose.choice([card for card in view["hand"] if card not in view["players"][0]["used"]])
+            elif kind == "draft":
+                value = choose.choice(view["draft"]["pool"])
+            elif kind == "decision":
+                value = choose.choice(pending["options"])["id"]
+            else:
+                value = None
+            match.act(kind, value)
+        else:
+            raise RuleBroken("the match never finished")
+    finally:
+        GameEngine.advance_turn = original  # type: ignore[method-assign]
+
+    if len(match.history) != len(REWARDS):
+        raise RuleBroken(f"{len(match.history)} races were played instead of {len(REWARDS)}")
+    totals = {player.id: 0 for player in match.players}
+    for race, rewards in zip(match.history, REWARDS, strict=True):
+        rows = race["results"]
+        places = sorted(row["place"] for row in rows if row["place"])
+        if places not in ([], [1], [1, 2]):
+            raise RuleBroken(f"race {race['race']}: places {places}")
+        if sum(row["placing"] for row in rows) > sum(rewards):
+            raise RuleBroken(f"race {race['race']}: more placing points paid than the race is worth")
+        for row in rows:
+            if row["points"] != row["placing"] + row["bonus"]:
+                raise RuleBroken(f"race {race['race']}: a result row does not add up: {row}")
+            if row["place"] and row["out"]:
+                raise RuleBroken(f"race {race['race']}: a racer both placed and was knocked out: {row}")
+            totals[row["player"]] += row["points"]
+    for player in match.players:
+        if player.score != totals[player.id] or player.score < 0:
+            raise RuleBroken(f"{player.name} has {player.score} points but the races add up to {totals[player.id]}")
+        if len(set(player.used)) != len(REWARDS):
+            raise RuleBroken(f"{player.name} raced {player.used}")
+    return match

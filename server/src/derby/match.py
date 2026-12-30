@@ -21,7 +21,7 @@ from magsim.core.registry import RACER_ABILITIES
 from magsim.core.state import GameRules, GameState, LogContext, RacerState
 from magsim.engine import ENGINE_ID_COUNTER
 from magsim.engine.board import BOARD_DEFINITIONS, MoveDeltaTile, TripTile, VictoryPointTile, WarpTile
-from magsim.engine.flow import end_race, mark_finished
+from magsim.engine.flow import end_race, mark_finished, rank_reward
 from magsim.engine.game_engine import GameEngine
 
 from derby.cast import CAST, ENGINE_NAMES, card_id, display_name
@@ -546,7 +546,8 @@ class Match:
         for idx, player in enumerate(control):
             racer = state.racers[idx]
             place = racer.finish_position
-            placing = race["rewards"][place - 1] if place in (1, 2) else 0
+            # What the place really paid: in an encore the winner takes both awards and the loser none.
+            placing = rank_reward(state, place) if place in (1, 2) else 0
             # Points travel with the player through a trade, so each racer ends holding its player's tally.
             # Two racers of one player draw on the same points, so together they cannot spend more than there are.
             points = max(racer.victory_points - racer.starting_vp, -player.score)
