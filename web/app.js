@@ -1,6 +1,6 @@
 import { enablePortraits, portrait } from "./portraits.js";
 import { GAME_NAME, MIX_NAME, SECOND_SET_NAME, TAGLINE } from "./config.js";
-import { boardSvg, drawPieces, drawTiles, markSpace, PLAYER_COLORS } from "./board.js";
+import { BEAST, boardSvg, chomp, clearMishaps, drawPieces, drawTiles, flipFace, getUp, knockOut, markSpace, PLAYER_COLORS, shout, tumble } from "./board.js";
 import { setMusic, setSound, sounds, unlockAudio } from "./audio.js";
 import { dieHtml, diceFaces, repaintDice, setDie, setDiceFaces, throwDice } from "./dice.js";
 import { api } from "./backend.js";
@@ -33,6 +33,7 @@ const state = {
   tracks: store.get("rollandtroll-tracks", "base"),
   wildcards: [],
   board: null,
+  beastAt: null,
   wildcardWaiting: false,
   lastPower: null,
   roll: null,
@@ -359,6 +360,7 @@ function renderSelect(view) {
   state.roll = null;
   state.turn = null;
   state.board = null;
+  state.beastAt = null;
   state.wildcardWaiting = view.race.wildcardAfter != null;
   const me = view.players[0];
   app.innerHTML = `${topbar(view)}<main class="page">
@@ -577,7 +579,7 @@ function renderFinal(view) {
 function draw(view, racers, highlight) {
   const svg = app.querySelector(".board");
   if (!svg) return;
-  drawPieces(svg, racers, view.lineup, view.race.length, highlight, state.roll);
+  drawPieces(svg, racers, view.lineup, view.race.length, highlight, state.roll, state.beastAt);
   // Each piece is a button that opens its racer's card, so it needs a spoken name.
   for (const piece of svg.querySelectorAll(".piece:not([aria-label])")) {
     piece.setAttribute("aria-label", `${racerName(view, Number(piece.dataset.idx))}. Open card.`);
@@ -698,6 +700,79 @@ async function playDice(view, frame) {
   await wait(last ? 200 : state.tray.kind === "showdown" ? 1300 : state.tray.kind === "run" ? 700 : 1000);
 }
 
+/** The loose beast's own move after a turn: its die, then a run along the track, space by space. */
+async function playBeast(view, frame) {
+  const svg = app.querySelector(".board");
+  closeTray();
+  state.lastPower = null; state.thrown = null;
+  state.beastAt = frame.from;
+  draw(view, state.shown, state.turn);
+  say(`<p class="status beast">The Beast rolls…</p>`);
+  sounds.roll();
+  await throwDice([infieldDie()], [frame.die], rolling());
+  say(`<p class="status beast">${esc(frame.text)}</p>`);
+  addLog(frame.text);
+  state.roll = { racer: BEAST, left: frame.die, text: String(frame.die) };
+  draw(view, state.shown, state.turn);
+  if (svg) markSpace(svg, frame.to);
+  await wait(220);
+  for (let pos = frame.from + 1; pos <= frame.to; pos += 1) {
+    state.roll.left = Math.max(0, state.roll.left - 1); state.roll.text = String(state.roll.left);
+    state.beastAt = pos;
+    if (pos === frame.to) { state.roll = null; sounds.land(); } else sounds.step();
+    draw(view, state.shown, state.turn);
+    await wait(150);
+  }
+  state.roll = null;
+  if (svg) markSpace(svg, null);
+  if (frame.away) {
+    // Past the finish it is gone for good.
+    const text = "The Beast runs off the end of the track.";
+    say(`<p class="status beast">${text}</p>`);
+    addLog(text);
+    await wait(450);
+    state.beastAt = null;
+    draw(view, state.shown, state.turn);
+  }
+  await wait(260);
+}
+
+/** The silly moments: a trip, a knock-out, a racer turning into a beast. They play before the board settles. */
+async function playMishap(view, frame, before) {
+  const svg = app.querySelector(".board");
+  if (!svg || !before.length) return;
+  const speed = pace();
+  // A piece that comes back onto the board is shown whole again.
+  if (frame.racers.some((racer) => racer.pos != null && before.find((was) => was.idx === racer.idx)?.pos == null)) clearMishaps(svg);
+  for (const racer of frame.racers) {
+    const was = before.find((entry) => entry.idx === racer.idx);
+    if (!was || was.beast === racer.beast || racer.pos == null) continue;
+    // The token flips over and comes up wearing its new face.
+    if (racer.beast) { sounds.chomp(); shout(svg, racer.idx, "RAWR!", speed); }
+    await flipFace(svg, racer.idx, speed, () => draw(view, before.map((entry) => (entry.idx === racer.idx ? { ...entry, beast: racer.beast } : entry)), state.turn));
+  }
+  if (frame.kind === "trip") {
+    sounds.trip();
+    shout(svg, frame.racer, "OOPS!", speed);
+    const fall = tumble(svg, frame.racer, speed);
+    // It lands on its side: the turn onto it happens in mid-air.
+    await sleep(reducedMotion.matches ? 0 : 280 * speed);
+    draw(view, before.map((entry) => (entry.idx === frame.racer ? { ...entry, tripped: true } : entry)), state.turn);
+    await fall;
+  } else if (frame.kind === "out" && before.find((entry) => entry.idx === frame.racer)?.pos != null) {
+    say(`<p class="status out">${esc(frame.text)}</p>`);
+    const biter = frame.by === "beast" ? BEAST : frame.by === "racer" ? frame.biter : null;
+    if (biter != null) {
+      sounds.chomp();
+      chomp(svg, biter, speed);
+      shout(svg, frame.racer, "CHOMP!", speed);
+      await sleep(reducedMotion.matches ? 0 : 170 * speed);
+    } else shout(svg, frame.racer, "POOF!", speed);
+    sounds.out();
+    await knockOut(svg, frame.racer, biter != null, speed);
+  }
+}
+
 async function playFrame(view, frame) {
   const before = state.shown;
   const svg = app.querySelector(".board");
@@ -706,6 +781,9 @@ async function playFrame(view, frame) {
     if (frame.board) state.board = frame.board;
     if (svg) drawTiles(svg, view.race, state.board, state.wildcardWaiting);
   }
+  if (frame.kind === "beast") return playBeast(view, frame);
+  // The loose beast stands where the board last put it (its card appearing, the track being mirrored).
+  if (frame.board) state.beastAt = frame.board.beast ?? null;
   if (frame.kind === "dice") return playDice(view, frame);
   if (frame.kind === "wildcard") {
     // A surprise card stops the race for a moment so there is time to read it.
@@ -781,8 +859,10 @@ async function playFrame(view, frame) {
       if (svg) markSpace(svg, null);
     }
   }
+  await playMishap(view, frame, before);
   state.shown = frame.racers;
   draw(view, frame.racers, state.turn);
+  if (frame.kind === "recover" && svg) getUp(svg, frame.racer, pace());
   if (frame.kind === "move" || frame.kind === "state") { renderLineup(view); await wait(260); return; }
   addLog(frame.text);
   if (frame.kind === "race_over") { state.roll = null; return; }
@@ -792,8 +872,7 @@ async function playFrame(view, frame) {
     // Powers resolve one at a time; the card of the racer using one pulses, and the note climbs as they chain.
     sounds.power(state.chain++);
     document.querySelector(`.seat[data-idx="${frame.racer}"]`)?.classList.add("pulse");
-  } else if (frame.kind === "trip") sounds.trip();
-  else if (frame.kind === "finish") { sounds.finish(); document.querySelector(".board-wrap")?.classList.add("shake"); setTimeout(() => document.querySelector(".board-wrap")?.classList.remove("shake"), 500); }
+  } else if (frame.kind === "finish") { sounds.finish(); document.querySelector(".board-wrap")?.classList.add("shake"); setTimeout(() => document.querySelector(".board-wrap")?.classList.remove("shake"), 500); }
   await wait(frame.kind === "power" || frame.kind === "finish" ? 850 : frame.kind === "turn" ? 200 : 500);
 }
 

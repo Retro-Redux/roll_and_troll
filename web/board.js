@@ -50,11 +50,11 @@ export function boardSvg(race) {
     <defs><clipPath id="token-circle"><circle r="44"/></clipPath><clipPath id="space-art"><rect width="90" height="90" rx="11"/></clipPath></defs>
     <rect class="board-base" x="0" y="0" width="${COLS * CELL}" height="${ROWS * CELL}" rx="26"/>
     <rect class="infield" x="${CELL + 6}" y="${CELL + 6}" width="${(COLS - 2) * CELL - 12}" height="${(ROWS - 2) * CELL - 12}" rx="20"/>
-    ${spaces}<g class="tile-layer">${tileLayer(race, race.tiles, null, race.wildcardAfter != null)}</g><g class="pieces"></g></svg>`;
+    ${spaces}<g class="tile-layer">${tileLayer(race, race.tiles, race.wildcardAfter != null)}</g><g class="pieces"></g></svg>`;
 }
 
 /** Everything drawn on the spaces. Redrawn when a surprise card changes the track mid-race. */
-function tileLayer(race, tiles, beast, wildcardWaiting) {
+function tileLayer(race, tiles, wildcardWaiting) {
   // Portals come in pairs: give each pair a letter so it is clear which two belong together.
   const pairs = new Map();
   let marks = "";
@@ -76,26 +76,43 @@ function tileLayer(race, tiles, beast, wildcardWaiting) {
     const free = !tiles[race.wildcardAfter];
     marks += `${free ? icon("wildcard", cx, cy + 2, 78) : icon("wildcard", cx + 26, cy - 24, 44)}<g class="wildcard-mark" transform="translate(${cx} ${cy + 50})"><rect x="-46" y="-13" width="92" height="26" rx="13"/><text y="6">WILDCARD</text></g>`;
   }
-  if (beast != null) {
-    const [bx, by] = centre(beast);
-    marks += `<g class="beast-mark">${icon("beast", bx + 24, by + 24, 58)}</g>`;
-  }
   return marks;
 }
 
 export function drawTiles(svg, race, board, wildcardWaiting) {
   const layer = svg.querySelector(".tile-layer");
-  if (layer) layer.innerHTML = tileLayer(race, board?.tiles ?? race.tiles, board?.beast ?? null, wildcardWaiting);
+  if (layer) layer.innerHTML = tileLayer(race, board?.tiles ?? race.tiles, wildcardWaiting);
 }
 
+// The loose beast's place among the pieces. It is not a racer, so it has a name instead of a number.
+export const BEAST = "beast";
+
+// The approved beast token (web/assets/tiles/beast.webp) has its round face a little off the middle of the
+// picture: centre (140, 144), radius 84 of 256. These place it so the face sits on the piece's centre.
+const beastArt = (radius) => {
+  const scale = radius / 84;
+  return `<image class="beast-art" href="assets/tiles/beast.webp" x="${(-140 * scale).toFixed(1)}" y="${(-144 * scale).toFixed(1)}" width="${(256 * scale).toFixed(1)}" height="${(256 * scale).toFixed(1)}"/>`;
+};
+// A spiky outline, so a beast is never mistaken for an ordinary racer.
+const JAGGED = Array.from({ length: 28 }, (_, point) => {
+  const reach = point % 2 ? 49 : 60, angle = (point / 28) * Math.PI * 2;
+  return `${(Math.cos(angle) * reach).toFixed(1)},${(Math.sin(angle) * reach).toFixed(1)}`;
+}).join(" ");
+
 /** Where each piece sits, sharing a space evenly when several racers are on it. */
-export function layoutPieces(racers, length) {
+export function layoutPieces(racers, length, beast = null) {
   const groups = new Map();
   for (const racer of racers) {
     if (racer.pos == null) continue;
     const position = Math.min(racer.pos, length);
     if (!groups.has(position)) groups.set(position, []);
     groups.get(position).push(racer.idx);
+  }
+  // The loose beast is a piece too: it takes a seat on its space after the racers already there.
+  if (beast != null) {
+    const position = Math.min(beast, length);
+    if (!groups.has(position)) groups.set(position, []);
+    groups.get(position).push(BEAST);
   }
   const placed = new Map();
   for (const [position, members] of groups) {
@@ -123,20 +140,24 @@ export function markSpace(svg, position) {
   if (position != null) svg.querySelector(`.space[data-pos="${position}"]`)?.classList.add("target");
 }
 
-export function drawPieces(svg, racers, lineup, length, highlight, roll = null) {
+export function drawPieces(svg, racers, lineup, length, highlight, roll = null, beast = null) {
   const layer = svg.querySelector(".pieces");
-  const placed = layoutPieces(racers, length);
+  const placed = layoutPieces(racers, length, beast);
   for (const racer of racers) {
     let piece = layer.querySelector(`[data-idx="${racer.idx}"]`);
     if (!piece) {
       const seat = lineup.find((entry) => entry.idx === racer.idx);
+      const colour = PLAYER_COLORS[seat?.player ?? 0];
       piece = document.createElementNS("http://www.w3.org/2000/svg", "g");
       piece.setAttribute("class", "piece");
       // Each piece opens its racer's card, by click, tap or keyboard.
       piece.setAttribute("tabindex", "0");
       piece.setAttribute("role", "button");
       piece.dataset.idx = racer.idx;
-      piece.innerHTML = `<circle class="piece-ring" r="50" fill="${PLAYER_COLORS[seat?.player ?? 0]}"/><g clip-path="url(#token-circle)">${portrait(racer.card, { token: true })}</g><text class="piece-flag" y="-34"></text><text class="piece-roll" y="-64"></text>`;
+      // The body is what tumbles and flies; the piece itself only travels from space to space.
+      // A racer running as a beast wears the beast's face and a spiky ring in its own player colour.
+      // (The lower right of the ring is kept clear for the steed badge.)
+      piece.innerHTML = `<g class="piece-body"><polygon class="piece-jag" points="${JAGGED}" fill="${colour}"/><circle class="piece-ring" r="50" fill="${colour}"/><g class="piece-art" clip-path="url(#token-circle)">${portrait(racer.card, { token: true })}${beastArt(44)}</g><text class="piece-flag" y="-34"></text></g><text class="piece-roll" y="-64"></text>`;
       layer.appendChild(piece);
     }
     const spot = placed.get(racer.idx);
@@ -149,9 +170,130 @@ export function drawPieces(svg, racers, lineup, length, highlight, roll = null) 
     piece.querySelector(".piece-roll").textContent = roll && roll.racer === racer.idx ? roll.text : "";
     if (spot) piece.style.transform = `translate(${spot.x}px, ${spot.y}px) scale(${spot.radius / 50})`;
   }
+  // The loose beast: on the board from the moment its card is turned over until it runs off the end.
+  let monster = layer.querySelector(".beast-piece");
+  const lair = placed.get(BEAST);
+  if (lair && !monster) {
+    monster = document.createElementNS("http://www.w3.org/2000/svg", "g");
+    monster.setAttribute("class", "beast-piece");
+    monster.dataset.idx = BEAST;
+    monster.innerHTML = `<g class="piece-body"><polygon class="piece-jag" points="${JAGGED}"/>${beastArt(49)}</g><text class="piece-roll" y="-64"></text>`;
+    layer.appendChild(monster);
+  } else if (!lair && monster) {
+    monster.remove();
+    monster = null;
+  }
+  if (monster) {
+    monster.querySelector(".piece-roll").textContent = roll && roll.racer === BEAST ? roll.text : "";
+    monster.style.transform = `translate(${lair.x}px, ${lair.y}px) scale(${lair.radius / 50})`;
+  }
   // Draw order: pieces sitting on top of a full space go above the others, and the moving piece above all.
-  const order = (piece) => (roll && String(roll.racer) === piece.dataset.idx ? 2 : placed.get(Number(piece.dataset.idx))?.top ? 1 : 0);
-  const pieces = [...layer.children];
+  const order = (piece) => (roll && String(roll.racer) === piece.dataset.idx ? 2 : placed.get(piece.dataset.idx === BEAST ? BEAST : Number(piece.dataset.idx))?.top ? 1 : 0);
+  const pieces = [...layer.children].filter((piece) => piece.dataset.idx != null);
   const sorted = pieces.slice().sort((one, two) => order(one) - order(two));
   if (sorted.some((piece, index) => piece !== pieces[index])) for (const piece of sorted) layer.appendChild(piece);
+}
+
+// --- mishaps -------------------------------------------------------------------------------------
+// Short, silly moments played on a piece's body. Each returns when it is over. With reduced motion nothing
+// moves: the word still shows for a moment and the piece simply changes state.
+const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+const body = (svg, who) => svg.querySelector(`.pieces [data-idx="${who}"] .piece-body`);
+const done = (animation) => animation.finished.catch(() => {});
+
+/** A comic-book word that pops up over a piece and fades. */
+export function shout(svg, who, word, pace = 1) {
+  const piece = svg.querySelector(`.pieces [data-idx="${who}"]`);
+  const layer = svg.querySelector(".pieces");
+  if (!piece || !layer) return Promise.resolve();
+  const text = document.createElementNS("http://www.w3.org/2000/svg", "text");
+  text.setAttribute("class", "shout");
+  text.textContent = word;
+  const holder = document.createElementNS("http://www.w3.org/2000/svg", "g");
+  // Stay inside the board even over a piece at its edge.
+  const [, x, y] = /translate\(([-\d.]+)px, ([-\d.]+)px\)/.exec(piece.style.transform) ?? [0, 0, 0];
+  const width = svg.viewBox.baseVal.width;
+  holder.style.transform = `translate(${Math.min(Math.max(Number(x), 110), width - 110)}px, ${Math.max(Number(y) - 44, 40)}px)`;
+  holder.setAttribute("pointer-events", "none");
+  holder.append(text);
+  layer.append(holder);
+  const frames = reduced.matches
+    ? [{ opacity: 1 }, { opacity: 1, offset: 0.8 }, { opacity: 0 }]
+    : [{ transform: "scale(.2) rotate(-14deg)", opacity: 0 }, { transform: "scale(1.25) rotate(-8deg)", opacity: 1, offset: 0.22 },
+      { transform: "scale(1) rotate(-6deg)", opacity: 1, offset: 0.36 }, { transform: "translateY(-16px) scale(1) rotate(-6deg)", opacity: 1, offset: 0.8 },
+      { transform: "translateY(-34px) scale(.9) rotate(-6deg)", opacity: 0 }];
+  return done(text.animate(frames, { duration: 1000 * pace, easing: "ease-out" })).then(() => holder.remove());
+}
+
+/** A racer trips: up in the air, heels over head, and flat on its side with a bounce. */
+export function tumble(svg, who, pace = 1) {
+  const target = body(svg, who);
+  if (!target || reduced.matches) return Promise.resolve();
+  return done(target.animate([
+    { transform: "translateY(0) rotate(0deg) scale(1)", easing: "ease-out" },
+    { transform: "translateY(-46px) rotate(200deg) scale(1.12)", offset: 0.38, easing: "ease-in" },
+    { transform: "translateY(0) rotate(360deg) scale(1.2, .72)", offset: 0.68, easing: "ease-out" },
+    { transform: "translateY(-12px) rotate(352deg) scale(.96, 1.06)", offset: 0.82, easing: "ease-in" },
+    { transform: "translateY(0) rotate(360deg) scale(1)" },
+  ], { duration: 720 * pace }));
+}
+
+/** A tripped racer hops back onto its feet. */
+export function getUp(svg, who, pace = 1) {
+  const target = body(svg, who);
+  if (!target || reduced.matches) return Promise.resolve();
+  return done(target.animate([
+    { transform: "translateY(0) scale(1.12, .8)", easing: "ease-out" },
+    { transform: "translateY(-22px) scale(.94, 1.1)", offset: 0.5, easing: "ease-in" },
+    { transform: "translateY(0) scale(1)" },
+  ], { duration: 380 * pace }));
+}
+
+/** A beast lunges at whatever it has caught. */
+export function chomp(svg, who, pace = 1) {
+  const target = body(svg, who);
+  if (!target || reduced.matches) return Promise.resolve();
+  return done(target.animate([
+    { transform: "scale(1) rotate(0deg)" }, { transform: "scale(1.5) rotate(-12deg)", offset: 0.3 },
+    { transform: "scale(1.38) rotate(10deg)", offset: 0.5 }, { transform: "scale(1.5) rotate(-8deg)", offset: 0.7 },
+    { transform: "scale(1) rotate(0deg)" },
+  ], { duration: 560 * pace, easing: "ease-in-out" }));
+}
+
+/**
+ * A racer leaves the race. Bitten or bumped out, it is flattened, then spins up off the board towards the
+ * viewer; sent out by a surprise card, it spins away down a hole.
+ */
+export function knockOut(svg, who, flung, pace = 1) {
+  const target = body(svg, who);
+  if (!target || reduced.matches) return Promise.resolve();
+  const side = Number(who) % 2 ? -1 : 1;
+  const frames = flung ? [
+    { transform: "translate(0, 0) rotate(0deg) scale(1)", opacity: 1, easing: "ease-out" },
+    { transform: "translate(0, 8px) rotate(0deg) scale(1.3, .6)", opacity: 1, offset: 0.14, easing: "ease-out" },
+    { transform: `translate(${side * 40}px, -90px) rotate(${side * 320}deg) scale(1.5)`, opacity: 1, offset: 0.5, easing: "linear" },
+    { transform: `translate(${side * 110}px, -150px) rotate(${side * 800}deg) scale(2.9)`, opacity: 0 },
+  ] : [
+    { transform: "rotate(0deg) scale(1)", opacity: 1, easing: "ease-in" },
+    { transform: "rotate(-30deg) scale(1.15)", opacity: 1, offset: 0.2, easing: "ease-in" },
+    { transform: "rotate(700deg) scale(0)", opacity: 1 },
+  ];
+  // The body stays hidden once the moment ends, until the piece itself is taken off the board.
+  return done(target.animate(frames, { duration: (flung ? 950 : 760) * pace, fill: "forwards" }));
+}
+
+/** A racer turns into a beast (or back): the token flips over and shows its new face. */
+export function flipFace(svg, who, pace = 1, swap = () => {}) {
+  const target = body(svg, who);
+  if (!target || reduced.matches) { swap(); return Promise.resolve(); }
+  const half = { duration: 210 * pace, easing: "ease-in" };
+  return done(target.animate([{ transform: "scale(1)" }, { transform: "translateY(-18px) scale(0, 1.25)" }], half)).then(() => {
+    swap();
+    return done(target.animate([{ transform: "translateY(-18px) scale(0, 1.25)" }, { transform: "scale(1.22)", offset: 0.6 }, { transform: "scale(1)" }], { duration: 340 * pace, easing: "ease-out" }));
+  });
+}
+
+/** Forget a finished moment, so a piece that comes back (a new race, a rescue) is shown whole again. */
+export function clearMishaps(svg) {
+  for (const target of svg.querySelectorAll(".pieces .piece-body")) for (const animation of target.getAnimations()) animation.cancel();
 }

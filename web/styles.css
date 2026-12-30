@@ -94,11 +94,12 @@ button.card:hover, button.card:focus-visible { transform: translateY(-10px) rota
 .tile-sub { fill: var(--ink); text-anchor: middle; font: 800 13px "Trebuchet MS", sans-serif; }
 .tile-star { fill: var(--yellow); stroke: var(--ink); stroke-width: 4; }
 .tile-num { fill: var(--ink); text-anchor: middle; font: 900 20px "Trebuchet MS", sans-serif; }
-.piece { transition: transform .15s linear; }
+.piece, .beast-piece { transition: transform .15s linear; }
 .piece.gone { display: none; }
 .piece-ring { stroke: var(--ink); stroke-width: 5; }
 .piece.active .piece-ring { stroke: #fff; stroke-width: 8; }
-.piece.tripped g { transform: rotate(90deg); }
+.piece-art { transition: transform .2s; }
+.piece.tripped .piece-art { transform: rotate(90deg); }
 .piece-flag { fill: #fff; stroke: var(--ink); stroke-width: 5; paint-order: stroke fill; text-anchor: middle; font: 900 26px "Trebuchet MS", sans-serif; }
 .infield-ui { position: absolute; left: 9%; right: 9%; top: 23%; bottom: 23%; display: grid; grid-template-rows: auto 1fr; gap: 6px; }
 .infield-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
@@ -137,7 +138,7 @@ button.card:hover, button.card:focus-visible { transform: translateY(-10px) rota
 .log p.latest { opacity: 1; font-weight: 700; }
 
 @media (max-width: 980px) { .race { grid-template-columns: 1fr; } }
-@media (prefers-reduced-motion: reduce) { .piece, button.card, .big-button { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .piece, .beast-piece, .piece-art, button.card, .big-button { transition: none; } }
 
 /* Turn feedback: the landing space, the number above the racer, the acting card */
 .space.target { stroke: #fff; stroke-width: 8; filter: brightness(1.25); }
@@ -303,10 +304,22 @@ button.card:hover, button.card:focus-visible { transform: translateY(-10px) rota
 .tile-num.portal { fill: #fff; }
 .wildcard-mark rect { fill: var(--ink); stroke: #fff; stroke-width: 3; }
 .wildcard-mark text { fill: var(--yellow); text-anchor: middle; font: 900 13px "Trebuchet MS", sans-serif; letter-spacing: .5px; }
-.beast-mark circle { fill: var(--ink); stroke: #fff; stroke-width: 4; }
-.beast-mark path { fill: none; stroke: #fff; stroke-width: 3; stroke-linejoin: round; }
-.beast-mark .eye { fill: #ff3d7f; stroke: none; }
-.piece.beast .piece-ring { stroke: var(--ink); stroke-width: 10; stroke-dasharray: 10 8; }
+/* Beasts. The loose beast is a piece of its own with a spiky black ring; a racer running as a beast shows the
+   beast's face inside a spiky ring of its own player colour. */
+.beast-piece { pointer-events: none; }
+.beast-piece .piece-jag { fill: var(--ink); stroke: #fff; stroke-width: 3; stroke-linejoin: round; }
+.beast-piece .piece-body { animation: beast-in .5s cubic-bezier(.2, 1.5, .4, 1) backwards; }
+@keyframes beast-in { from { transform: scale(0) rotate(-140deg); } }
+.piece .piece-jag { display: none; stroke: var(--ink); stroke-width: 5; stroke-linejoin: round; }
+.piece .beast-art { display: none; }
+.piece.beast .piece-jag { display: inline; }
+.piece.beast .piece-ring { stroke-width: 0; }
+.piece.beast .beast-art { display: inline; }
+.piece.beast .portrait { display: none; }
+.piece.beast.active .piece-jag { stroke: #fff; stroke-width: 7; }
+.board .piece.beast:focus-visible .piece-jag { stroke: #fff; stroke-width: 9; }
+.shout { fill: var(--yellow); stroke: var(--ink); stroke-width: 9; paint-order: stroke fill; stroke-linejoin: round; text-anchor: middle; font: 900 46px "Trebuchet MS", sans-serif; letter-spacing: 1px; }
+@media (prefers-reduced-motion: reduce) { .beast-piece .piece-body { animation: none; } }
 .piece.steed .piece-ring { stroke: #ffc914; stroke-width: 9; }
 .wildcard-card { flex: 1 1 220px; display: grid; gap: 4px; padding: 12px 16px; border: 3px solid var(--ink); border-radius: 16px; background: var(--ink); color: #fff; box-shadow: 0 5px 0 #0006; animation: wildcard-in .45s cubic-bezier(.2, 1.4, .4, 1); }
 .wildcard-card small { color: var(--yellow); font-weight: 800; text-transform: uppercase; letter-spacing: 1.5px; font-size: .7rem; }
@@ -327,7 +340,7 @@ button.card:hover, button.card:focus-visible { transform: translateY(-10px) rota
 .rewards { display: flex; gap: 6px; }
 .podium-points em { display: inline-flex; align-items: center; gap: 5px; }
 .podium-points .chip { width: 30px; }
-.tile-icon, .beast-mark { pointer-events: none; }
+.tile-icon { pointer-events: none; }
 .tile-num { font-size: 22px; stroke: #fff7e0; stroke-width: 3px; paint-order: stroke fill; }
 .tile-num.portal { stroke: var(--ink); stroke-width: 4px; font-size: 24px; }
 .tile-sub { fill: #fff; stroke: var(--ink); stroke-width: 3.5px; paint-order: stroke fill; font-size: 14px; }

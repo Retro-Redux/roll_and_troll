@@ -134,6 +134,7 @@ class Match:
         self._board_shown: dict[str, Any] = {}
         self._wildcards_shown = 0
         self._out_by: dict[int, dict[str, Any]] = {}
+        self._out_shown: set[int] = set()
         self._dice: list[dict[str, int]] = []
         self._streak: list[int] = []
         self.id = uuid.uuid4().hex[:12]
@@ -364,6 +365,7 @@ class Match:
             self._board_shown = {}
             self._wildcards_shown = 0
             self._out_by = {}
+            self._out_shown = set()
             self._dice = []
             self._streak = []
             self.status = "racing"
@@ -378,6 +380,7 @@ class Match:
         self.engine = engine
         engine.on_event_processed = self._on_event
         engine.on_die_rolled = self._on_die
+        engine.on_piece_moved = self._on_beast
         self._frame("start", text=f"Race {race_index + 1} begins on {race['title']}.", force=True)
 
         while state.race_active:
@@ -388,6 +391,7 @@ class Match:
             engine.advance_turn()
             self._flush_dice()
 
+        self._out_shown = {racer.idx for racer in state.racers}
         results = []
         for idx, player in enumerate(order):
             racer = state.racers[idx]
@@ -412,7 +416,19 @@ class Match:
     def _snapshot(self) -> list[dict[str, Any]]:
         assert self.engine is not None
         length = self.engine.state.board.length
-        return [{
+        # A racer knocked out stays where it stood until its own "out" frame, so the board can show it
+        # leaving; the engine takes it off the track a few events earlier.
+        waiting = {racer.idx for racer in self.engine.state.racers
+                   if racer.eliminated and racer.idx not in self._out_shown}
+        if waiting and self._last_snapshot:
+            held = {entry["idx"]: entry for entry in self._last_snapshot}
+            return [held[racer.idx] if racer.idx in waiting and racer.idx in held else self._racer_view(racer, length)
+                    for racer in self.engine.state.racers]
+        return [self._racer_view(racer, length) for racer in self.engine.state.racers]
+
+    @staticmethod
+    def _racer_view(racer: Any, length: int) -> dict[str, Any]:
+        return {
             "idx": racer.idx,
             "pos": None if racer.position is None else max(0, min(racer.position, length)),
             "tripped": racer.tripped,
@@ -422,7 +438,7 @@ class Match:
             "card": card_id(racer.name),
             "steed": any(modifier.name == "HogKnightHog" for modifier in racer.modifiers),
             "beast": "WeremouthRampage" in racer.abilities,
-        } for racer in self.engine.state.racers]
+        }
 
     @staticmethod
     def _tiles(board: Any) -> dict[int, dict[str, Any]]:
@@ -470,6 +486,13 @@ class Match:
     def _on_die(self, roller: int, value: int) -> None:
         """Every die the engine rolls, in order. Thinking-ahead copies of the game have no such hook."""
         self._dice.append({"racer": roller, "value": value})
+
+    def _on_beast(self, start: int, end: int, die: int) -> None:
+        """The loose beast's own roll and move after a turn, sent ahead of the knock-outs it causes."""
+        self._flush_dice()
+        length = self.engine.state.board.length if self.engine else end
+        self._frame("beast", text=f"The Beast rolls {die}.", force=True, die=die,
+                    **{"from": start, "to": min(end, length), "away": end >= length})
 
     def _flush_dice(self) -> list[dict[str, int]]:
         """Send the dice rolled since the last frame as one throw, ahead of whatever they cause.
@@ -550,13 +573,21 @@ class Match:
         elif kind == "RacerEliminatedEvent":
             # Remember what knocked the racer out, for the results screen.
             by = getattr(event, "responsible_racer_idx", None)
-            if getattr(event, "source", None) == "Board" or by is None:
+            source = getattr(event, "source", None)
+            # The loose beast belongs to its surprise card, whoever's turn it was when it ran past.
+            if source in ("Board", "WeremouthPiece") or by is None:
                 self._out_by[target] = {"kind": "wildcard"}
             elif by == target:
                 self._out_by[target] = {"kind": "self"}
             else:
                 self._out_by[target] = {"kind": "racer", "name": self._name(by)}
-            self._frame("out", text=f"{self._name(target)} is out of the race.", force=True, racer=target)
+            # What the board shows doing it: the loose beast, a racer running as a beast, or nothing.
+            self._out_shown.add(target)
+            cause = ({"by": "beast"} if source == "WeremouthPiece"
+                     else {"by": "racer", "biter": by} if source == "WeremouthRampage" else {})
+            text = (f"The Beast knocks {self._name(target)} out of the race!" if source == "WeremouthPiece"
+                    else f"{self._name(target)} is out of the race.")
+            self._frame("out", text=text, force=True, racer=target, **cause)
         else:
             self._frame("state")
 
