@@ -48,7 +48,8 @@ async function check(browser) {
   assert.equal(await page.locator("#layer").isHidden(), true);
   assert.equal(await page.evaluate(() => document.activeElement.classList.contains("piece")), true, "focus returns to the piece");
   // Everyone starts on the same space, so a click there asks which racer first.
-  await page.locator('.board .space[data-pos="0"]').click();
+  // A piece can stand over the middle of the space, so click its corner.
+  await page.locator('.board .space[data-pos="0"]').click({ position: { x: 5, y: 5 } });
   await page.waitForSelector("#layer [data-inspect]");
   await page.locator("#layer [data-inspect]").first().click();
   await page.waitForSelector("#layer .inspect .card");
