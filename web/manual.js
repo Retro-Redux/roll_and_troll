@@ -124,7 +124,7 @@ function pages(cast, wildcards) {
         <li>${name(cast, "banana")} trips any racer that passes. ${name(cast, "centaur")} finished the whole move first, and now trips too.</li>
       </ol>
       <p>One roll, two racers on the floor, and ${name(cast, "baba_yaga")} never moved.</p>`,
-    `${strip(cast, 3, 7, { 3: [["baba_yaga"], ["centaur"]], 5: [["banana"]] }, "Before the roll")}${strip(cast, 3, 7, { 3: [["baba_yaga"], ["banana", true]], 7: [["centaur", true]] }, "After it")}`),
+    `${PAINTED.has("example") ? `<img class="manual-painted" src="assets/manual/example.webp" alt="" />` : ""}${strip(cast, 3, 7, { 3: [["baba_yaga"], ["centaur"]], 5: [["banana"]] }, "Before the roll")}${strip(cast, 3, 7, { 3: [["baba_yaga"], ["banana", true]], 7: [["centaur", true]] }, "After it")}`),
 
     rules("after", "After the race", `
       <p>First place takes the trophy and second place takes the rosette. The points on them grow as the match goes on.</p>
