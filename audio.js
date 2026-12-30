@@ -10,15 +10,20 @@ let nextStep = 0;
 let stepIndex = 0;
 let noiseBuffer = null;
 let unlocked = false;
+// Slider positions from 0 to 1; 1 is the loudness the game was mixed at.
+let effectsLevel = 1;
+let musicLevel = 1;
+const EFFECTS_GAIN = 0.9;
+const MUSIC_GAIN = 0.32;
 
 function audio() {
   if (!context) {
     context = new (window.AudioContext || window.webkitAudioContext)();
     effectsOut = context.createGain();
-    effectsOut.gain.value = 0.9;
+    effectsOut.gain.value = EFFECTS_GAIN * effectsLevel;
     effectsOut.connect(context.destination);
     musicOut = context.createGain();
-    musicOut.gain.value = 0.32;
+    musicOut.gain.value = MUSIC_GAIN * musicLevel;
     musicOut.connect(context.destination);
     noiseBuffer = context.createBuffer(1, context.sampleRate * 0.5, context.sampleRate);
     const data = noiseBuffer.getChannelData(0);
@@ -29,6 +34,16 @@ function audio() {
 }
 
 export function setSound(on) { effectsOn = on; }
+
+const level = (value) => Math.min(1, Math.max(0, Number(value) || 0));
+export function setSoundVolume(value) {
+  effectsLevel = level(value);
+  if (context) effectsOut.gain.setTargetAtTime(EFFECTS_GAIN * effectsLevel, context.currentTime, 0.02);
+}
+export function setMusicVolume(value) {
+  musicLevel = level(value);
+  if (context && musicTimer) musicOut.gain.setTargetAtTime(Math.max(MUSIC_GAIN * musicLevel, 0.0001), context.currentTime, 0.05);
+}
 
 function tone(frequency, duration, { type = "triangle", volume = 0.25, delay = 0, slide = 0 } = {}) {
   if (!effectsOn) return;
@@ -148,7 +163,7 @@ function startMusic() {
   if (musicTimer || !musicOn || !unlocked) return;
   try {
     audio();
-    musicOut.gain.setTargetAtTime(0.32, context.currentTime, 0.2);
+    musicOut.gain.setTargetAtTime(Math.max(MUSIC_GAIN * musicLevel, 0.0001), context.currentTime, 0.2);
     nextStep = context.currentTime + 0.1;
     stepIndex = 0;
     musicTimer = setInterval(schedule, 80);

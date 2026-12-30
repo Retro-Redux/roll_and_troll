@@ -1,7 +1,7 @@
 import { enablePortraits, portrait } from "./portraits.js";
 import { GAME_NAME, MIX_NAME, SECOND_SET_NAME, TAGLINE } from "./config.js";
 import { BEAST, boardSvg, chomp, clearMishaps, drawPieces, drawTiles, flipFace, getUp, grind, hopSteed, knockOut, markSpace, PLAYER_COLORS, shout, squash, tumble } from "./board.js";
-import { setMusic, setSound, sounds, unlockAudio } from "./audio.js";
+import { setMusic, setMusicVolume, setSound, setSoundVolume, sounds, unlockAudio } from "./audio.js";
 import { dieHtml, diceFaces, repaintDice, setDie, setDiceFaces, throwDice } from "./dice.js";
 import { api } from "./backend.js";
 import { creditsHtml, helpHtml, wireHelp } from "./help.js";
@@ -50,6 +50,11 @@ const state = {
 setDiceFaces(store.get("rollandtroll-dice", "pips"));
 setSound(state.sound);
 setMusic(state.music);
+// Volume sliders, 0 to 100, remembered between visits.
+const volume = { music: Number(store.get("rollandtroll-music-volume", "100")), sound: Number(store.get("rollandtroll-sound-volume", "100")) };
+for (const kind of ["music", "sound"]) if (!(volume[kind] >= 0 && volume[kind] <= 100)) volume[kind] = 100;
+setMusicVolume(volume.music / 100);
+setSoundVolume(volume.sound / 100);
 const pace = () => (state.fast ? 0.4 : 1);
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 // Animations hold still while the pause menu or a page opened from it is showing.
@@ -87,7 +92,7 @@ function drawLayer() {
   const back = `<button class="chip-button" data-action="layer-back">${layerStack.length > 1 ? "Back" : "Close"}</button>`;
   if (kind === "pause") {
     layer.innerHTML = `<div class="sheet small" role="dialog" aria-modal="true" aria-label="Game menu"><h2>Paused</h2>
-      <div class="sheet-buttons">${speedButton()}<button class="chip-button" data-action="faces" aria-label="Dice faces: ${diceFaces()}">Dice faces: ${diceFaces()}</button></div>
+      <div class="sheet-buttons">${speedButton()}<button class="chip-button" data-action="faces" aria-label="Dice faces: ${diceFaces()}">Dice faces: ${diceFaces()}</button></div>${volumeSliders()}
       <button class="big-button" data-action="layer-back">Resume</button>
       <div class="sheet-buttons"><button class="chip-button" data-action="help">How to play</button><button class="chip-button" data-action="credits">Credits</button><button class="chip-button" data-action="quit">Quit to main menu</button></div></div>`;
   } else if (kind.startsWith("card:") || kind.startsWith("space:")) {
@@ -164,6 +169,24 @@ window.addEventListener("keydown", (event) => {
   if (layerStack.length) closeLayer();
   else if (state.view && state.screen !== "final" && state.screen !== "title") openLayer("pause");
 });
+
+function volumeSliders() {
+  const slider = (kind, label) => `<label class="volume"><span>${label}</span><input type="range" min="0" max="100" step="5" value="${volume[kind]}" data-volume="${kind}" aria-label="${label}" /><output>${volume[kind]}</output></label>`;
+  return `<div class="volumes">${slider("music", "Music volume")}${slider("sound", "Effects volume")}</div>`;
+}
+
+function onVolume(event) {
+  const kind = event.target.dataset?.volume;
+  if (!kind) return;
+  volume[kind] = Number(event.target.value);
+  (kind === "music" ? setMusicVolume : setSoundVolume)(volume[kind] / 100);
+  store.set(`rollandtroll-${kind}-volume`, String(volume[kind]));
+  for (const input of document.querySelectorAll(`[data-volume="${kind}"]`)) { input.value = volume[kind]; input.nextElementSibling.textContent = volume[kind]; }
+  // Letting go of the effects slider plays a sample so the level can be judged.
+  if (event.type === "change" && kind === "sound") sounds.point();
+}
+document.addEventListener("input", onVolume);
+document.addEventListener("change", onVolume);
 
 function speedButton() {
   return `<button class="chip-button" data-action="music" aria-pressed="${state.music}">Music: ${state.music ? "on" : "off"}</button><button class="chip-button" data-action="sound" aria-pressed="${state.sound}">Sound: ${state.sound ? "on" : "off"}</button><button class="chip-button" data-action="speed" aria-pressed="${state.fast}">Speed: ${state.fast ? "fast" : "normal"}</button>`;
@@ -296,7 +319,7 @@ function renderMenu() {
       </div>
       <button class="big-button" data-action="start">Play</button>
       </div>
-      <div class="menu-row"><button class="chip-button" data-action="help">How to play</button><button class="chip-button" data-action="gallery">Meet the racers</button>${speedButton()}<button class="link-button" data-action="credits">Credits</button></div>
+      <div class="menu-row"><button class="chip-button" data-action="help">How to play</button><button class="chip-button" data-action="gallery">Meet the racers</button>${speedButton()}<button class="link-button" data-action="credits">Credits</button></div>${volumeSliders()}
       ${state.error ? `<p class="error" role="alert">${esc(state.error)}</p>` : ""}
     </section>
   </main>`;
@@ -364,10 +387,11 @@ function renderSelect(view) {
   state.beastAt = null;
   state.chomped = new Set();
   state.wildcardWaiting = view.race.wildcardAfter != null;
+  state.lineup = null;
   const me = view.players[0];
   app.innerHTML = `${topbar(view)}<main class="page">
     <header class="page-head"><div><h2>Race ${view.race.number}: ${esc(view.race.title)}</h2>
-      <p>Pick one racer. Each racer runs only once. 1st place earns ${view.race.rewards[0]} points, 2nd earns ${view.race.rewards[1]}.</p></div>${scoreboard(view)}</header>
+      <p>Pick one racer. Each racer runs only once. 1st place earns ${view.race.rewards[0]} points, 2nd earns ${view.race.rewards[1]}.${me.lapDog ? ` ${esc(state.cast.re_runner?.name ?? "Lap Dog")} runs again beside the racer you pick.` : ""}</p></div>${scoreboard(view)}</header>
     <div class="card-grid hand">${view.hand.map((id) => me.used.includes(id)
       ? cardHtml(id, { extra: "spent", badge: "Already raced" })
       : cardHtml(id, { tag: "button", extra: "pick" })).join("")}</div></main>`;
@@ -442,8 +466,9 @@ function renderLineup(view) {
       lineup.append(row);
     }
     row.classList.toggle("active", seat.idx === state.turn);
-    if (row.dataset.racer !== seat.card) {
-      row.dataset.racer = seat.card;
+    // A trade changes whose colour the row wears.
+    if (row.dataset.racer !== `${seat.card}:${seat.player}`) {
+      row.dataset.racer = `${seat.card}:${seat.player}`;
       row.innerHTML = `<summary><i style="background:${PLAYER_COLORS[seat.player]}"></i>${portrait(seat.card, { face: true })}
       <span><strong>${esc(racer.name)}</strong><small></small></span><em></em></summary>
       <p><b>${esc(racer.power)}.</b> ${esc(racer.summary)} ${esc(racer.details)}</p>`;
@@ -479,11 +504,13 @@ function finalMarkup(view) {
   const winners = ranked.filter((player) => player.score === ranked[0].score);
   const names = winners.map((player) => (player.human ? "You" : player.name));
   const cell = (player, race) => {
-    const row = race.results.find((result) => result.player === player.id);
-    const parts = [];
-    if (row.placing) parts.push(`${row.place === 1 ? "1st" : "2nd"} +${row.placing}`);
-    if (row.bonus) parts.push(`bonus ${row.bonus > 0 ? "+" : "−"}${Math.abs(row.bonus)}`);
-    return `<td>${portrait(row.card, { label: esc(state.cast[row.card].name) })}<span>${esc(state.cast[row.card].name)}</span><small>${parts.join(", ") || "no points"}</small></td>`;
+    // Usually one racer each. Lap Dog gives its player a second one, and a trade can leave someone with another's.
+    return `<td>${race.results.filter((result) => result.player === player.id).map((row) => {
+      const parts = [];
+      if (row.placing) parts.push(`${row.place === 1 ? "1st" : "2nd"} +${row.placing}`);
+      if (row.bonus) parts.push(`bonus ${row.bonus > 0 ? "+" : "−"}${Math.abs(row.bonus)}`);
+      return `${portrait(row.card, { label: esc(state.cast[row.card].name) })}<span>${esc(state.cast[row.card].name)}</span><small>${parts.join(", ") || "no points"}</small>`;
+    }).join('<br class="next-racer">')}</td>`;
   };
   const shared = winners.length > 1;
   const heading = !shared ? (winners[0].human ? "You win!" : `${names[0]} wins`) : `${names.slice(0, -1).join(", ")} and ${names.at(-1)} win!`;
@@ -628,13 +655,16 @@ function trayHtml(view, choices = null) {
     const owner = shared || !seat ? "" : `<span class="tray-name">${portrait(seat.card, { face: true })}${esc(state.cast[seat.card].name)}</span>`;
     const tag = tray.tags[index] ? `<span class="tray-tag">${esc(tray.tags[index])}</span>` : "";
     const inner = `${dieHtml(die.value, shared ? (index % 6) + 1 : (seat?.player ?? index) % 6 + 1)}${owner}${tag}`;
-    const answer = choices?.[die.value];
+    const answer = die.void ? null : choices?.[die.value];
     return answer != null ? `<button class="tray-die ${mark}" data-decision="${esc(answer)}" aria-label="Move ${die.value}">${inner}</button>`
       : `<span class="tray-die ${mark}">${inner}</span>`;
   }).join("")}</div>`;
 }
 
-function openTray(kind, dice, roller = null) { state.tray = { kind, dice, roller, marks: {}, tags: {} }; }
+function openTray(kind, dice, roller = null) {
+  state.tray = { kind, dice, roller, marks: {}, tags: {} };
+  dice.forEach((die, index) => { if (die.void) { state.tray.marks[index] = "void"; state.tray.tags[index] = "Rolled again"; } });
+}
 function closeTray() {
   state.tray = null;
   document.querySelector("#prompt .tray")?.remove();
@@ -645,32 +675,66 @@ function markTray(counting, tag) {
   const tray = state.tray;
   tray.tags = {};
   tray.dice.forEach((die, index) => {
+    // A die that a power threw out never counts. It stays on show, crossed out.
+    if (die.void) { tray.marks[index] = "void"; tray.tags[index] = "Rolled again"; return; }
     tray.marks[index] = counting(die, index) ? "win" : "quiet";
     if (counting(die, index) && tag) tray.tags[index] = tag;
   });
 }
 
 async function playDice(view, frame) {
-  const dice = frame.dice;
-  const values = dice.map((die) => die.value);
-  const name = racerName(view, dice[0].racer);
-  const last = view.pending && frame.seq === view.frameCount - 1; // a question follows at once: do not make them wait
-  if (dice.length === 1 && !(frame.run?.length > 1)) {
-    // One die: the infield die, with a line saying whose it is.
+  // `all` is the whole throw so far. Dice before `fresh` were shown already; a die marked void was thrown out
+  // by a power and is rolled again, so it never counts.
+  const all = frame.dice;
+  if (frame.discard) {
+    // A roll thrown away for a new one: nothing is thrown now, the dice on show are crossed out.
+    if (state.tray && state.tray.kind !== "run" && state.tray.roller === all[0].racer) {
+      state.tray.dice.forEach((die, index) => { die.void = true; state.tray.marks[index] = "void"; state.tray.tags[index] = "Rolled again"; });
+      say(`<p class="status">${esc(frame.text)}</p>${trayHtml(view)}`);
+    } else {
+      closeTray();
+      document.getElementById("die")?.classList.add("void");
+      say(`<p class="status">${esc(frame.text)}</p>`);
+    }
+    addLog(frame.text);
+    state.thrown = null;
+    await wait(1000);
     closeTray();
-    state.thrown = { racer: dice[0].racer };
+    return;
+  }
+  const fresh = frame.fresh ?? 0;
+  const dice = all.filter((die) => !die.void);
+  const values = dice.map((die) => die.value);
+  const out = frame.more ? all[all.length - 1] : null;
+  const name = racerName(view, (out ?? dice[0]).racer);
+  const last = view.pending && frame.seq === view.frameCount - 1; // a question follows at once: do not make them wait
+  const lone = all.length - fresh === 1 && dice.length <= 1 && !(frame.run?.length > 1) && !(state.tray && fresh);
+  document.getElementById("die")?.classList.remove("void");
+  if (lone) {
+    // One die: the infield die, with a line saying whose it is.
+    const die = all[all.length - 1];
+    closeTray();
+    state.thrown = { racer: die.racer };
     say(`<p class="status">${esc(name)} rolls…</p>`);
     sounds.roll();
-    await throwDice([infieldDie()], values, rolling());
-    say(`<p class="status">${esc(name)} rolls ${values[0]}.</p>`);
+    await throwDice([infieldDie()], [die.value], rolling());
+    if (out) {
+      // Thrown out: cross the die, say who did it, and let the new roll follow.
+      document.getElementById("die")?.classList.add("void");
+      say(`<p class="status">${esc(frame.text)}</p>`);
+      addLog(frame.text);
+      await wait(900);
+      return;
+    }
+    say(`<p class="status">${esc(name)} rolls ${die.value}.</p>`);
     // The main roll of the racer whose turn it is gets its own line when the roll resolves.
-    if (dice[0].racer !== frame.turn) { addLog(`${name} rolls ${values[0]}.`); await wait(450); }
+    if (die.racer !== frame.turn) { addLog(`${name} rolls ${die.value}.`); await wait(450); }
     return;
   }
   let opening, result;
   if (frame.showdown) {
     const other = racerName(view, dice[1].racer);
-    openTray("showdown", dice);
+    openTray("showdown", all);
     opening = `${name} calls a showdown with ${other}!`;
     const winner = racerName(view, frame.showdown.winner);
     result = values[0] === values[1] ? `Tie! Ties go to ${winner}, who wins the showdown.` : `${winner} wins the showdown.`;
@@ -682,15 +746,17 @@ async function playDice(view, frame) {
     opening = `${name} rolls again…`;
     result = bust ? `${name} rolls ${values[0]}: the same or lower, so no move.` : `${name} rolls ${values[0]}. Total so far: ${total}.${values[0] === 6 ? " Nothing beats a 6." : ""}`;
     if (bust) state.tray.bust = true;
-  } else if (new Set(dice.map((die) => die.racer)).size === 1) {
-    openTray("six", dice, dice[0].racer);
-    opening = `${name} rolls ${dice.length} dice…`;
+  } else if (new Set(all.map((die) => die.racer)).size === 1) {
+    openTray("six", all, all[0].racer);
+    opening = fresh ? `${name} rolls again…` : `${name} rolls ${all.length} dice…`;
     result = repeats(values).length ? `${name} can move ${repeats(values).sort((one, two) => two - one).join(" or ")}.` : `No repeats, so ${name} does not move.`;
   } else {
-    openTray("each", dice);
-    opening = "Everyone rolls…";
+    openTray("each", all);
+    opening = out ? "The dice roll…" : "Everyone rolls…";
     result = dice.map((die) => `${racerName(view, die.racer)} ${die.value}`).join(", ") + ".";
   }
+  // The die being thrown out is not crossed until it has landed.
+  if (out) { delete state.tray.marks[all.length - 1]; delete state.tray.tags[all.length - 1]; }
   const prompt = document.getElementById("prompt");
   if (prompt) prompt.innerHTML = `<p class="status">${esc(opening)}</p>${trayHtml(view)}`;
   const canvases = [...document.querySelectorAll("#prompt .tray canvas")];
@@ -698,7 +764,19 @@ async function playDice(view, frame) {
   if (state.tray.kind === "run") {
     canvases.slice(0, -1).forEach((canvas, index) => setDie(canvas, frame.run[index]));
     await throwDice(canvases.slice(-1), values, rolling());
-  } else await throwDice(canvases, values, rolling());
+  } else {
+    canvases.slice(0, fresh).forEach((canvas, index) => setDie(canvas, all[index].value));
+    await throwDice(canvases.slice(fresh), all.slice(fresh).map((die) => die.value), rolling());
+  }
+  if (out) {
+    // The throw is not over: cross the die out and wait for the one that replaces it.
+    state.tray.marks[all.length - 1] = "void";
+    state.tray.tags[all.length - 1] = "Rolled again";
+    say(`<p class="status">${esc(frame.text)}</p>${trayHtml(view)}`);
+    addLog(frame.text);
+    await wait(900);
+    return;
+  }
   if (state.tray.kind === "showdown") markTray((die) => die.racer === frame.showdown.winner, "Winner");
   else if (state.tray.kind === "six") markTray((die) => repeats(values).includes(die.value));
   else if (state.tray.bust) markTray(() => false);
@@ -820,6 +898,11 @@ async function playFrame(view, frame) {
     if (frame.board) state.board = frame.board;
     if (svg) drawTiles(svg, view.race, state.board, state.wildcardWaiting);
   }
+  if (frame.lineup) {
+    state.lineup = { race: view.race.number, seats: frame.lineup };
+    view.lineup = frame.lineup;
+    renderLineup(view);
+  }
   if (frame.kind === "beast") return playBeast(view, frame);
   // The loose beast stands where the board last put it (its card appearing, the track being mirrored).
   if (frame.board) state.beastAt = frame.board.beast ?? null;
@@ -837,6 +920,7 @@ async function playFrame(view, frame) {
     // A new turn starts with a clean die, so a question never sits beside the previous racer's number.
     closeTray();
     setDie(infieldDie(), null);
+    document.getElementById("die")?.classList.remove("void");
   }
   if (frame.kind === "power") {
     // The same power firing again straight away is folded into the caption already showing.
@@ -912,7 +996,7 @@ async function playFrame(view, frame) {
     sounds.power(state.chain++);
     document.querySelector(`.seat[data-idx="${frame.racer}"]`)?.classList.add("pulse");
   } else if (frame.kind === "finish") { sounds.finish(); document.querySelector(".board-wrap")?.classList.add("shake"); setTimeout(() => document.querySelector(".board-wrap")?.classList.remove("shake"), 500); }
-  await wait(frame.kind === "power" || frame.kind === "finish" ? 850 : frame.kind === "turn" ? 200 : 500);
+  await wait(frame.kind === "power" || frame.kind === "finish" ? 850 : frame.kind === "trade" ? 1400 : frame.kind === "turn" ? 200 : 500);
 }
 
 function showPending(view) {
@@ -927,7 +1011,7 @@ function showPending(view) {
     // A borrowed power is explained with the card it came from, not the card of the racer using it.
     const racer = state.cast[pending.card] ?? state.cast[seat.card];
     // A question about several dice keeps them on show, and the dice that can be picked are buttons too.
-    const several = pending.dice?.length > 1;
+    const several = pending.dice?.filter((die) => !die.void).length > 1;
     if (several && !state.tray) openTray("six", pending.dice, pending.racer);
     else if (!several && state.tray?.kind !== "run") state.tray = null;
     let choices = null;
@@ -936,6 +1020,8 @@ function showPending(view) {
       choices = Object.fromEntries(pending.options.filter((option) => /^[1-6]$/.test(option.label)).map((option) => [option.label, option.id]));
       if (state.tray) markTray((die) => String(die.value) in choices);
       wording = (option) => (/^[1-6]$/.test(option.label) ? `Move ${option.label}` : option.label);
+    } else if (pending.power === "DuelistDuel") {
+      wording = (option) => (option.label === "Pass" ? "Not now" : option.label);
     } else if (pending.power === "ShowOffGuysWatch") {
       wording = (option) => (option.id === "yes" ? "Roll again" : "Stop and move");
     }
@@ -1059,6 +1145,8 @@ async function sync() {
     state.view = null;
     return renderMenu();
   }
+  // Racers can change hands mid-race. The screen follows the trades it has shown so far, not the ones still to come.
+  if (state.lineup?.race === view.race.number && view.status !== "select") view.lineup = state.lineup.seats;
   state.view = view;
   if (view.status === "error") { state.error = `The game hit a problem: ${view.error}`; state.view = null; return renderMenu(); }
   if (view.status === "finished") return renderFinal(view);
