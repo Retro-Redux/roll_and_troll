@@ -104,11 +104,14 @@ function speedButton() {
 
 // --- screens -----------------------------------------------------------------
 // The first screen. Browsers only allow sound after a click, so the Start button is the one thing that
-// opens the menu and starts the music. Drop a logo at web/assets/logo.png and it appears above the title.
-// Easter egg: clicking the title gives it a random new font and a random new way of moving.
-const TITLE_FONTS = ["", "Shrikhand", "Monoton", "Bungee Shade", "Righteous", "Lobster", "Rye", "Modak", "Fascinate"];
+// opens the menu and starts the music.
+// Easter egg: clicking the title gives it a random new look (the logo or one of the fonts) and a new way of moving.
+// The painted logo is the title's first look. The others are fonts, so the easter egg keeps working.
+const LOGO_LOOK = "logo";
+const TITLE_FONTS = [LOGO_LOOK, "", "Shrikhand", "Monoton", "Bungee Shade", "Righteous", "Lobster", "Rye", "Modak", "Fascinate"];
 const TITLE_MOVES = ["drift", "wave", "swing", "jelly", "pulse", "hop", "twirl"];
 const titleLook = { font: 0, move: 0 };
+let logoMissing = false;
 
 function titleLetters() {
   return [...GAME_NAME].map((letter, index) => {
@@ -122,10 +125,13 @@ function titleLetters() {
 function applyTitleLook() {
   const word = app.querySelector(".title-word");
   if (!word) return;
-  word.style.fontFamily = TITLE_FONTS[titleLook.font] ? `"${TITLE_FONTS[titleLook.font]}", var(--display)` : "";
+  if (logoMissing && TITLE_FONTS[titleLook.font] === LOGO_LOOK) titleLook.font = 1;
+  const font = TITLE_FONTS[titleLook.font];
+  word.classList.toggle("logo-look", font === LOGO_LOOK);
+  word.style.fontFamily = font && font !== LOGO_LOOK ? `"${font}", var(--display)` : "";
   word.dataset.move = TITLE_MOVES[titleLook.move];
   fitTitle();
-  if (TITLE_FONTS[titleLook.font]) document.fonts.load(`40px "${TITLE_FONTS[titleLook.font]}"`).then(fitTitle, () => {});
+  if (font && font !== LOGO_LOOK) document.fonts.load(`40px "${font}"`).then(fitTitle, () => {});
 }
 
 // Some fonts are much wider than others: shrink the title until it fits the screen.
@@ -133,6 +139,7 @@ function fitTitle() {
   const word = app.querySelector(".title-word");
   if (!word) return;
   word.style.fontSize = "";
+  if (word.classList.contains("logo-look")) return;
   const room = window.innerWidth * 0.9;
   if (word.offsetWidth > room) word.style.fontSize = `${parseFloat(getComputedStyle(word).fontSize) * room / word.offsetWidth}px`;
 }
@@ -169,7 +176,7 @@ function climbRainbow() {
 function shuffleTitle() {
   if (!titleCooldown(350)) return;
   const other = (count, current) => (current + 1 + Math.floor(Math.random() * (count - 1))) % count;
-  titleLook.font = other(TITLE_FONTS.length, titleLook.font);
+  do titleLook.font = other(TITLE_FONTS.length, titleLook.font); while (logoMissing && TITLE_FONTS[titleLook.font] === LOGO_LOOK);
   titleLook.move = other(TITLE_MOVES.length, titleLook.move);
   applyTitleLook();
 }
@@ -177,12 +184,10 @@ function shuffleTitle() {
 function renderTitle() {
   state.screen = "title";
   app.innerHTML = `<main class="menu title-screen">
-    <img class="title-logo" src="assets/logo.png" alt="" hidden />
-    <h1><button class="title-word" data-action="title" aria-label="${esc(GAME_NAME)}">${titleLetters()}</button></h1>
+    <h1><button class="title-word" data-action="title" aria-label="${esc(GAME_NAME)}"><img class="title-logo" src="assets/logo.png" alt="" width="1500" height="500" /><span class="title-letters">${titleLetters()}</span></button></h1>
     <p class="title-tag">${esc(TAGLINE)}</p>
     <button class="title-prompt" data-action="enter">Click to start</button></main>`;
-  const logo = app.querySelector(".title-logo");
-  logo.addEventListener("load", () => { logo.hidden = false; app.querySelector(".title-screen").classList.add("has-logo"); });
+  app.querySelector(".title-logo").addEventListener("error", () => { logoMissing = true; applyTitleLook(); });
   applyTitleLook();
   app.querySelector(".title-prompt").focus();
 }
@@ -197,14 +202,16 @@ function renderMenu() {
   state.racers = pickSet(state.racers);
   state.tracks = pickSet(state.tracks);
   // The title follows the racer choice: the first set, the second set, or both under one roof.
-  const heading = state.racers === "second" ? `<h1>${esc(SECOND_SET_NAME)}</h1>`
-    : state.racers === "both" ? `<h1>${esc(GAME_NAME)}</h1><h2 class="menu-subtitle">${esc(SECOND_SET_NAME)}</h2>` : `<h1>${esc(GAME_NAME)}</h1>`;
+  const setNames = { base: GAME_NAME, second: SECOND_SET_NAME, both: MIX_NAME };
+  const logos = { base: "logo.png", second: "logo-second-spin.png", both: "logo-full-troll.png" };
+  const heading = `<h1 class="menu-logo"><img src="assets/${logos[state.racers]}" alt="${esc(setNames[state.racers])}" width="1500" height="500" /></h1>`;
   const racerLabels = { base: GAME_NAME, second: SECOND_SET_NAME, both: MIX_NAME };
   const trackLabels = { base: "First two", second: SECOND_SET_NAME, both: "All four" };
   const trackNotes = { base: "Sunny Sprint and Tangle Trail, two races each.", second: "Wildcard Way and Portal Parade, two races each.", both: "One race on each of the four tracks." };
-  app.innerHTML = `<main class="menu">
+  app.innerHTML = `<main class="menu main-menu">
     <header class="menu-title">${heading}<p>${esc(TAGLINE)}</p></header>
     <section class="menu-panel">
+      <div class="menu-fields">
       <label class="field"><span>Your name</span><input id="name" maxlength="24" placeholder="Player" value="${esc(state.name)}" /></label>
       <div class="field"><span>Computer opponents</span>
         <div class="stepper" role="group" aria-label="Computer opponents">${[1, 2, 3, 4, 5].map((count) => `<button data-opponents="${count}" aria-pressed="${count === state.opponents}">${count}</button>`).join("")}</div>
@@ -221,12 +228,13 @@ function renderMenu() {
         <small class="field-note">${trackNotes[state.tracks]}</small>
       </div>
       <button class="big-button" data-action="start">Play</button>
-      <div class="menu-row"><button class="chip-button" data-action="help">How to play</button><button class="chip-button" data-action="gallery">Meet the racers</button></div>
-      <div class="menu-row">${speedButton()}</div>
-      <div class="menu-row"><button class="link-button" data-action="credits">Credits</button></div>
+      </div>
+      <div class="menu-row"><button class="chip-button" data-action="help">How to play</button><button class="chip-button" data-action="gallery">Meet the racers</button>${speedButton()}<button class="link-button" data-action="credits">Credits</button></div>
       ${state.error ? `<p class="error" role="alert">${esc(state.error)}</p>` : ""}
     </section>
   </main>`;
+  // If a logo file is missing, fall back to the name in text.
+  app.querySelector(".menu-logo img")?.addEventListener("error", (event) => { event.target.parentElement.textContent = setNames[state.racers]; });
 }
 
 // The ribbon and rules box have fixed bounds in the printed frame. Shrink
@@ -297,17 +305,45 @@ function renderSelect(view) {
   fitCards();
 }
 
+// Painted scenery behind each track, and the round scoring chips the game writes numbers onto.
+const BACKDROPS = { Standard: "standard", WildWilds: "wild_wilds", TwistyTwirl: "twisty_twirl", WhirlyWorld: "whirly_world" };
+function chip(kind, value, label = "") {
+  return `<span class="chip chip-${kind}" ${label ? `role="img" aria-label="${esc(label)}"` : 'aria-hidden="true"'}><img src="assets/chips/${kind}.webp" alt="" /><b>${esc(value)}</b></span>`;
+}
+
+// A surprise card is turned over in the middle of the screen, then tucked into the infield so it can be re-read.
+async function showWildcard(frame) {
+  const art = frame.art ? `assets/wildcards/${frame.art}.webp` : "";
+  const show = document.createElement("div");
+  show.className = "wildcard-show";
+  show.innerHTML = `<div class="wild-card"><div class="wild-face wild-back"></div>
+    <div class="wild-face wild-front">${art ? `<img class="wild-art" src="${art}" alt="" />` : ""}<img class="wild-frame" src="assets/cards/wildcard-frame.webp" alt="" />
+      <b class="wild-title">${esc(frame.title)}</b><span class="wild-rule">${esc(frame.rule)}</span></div></div>`;
+  document.body.appendChild(show);
+  for (const label of show.querySelectorAll(".wild-title, .wild-rule")) {
+    for (let step = 0; step < 14 && (label.scrollWidth > label.clientWidth || label.scrollHeight > label.clientHeight); step++) {
+      label.style.fontSize = `${parseFloat(getComputedStyle(label).fontSize) * 0.94}px`;
+    }
+  }
+  sounds.power(4);
+  await wait(4200);
+  show.remove();
+  say(`<div class="wildcard-card">${art ? `<img src="${art}" alt="" />` : ""}<div><small>Wildcard</small><b>${esc(frame.title)}</b><span>${esc(frame.rule)}</span></div></div>`);
+}
+
 function renderRace(view) {
   state.screen = `race-${view.race.number}`;
-  app.innerHTML = `${topbar(view)}<main class="race">
+  app.innerHTML = `${topbar(view)}<main class="race" style="background-image:url('assets/boards/${BACKDROPS[view.race.track] ?? "standard"}.webp')">
     <section class="table">
       <div class="board-wrap">${boardSvg(view.race)}
         <div class="infield-ui">
           <div class="infield-head"><h2>Race ${view.race.number}: ${esc(view.race.title)}</h2>
-            <span class="rewards"><img src="assets/chips/gold-trophy-${view.race.rewards[0]}.svg" alt="1st place: ${view.race.rewards[0]} points" /><img src="assets/chips/silver-rosette-${view.race.rewards[1]}.svg" alt="2nd place: ${view.race.rewards[1]} points" /></span></div>
-          <div class="infield-body"><div class="die" id="die">${dieFace(null)}</div><div class="prompt" id="prompt" aria-live="polite"></div></div>
+            <span class="rewards">${chip("gold", view.race.rewards[0], `1st place: ${view.race.rewards[0]} points`)}${chip("silver", view.race.rewards[1], `2nd place: ${view.race.rewards[1]} points`)}</span></div>
+          <div class="infield-body"><div class="die" id="die">${dieFace(null)}</div></div>
         </div>
       </div>
+      <!-- Everything to read or answer sits under the track, where it has room and is never clipped. -->
+      <div class="console"><div class="prompt" id="prompt" aria-live="polite"></div></div>
     </section>
     <aside class="side">
       <div class="lineup" id="lineup"></div>
@@ -399,9 +435,7 @@ async function playFrame(view, frame) {
     state.shown = frame.racers;
     draw(view, frame.racers, state.turn);
     addLog(frame.text);
-    say(`<div class="wildcard-card"><small>Wildcard</small><b>${esc(frame.title)}</b><span>${esc(frame.rule)}</span></div>`);
-    sounds.power(4);
-    await wait(3200);
+    await showWildcard(frame);
     return;
   }
   if (frame.kind === "turn") { state.turn = frame.racer; state.roll = null; state.chain = 0; state.lastPower = null; }
@@ -504,8 +538,8 @@ async function showPodium(view) {
   for (const result of ordered) {
     const slot = overlay.querySelector(`[data-player="${result.player}"] .podium-points`);
     const awards = [];
-    if (result.placing) awards.push(`${result.place === 1 ? "1st place" : "2nd place"} +${result.placing}`);
-    if (result.bonus) awards.push(`Bonus ${result.bonus > 0 ? "+" : "−"}${Math.abs(result.bonus)}`);
+    if (result.placing) awards.push(`${chip(result.place === 1 ? "gold" : "silver", result.placing)}${result.place === 1 ? "1st place" : "2nd place"} +${result.placing}`);
+    if (result.bonus) awards.push(`${chip("bonus", Math.abs(result.bonus))}Bonus ${result.bonus > 0 ? "+" : "−"}${Math.abs(result.bonus)}`);
     for (const award of awards) {
       slot.insertAdjacentHTML("beforeend", `<em>${award}</em>`);
       sounds.point();

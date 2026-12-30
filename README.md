@@ -75,3 +75,5 @@ running local game to check all 36 cards and the playback controls.
 node tools/test_portraits.cjs http://localhost:8000 chromium
 node tools/test_portraits.cjs http://localhost:8000 firefox
 ```
+
+Painted art lives under `web/assets`: `logo*.png` (title and menu), `boards/` (one backdrop per track), `tiles/` (board space icons), `chips/` (scoring chips), `cards/` and `wildcards/` (card frames and the surprise card pictures). The game writes all numbers, names and rules text on top of the art.

@@ -217,10 +217,19 @@ button.card:hover, button.card:focus-visible { transform: translateY(-10px) rota
 @font-face { font-family: "Fascinate"; src: url("assets/fonts/fascinate.woff2") format("woff2"); font-display: swap; }
 .title-screen { place-items: center; gap: 18px; color: #fff; text-align: center; }
 .title-screen h1 { margin: 0; }
-.title-logo { width: min(720px, 86vw); max-height: 45vh; object-fit: contain; filter: drop-shadow(0 12px 0 #0005); --lift: 10px; --lean: 1.6deg; animation: drift-y 2.9s ease-in-out infinite alternate, drift-tilt 4.3s ease-in-out infinite alternate; }
 .title-word { padding: 0 .1em; border: 0; background: none; color: #fff; cursor: pointer; font-family: var(--display); font-size: clamp(3.5rem, 13vw, 9rem); font-weight: 400; line-height: 1.1; -webkit-text-stroke: 4px var(--ink); paint-order: stroke fill; text-shadow: 0 9px 0 var(--ink); white-space: nowrap; }
 .title-word:focus-visible { outline: 4px dashed #fff; outline-offset: 8px; border-radius: 16px; }
-.has-logo .title-word { font-size: clamp(2rem, 6vw, 4rem); -webkit-text-stroke-width: 3px; text-shadow: 0 5px 0 var(--ink); }
+/* The title is either the painted logo or the name set in a font; the easter egg swaps between them. */
+.title-logo { display: none; width: min(820px, 88vw); height: auto; max-height: 46vh; object-fit: contain; filter: drop-shadow(0 10px 0 #0005); --lift: 10px; --lean: 1.6deg; }
+.title-word.logo-look .title-logo { display: block; }
+.title-word.logo-look .title-letters { display: none; }
+.title-word[data-move="drift"] .title-logo { animation: drift-y 2.9s ease-in-out infinite alternate, drift-tilt 4.3s ease-in-out infinite alternate; }
+.title-word[data-move="wave"] .title-logo { animation: move-wave 1.9s ease-in-out infinite; }
+.title-word[data-move="swing"] .title-logo { transform-origin: 50% 0; --lean: 3deg; animation: drift-tilt 2.4s ease-in-out infinite alternate; }
+.title-word[data-move="jelly"] .title-logo { transform-origin: 50% 100%; animation: move-jelly 1.6s ease-in-out infinite; }
+.title-word[data-move="pulse"] .title-logo { animation: move-pulse 2.2s ease-in-out infinite alternate; }
+.title-word[data-move="hop"] .title-logo { animation: move-hop 2.4s cubic-bezier(.3, 0, .3, 1) infinite; }
+.title-word[data-move="twirl"] .title-logo { animation: move-twirl 3.8s ease-in-out infinite; }
 .title-word i { display: inline-block; font-style: normal; --step: calc(var(--n) * -0.13s); }
 .title-word[data-move="drift"] i { animation: drift-y var(--bob) ease-in-out var(--wait) infinite alternate, drift-tilt var(--tilt) ease-in-out var(--wait) infinite alternate; }
 .title-word[data-move="wave"] i { animation: move-wave 1.5s ease-in-out var(--step) infinite; }
@@ -307,3 +316,63 @@ button.card:hover, button.card:focus-visible { transform: translateY(-10px) rota
 @keyframes wildcard-in { from { transform: scale(.6) rotate(-4deg); opacity: 0; } }
 .status .note { color: #7a1fd1; }
 .help-sub { margin-top: 14px; }
+
+/* --- approved art: logos, chips, board icons, backdrops, surprise cards ------------------------- */
+.menu-logo { margin: 0; font-family: var(--display); font-size: clamp(3rem, 10vw, 6.5rem); line-height: .95; }
+.menu-logo img { display: block; width: min(600px, 86vw); height: auto; margin: 0 auto; filter: drop-shadow(0 8px 0 #0005); }
+.chip { position: relative; display: inline-grid; place-items: center; width: clamp(38px, 4.6vw, 62px); aspect-ratio: 1; container-type: inline-size; vertical-align: middle; }
+.chip img { width: 100%; height: 100%; }
+.chip b { position: absolute; left: 0; right: 0; top: 41%; translate: 0 -50%; text-align: center; color: var(--ink); font: 900 34cqw/1 "Trebuchet MS", sans-serif; }
+.chip-silver b { top: 44%; }
+.chip-bonus b { top: 53%; color: #fff; -webkit-text-stroke: 1px var(--ink); paint-order: stroke fill; }
+.rewards { display: flex; gap: 6px; }
+.podium-points em { display: inline-flex; align-items: center; gap: 5px; }
+.podium-points .chip { width: 30px; }
+.tile-icon, .beast-mark { pointer-events: none; }
+.tile-num { font-size: 22px; stroke: #fff7e0; stroke-width: 3px; paint-order: stroke fill; }
+.tile-num.portal { stroke: var(--ink); stroke-width: 4px; font-size: 24px; }
+.tile-sub { fill: #fff; stroke: var(--ink); stroke-width: 3.5px; paint-order: stroke fill; font-size: 14px; }
+.tile-mark.start { fill: var(--ink); stroke: #fff7e0; stroke-width: 4px; }
+.tile-mark.finish { fill: var(--yellow); stroke: var(--ink); stroke-width: 4px; }
+/* The scenery is painted along the bottom of each backdrop; the top stays dark so the board reads clearly. */
+.race { min-height: calc(100vh - 58px); background: var(--purple) center bottom / cover no-repeat; }
+.wildcard-show { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; padding: 16px; background: #1b1b2fcc; perspective: 1600px; animation: wild-dim .3s ease-out; }
+.wild-card { position: relative; width: min(900px, 94vw, 125vh); aspect-ratio: 7 / 5; container-type: inline-size; transform-style: preserve-3d; animation: wild-flip 1.1s cubic-bezier(.3, 1.2, .5, 1) both; filter: drop-shadow(0 14px 0 #0007); }
+.wild-face { position: absolute; inset: 0; border-radius: 3.2cqw; overflow: hidden; backface-visibility: hidden; }
+.wild-back { background: url("assets/cards/wildcard-back.webp") center / cover; transform: rotateY(180deg); }
+.wild-front { background: var(--ink); }
+.wild-art { position: absolute; left: 7.14%; top: 10%; width: 57.2%; aspect-ratio: 1; }
+.wild-frame { position: absolute; inset: 0; width: 100%; height: 100%; }
+.wild-title, .wild-rule { position: absolute; display: grid; place-items: center; overflow: hidden; color: #120c0a; text-align: center; }
+.wild-title { left: 71.4%; width: 18.6%; top: 11%; height: 10.8%; font: 2.7cqw/1 Shrikhand, var(--display); white-space: nowrap; }
+.wild-rule { left: 69.2%; width: 23%; top: 30%; height: 55.5%; font: bold 2.35cqw/1.22 Arial, sans-serif; text-wrap: balance; }
+@keyframes wild-flip { from { transform: rotateY(180deg) scale(.55); } 45% { transform: rotateY(180deg) scale(1); } to { transform: rotateY(0) scale(1); } }
+@keyframes wild-dim { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .wild-card, .wildcard-show { animation: none; } }
+.wildcard-card { display: flex; gap: 12px; align-items: center; }
+.wildcard-card img { flex: none; width: clamp(54px, 7vw, 96px); aspect-ratio: 1; border: 3px solid #fff7e0; border-radius: 10px; }
+.wildcard-card div { display: grid; gap: 4px; }
+.help-wild { display: flex; align-items: center; gap: 8px; }
+.help-wild img { width: 44px; height: 44px; border: 2px solid var(--ink); border-radius: 8px; }
+
+/* --- layout: widescreen menu, info under the track, steady backdrops ----------------------------- */
+.main-menu { padding: 18px 20px; gap: 14px; }
+.main-menu .menu-logo img { width: auto; max-width: min(560px, 86vw); height: min(24vh, 190px); object-fit: contain; }
+.main-menu .menu-title p { margin-top: 6px; }
+.main-menu .menu-panel { width: min(940px, 100%); padding: 20px 24px; gap: 14px; }
+.menu-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 28px; align-items: start; }
+/* Rows: name and opponents, then racers and tracks, then how racers are handed out beside Play. */
+.menu-fields > :nth-child(3) { order: 3; } .menu-fields > :nth-child(4) { order: 1; } .menu-fields > :nth-child(5) { order: 2; } .menu-fields > :nth-child(-n+2) { order: 0; }
+.menu-fields .big-button { order: 4; align-self: end; width: 100%; }
+.main-menu .menu-row { align-items: center; }
+@media (max-width: 760px) { .menu-fields { grid-template-columns: 1fr; } .menu-fields > * { order: 0 !important; } }
+@media (max-height: 720px) and (min-width: 761px) { .main-menu .menu-logo img { height: 17vh; } .main-menu .field input, .main-menu .stepper button { min-height: 40px; } .main-menu .menu-panel { padding: 14px 20px; gap: 10px; } }
+/* The backdrop is pinned to the window, at its own proportions, so it never stretches when the page grows. */
+.race { background-attachment: fixed; }
+.infield-body { justify-content: center; }
+.infield-body .die { width: clamp(60px, 9vw, 128px); }
+.console { margin-top: 14px; min-height: 104px; padding: 14px 20px; display: flex; align-items: center; border: 4px solid var(--ink); border-radius: 22px; background: var(--paper); color: var(--ink); box-shadow: 0 6px 0 #0006; }
+.console .prompt { max-height: none; overflow: visible; }
+.console .status { font-size: clamp(1rem, 1.5vw, 1.25rem); }
+.console .choices { gap: 10px; }
+.console .choice { min-height: 48px; font-size: 1.05rem; }

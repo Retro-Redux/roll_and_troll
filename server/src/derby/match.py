@@ -59,6 +59,17 @@ WILDCARDS = {
     "Season Finale": ("Encore", "When the race ends, the top two race each other again from the second corner to settle 1st and 2nd."),
     "Fans Demand Chaos": ("Double Feature", "Two more cards are turned over, one after the other."),
 }
+
+
+def wildcard_art(engine_name: str) -> str:
+    """File name of a surprise card's picture under web/assets/wildcards."""
+    return engine_name.lower().replace(" ", "_")
+
+
+def wildcard_list() -> list[dict[str, str]]:
+    return [{"title": title, "rule": rule, "art": wildcard_art(name)} for name, (title, rule) in WILDCARDS.items()]
+
+
 ABILITY_CARDS = {ability: card_id(engine_name) for engine_name, abilities in RACER_ABILITIES.items()
                  for ability in abilities if engine_name in ENGINE_NAMES}
 HAND_SIZE = 5
@@ -480,9 +491,11 @@ class Match:
         self._flush_dice()
         drawn = engine.state.board.twists
         while self._wildcards_shown < len(drawn):
-            title, rule = WILDCARDS.get(drawn[self._wildcards_shown], (drawn[self._wildcards_shown], ""))
+            name = drawn[self._wildcards_shown]
+            title, rule = WILDCARDS.get(name, (name, ""))
             self._wildcards_shown += 1
-            self._frame("wildcard", text=f"Wildcard: {title}. {rule}", force=True, title=title, rule=rule)
+            self._frame("wildcard", text=f"Wildcard: {title}. {rule}", force=True, title=title, rule=rule,
+                        art=wildcard_art(name))
         if kind == "TurnStartEvent":
             self._frame("turn", text=f"{self._name(target)}'s turn.", force=True, racer=target)
         elif kind == "RollResultEvent":
@@ -528,6 +541,7 @@ class Match:
                 "status": self.status,
                 "error": self.error,
                 "race": {"number": self.race_index + 1, "of": len(self.races), "title": race["title"],
+                         "track": race["track"],
                          "rewards": list(race["rewards"]), "length": board.length, "tiles": tiles,
                          "secondCorner": board.second_turn, "wildcardAfter": board.twist_after_tile},
                 "sets": {"racers": self.racer_set, "tracks": self.track_set},

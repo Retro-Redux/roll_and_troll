@@ -12,7 +12,7 @@ import json
 from typing import Any
 
 from derby.cast import CAST
-from derby.match import WILDCARDS, Match
+from derby.match import Match, wildcard_list
 
 
 class NeedInput(Exception):
@@ -126,7 +126,7 @@ def handle(method: str, path: str, body: str = "") -> str:
             result: Any = {racer_id: {key: entry[key] for key in ("name", "power", "summary", "details", "set")}
                            for racer_id, entry in CAST.items()}
         elif parts == ["wildcards"]:
-            result = [{"title": title, "rule": rule} for title, rule in WILDCARDS.values()]
+            result = wildcard_list()
         elif parts == ["match"]:
             _matches.clear()  # one game at a time in the browser
             match = LocalMatch(str(data.get("name") or "Player").strip()[:24], int(data.get("opponents", 3)),
