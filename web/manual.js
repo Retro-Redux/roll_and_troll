@@ -12,8 +12,22 @@ const HAND_SIZE = 4;
 const DRAFT_PICKS = 2;
 const STALL_ROUNDS = 40;
 
-// Painted pages that have arrived. A page listed here shows web/assets/manual/<id>.webp in place of its stand-in picture.
-const PAINTED = new Set([]);
+// The approved paintings in web/assets/manual, by page id: what each one shows, for people who cannot see it.
+const PAINTED = {
+  cover: "Six racers charge toward you along a rainbow track that spirals away behind them, with two dice tumbling overhead.",
+  chaos: "A racer blasts ahead on a shower of sparks, another charges head down through a traffic cone, and a third sneaks along behind.",
+  roll: "A die showing four bounces along a rainbow track, leaving four marks, and a snail hops after it.",
+  powers: "Three comic panels: a racer slips over a puddle, a metronome strides past a forgotten die, and a jar of molasses leaves a sticky trail that holds another racer's feet.",
+  "four-races": "Four finish flags, each bigger than the last, and two racers leaping with a gold trophy between them.",
+  setup: "A racer unrolls a small rainbow track like a carpet beside a die, a trophy chip and a few cards.",
+  race: "Two racers stretch for a chequered finish ribbon.",
+  example: "A thorn bush waits on the left, a puddle slides backwards toward it, and a ram charges away to the right.",
+  final: "A racer on a winner's block lifts a huge gold trophy.",
+  second: "One racer rides out of a purple portal while another disappears into a second one.",
+  odds: "A referee blows a whistle and holds up a card, half buried in paper scrolls.",
+};
+// The flat colour each full-page painting is painted on, for the space around it on screens that are not 16:10.
+const GROUND = { cover: "#6c05be", chaos: "#fc5601", roll: "#03e9e7", powers: "#05d104", "four-races": "#f40291" };
 
 const COLOURS = ["#ff3d7f", "#ff8a1f", "#ffc914", "#3ecf6e", "#19b5fe", "#a45cff"];
 const rainbow = (text) => {
@@ -24,16 +38,16 @@ const name = (cast, id) => esc(cast[id]?.name ?? id);
 const tileIcon = (icon, fill, mark = "") => `<span class="manual-tile" style="background:${fill}"><img src="assets/tiles/${icon}.webp" alt="" />${mark ? `<b>${mark}</b>` : ""}</span>`;
 const die = (face) => `<img class="manual-die" src="assets/dice/die-${face}.webp" alt="A die showing ${face}" />`;
 
-// A stand-in picture built from art the game already has: racers on a bright ground, with props.
-function scene(id, ground, racers, extra = "") {
-  if (PAINTED.has(id)) return `<img class="manual-painted" src="assets/manual/${id}.webp" alt="" />`;
-  return `<div class="manual-scene" style="--ground:${ground}" aria-hidden="true"><div class="manual-cast">${racers.map((racer) => `<span>${portrait(racer)}</span>`).join("")}</div>${extra}</div>`;
-}
+const painting = (id, size) => `<img class="manual-painted" src="assets/manual/${id}.webp" width="${size[0]}" height="${size[1]}" alt="${esc(PAINTED[id])}" decoding="async" />`;
+// The square picture on a rule page.
+const scene = (id) => painting(id, [900, 900]);
 
-// The big picture pages that open the book: one sentence, one scene.
-function panel(id, title, ground, headline, racers, extra = "") {
-  return { id, title, kind: "panel", html: `${scene(id, ground, racers, extra)}<h3 class="manual-headline">${headline}</h3>` };
+// The big picture pages that open the book: one sentence, one painting. The painting is always shown whole.
+// `lede` is what goes with the painting (the sentence, or the cover's logo) and `extra` is anything laid over it.
+function panel(id, title, lede, extra = "") {
+  return { id, title, kind: `panel ${id}`, ground: GROUND[id], html: `${lede}<figure class="manual-plate">${painting(id, [1600, 1000])}</figure>${extra}` };
 }
+const headline = (text) => `<h3 class="manual-headline">${text}</h3>`;
 
 // The rule pages: words on the left, a picture or a diagram on the right.
 function rules(id, title, body, side = "", wide = false) {
@@ -61,15 +75,16 @@ function strip(cast, from, to, standing, caption) {
 
 function pages(cast, wildcards) {
   const racers = Object.entries(cast).sort((a, b) => a[1].name.localeCompare(b[1].name));
-  const quote = (id) => `<blockquote class="manual-bubble">${portrait(id, { face: true })}<p><b>${name(cast, id)}</b> ${esc(cast[id]?.summary ?? "")}</p></blockquote>`;
+  // The powers painting has three panels, left to right, and leaves room under each for that racer's own card text.
+  const caption = (id) => `<li><b>${name(cast, id)}</b> ${esc(cast[id]?.summary ?? "")}</li>`;
   const pointsRows = RACE_POINTS.map(([first, second], race) => `<tr><th>Race ${race + 1}</th><td>${first}</td><td>${second}</td></tr>`).join("");
   return [
-    { id: "cover", title: "Cover", kind: "panel cover", html: `${scene("cover", "#a45cff", ["legs", "banana", "huge_baby", "hare", "mouth"])}
-      <div class="manual-cover"><img src="assets/logo.png" alt="${esc(GAME_NAME)}" /><p>The illustrated manual</p><small>Swipe, or press the arrow keys, to turn the page.</small></div>` },
-    panel("chaos", "A race of pure mischief", "#ff8a1f", `${esc(GAME_NAME)} is a dice race where nothing goes to plan.`, ["rocket_scientist", "centaur", "scoocher"]),
-    panel("roll", "Roll and hop", "#19b5fe", "Roll the die. Hop that many spaces.", ["inchworm"], `<div class="manual-props">${die(4)}</div>`),
-    panel("powers", "Every racer bends the rules", "#3ecf6e", "But every racer has a power that bends the rules.", [], `<div class="manual-bubbles">${quote("banana")}${quote("legs")}${quote("gunk")}</div>`),
-    panel("four-races", "Four races", "#ff3d7f", "Race four times. Whoever has the most points wins.", ["lovable_loser", "magician"], `<div class="manual-props"><img src="assets/ui/trophy.webp" alt="" /></div>`),
+    panel("cover", "Cover", `<div class="manual-cover"><img src="assets/logo.png" alt="${esc(GAME_NAME)}" /><p>The illustrated manual</p>
+      <small><span class="manual-keys">Press the arrow keys, or swipe, to turn the page.</span><span class="manual-touch">Swipe to turn the page.</span></small></div>`),
+    panel("chaos", "A race of pure mischief", headline(`${esc(GAME_NAME)} is a dice race where nothing goes to plan.`)),
+    panel("roll", "Roll and hop", headline("Roll the die. Hop that many spaces.")),
+    panel("powers", "Every racer bends the rules", headline("But every racer has a power that bends the rules."), `<ul class="manual-captions">${caption("banana")}${caption("legs")}${caption("gunk")}</ul>`),
+    panel("four-races", "Four races", headline("Race four times. Whoever has the most points wins.")),
 
     rules("setup", "Set up a match", `
       <p>Everything a table would need is already laid out. You only choose how to play on the main menu.</p>
@@ -81,7 +96,7 @@ function pages(cast, wildcards) {
         <dt>Long races</dt><dd>How many rounds a race may run before it is called. ${STALL_ROUNDS} unless you change it.</dd>
       </dl>
       <p class="help-note">Speed and sound are on the main menu too, and in the Menu during a match.</p>`,
-    scene("setup", "#ffc914", ["coach"], `<div class="manual-props">${die(6)}<img src="assets/chips/gold.webp" alt="" /></div>`)),
+    scene("setup")),
 
     rules("team", "Build your team", `
       <p>Everyone gets <b>${HAND_SIZE} racers</b>, one for each race. Each runs once, so all ${HAND_SIZE} will race.</p>
@@ -98,7 +113,7 @@ function pages(cast, wildcards) {
       <p>Players take turns around the table: roll, move, and watch the powers go off.</p>
       <p>The race ends <b>the moment a second racer reaches the Finish</b>. First and second place score. Everybody else was just there for the mischief.</p>
       <p class="help-note">A roll-off decides who opens the first race. After that, the player whose racer was furthest behind, or knocked out first, opens the next one.</p>`,
-    scene("race", "#19b5fe", ["hare", "skipper"], `<div class="manual-props"><img src="assets/tiles/finish.webp" alt="" /></div>`)),
+    scene("race")),
 
     rules("turn", "Your turn", `
       <div class="help-pair" id="help-turn" tabindex="0">${portrait("alchemist")}<div>
@@ -127,7 +142,7 @@ function pages(cast, wildcards) {
         <li>${name(cast, "banana")} trips any racer that passes. ${name(cast, "centaur")} finished the whole move first, and now trips too.</li>
       </ol>
       <p>One roll, two racers on the floor, and ${name(cast, "baba_yaga")} never moved.</p>`,
-    `${PAINTED.has("example") ? `<img class="manual-painted" src="assets/manual/example.webp" alt="" />` : ""}${strip(cast, 3, 7, { 3: [["baba_yaga"], ["centaur"]], 5: [["banana"]] }, "Before the roll")}${strip(cast, 3, 7, { 3: [["baba_yaga"], ["banana", true]], 7: [["centaur", true]] }, "After it")}`),
+    `${scene("example")}${strip(cast, 3, 7, { 3: [["baba_yaga"], ["centaur"]], 5: [["banana"]] }, "Before the roll")}${strip(cast, 3, 7, { 3: [["baba_yaga"], ["banana", true]], 7: [["centaur", true]] }, "After it")}`),
 
     rules("after", "After the race", `
       <p>First place takes the trophy and second place takes the rosette. The points on them grow as the match goes on.</p>
@@ -139,7 +154,7 @@ function pages(cast, wildcards) {
       <p>When the fourth race ends, the match is over. <b>Whoever has the most points wins.</b></p>
       <p>If the top scores are tied, the win is shared. Celebrate together.</p>
       <p>The final screen counts every player's points race by race, so you can see where the match was won.</p>`,
-    scene("final", "#ffc914", ["cheerleader"], `<div class="manual-props"><img src="assets/ui/trophy.webp" alt="" /></div>`)),
+    scene("final")),
 
     rules("track", "The track", `
       <p>The track runs once around the board from Start to Finish. Any number of racers can share a space.</p>
@@ -162,7 +177,7 @@ function pages(cast, wildcards) {
       </dl>
       <p>With every track switched on, a match visits ${esc(TRACKS.sunny)}, ${esc(TRACKS.tangle)}, ${esc(TRACKS.wildcard)} and ${esc(TRACKS.portal)}, in that order.</p>
       <p class="help-note">Points travel with your racers: powers that count or take a player's points use your score in the match so far.</p>`,
-    scene("second", "#3ecf6e", ["hog_knight", "penguin"], `<div class="manual-props"><img src="assets/tiles/portal.webp" alt="" /></div>`)),
+    scene("second")),
 
     rules("wildcards", "The wildcards", `
       <p>One of these turns over in every race on ${esc(TRACKS.wildcard)}. Nobody knows which until it happens.</p>
@@ -189,7 +204,7 @@ function pages(cast, wildcards) {
         <li><b>A race that runs too long is called.</b> When it reaches the round limit set on the main menu, the racers furthest along take the open places. You are warned when 10, 5, 2 and 1 rounds are left.</li>
       </ul>
       <p class="help-note">During a race, click a racer in the list beside the track to read its power and its notes.</p>`,
-    scene("odds", "#ff8a1f", ["stickler"])),
+    scene("odds")),
 
     rules("notes", "Racer notes", `
       <p>The fine print for every racer: timing, limits and how it behaves with others.</p>
@@ -214,7 +229,7 @@ export function manualHtml(cast, wildcards = [], closeLabel = "Close") {
       <button class="chip-button" data-action="layer-back">${esc(closeLabel)}</button>
     </header>
     <div class="manual-view">
-      <div class="manual-track">${book.map((page, index) => `<section class="manual-page ${page.kind}" data-page="${page.id}" aria-label="Page ${index + 1}: ${esc(page.title)}">${page.html}</section>`).join("")}</div>
+      <div class="manual-track">${book.map((page, index) => `<section class="manual-page ${page.kind}" data-page="${page.id}"${page.ground ? ` style="--ground:${page.ground}"` : ""} aria-label="Page ${index + 1}: ${esc(page.title)}">${page.html}</section>`).join("")}</div>
       <nav class="manual-index" id="manual-index" aria-label="Contents" hidden><ol>${book.map((page, index) => `<li><button data-goto="${index}"><small>${index + 1}</small>${esc(page.title)}</button></li>`).join("")}</ol></nav>
     </div>
     <footer class="manual-foot">

@@ -550,10 +550,11 @@ button.tray-die:disabled { cursor: default; opacity: .6; }
 .volume input { width: 130px; height: 24px; accent-color: var(--pink); cursor: pointer; }
 .volume output { min-width: 2.2em; text-align: right; font-variant-numeric: tabular-nums; opacity: .75; }
 
-/* The illustrated manual (How to play): a book of pages that slide sideways. */
-.manual { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; width: min(1120px, 100%); height: min(740px, 100%); border: 4px solid var(--cream); border-radius: 26px; background: var(--ink); color: var(--cream); box-shadow: 0 10px 0 #0008; overflow: hidden; outline: none; }
+/* The illustrated manual (How to play): a book of pages that slide sideways.
+   On a desk the page area is 16:10, the shape of the full-page paintings, so each fills its page uncropped. */
+.manual { --bars: 124px; display: grid; grid-template-rows: auto auto auto; width: min(1120px, 100%, (100vh - 32px - var(--bars)) * 1.6); border: 4px solid var(--cream); border-radius: 26px; background: var(--ink); color: var(--cream); box-shadow: 0 10px 0 #0008; overflow: hidden; outline: none; }
 .manual-bar, .manual-foot { display: flex; align-items: center; gap: 12px; padding: 10px 14px; }
-.manual-bar h2 { flex: 1; font-family: var(--display); font-size: 1.3rem; }
+.manual-bar h2 { flex: 1; font-family: var(--display); font-size: clamp(1rem, 4.4vw, 1.3rem); white-space: nowrap; }
 .manual-count { font-weight: 800; font-variant-numeric: tabular-nums; opacity: .8; }
 .manual-icon { display: grid; place-items: center; width: 42px; height: 42px; padding: 0; border: 3px solid var(--cream); border-radius: 50%; background: none; color: var(--cream); }
 .manual-icon:hover:not([aria-disabled="true"]), .manual-icon[aria-expanded="true"] { background: var(--yellow); border-color: var(--yellow); color: var(--ink); }
@@ -562,34 +563,26 @@ button.tray-die:disabled { cursor: default; opacity: .6; }
 .manual-progress { flex: 1; height: 8px; border-radius: 999px; background: #fff2; overflow: hidden; }
 .manual-progress i { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--pink), var(--orange), var(--yellow), var(--green), var(--blue), #a45cff); background-size: 1000px 100%; transition: width .35s; }
 .manual-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-.manual-view { position: relative; overflow: hidden; touch-action: pan-y; }
+.manual-view { position: relative; aspect-ratio: 16 / 10; min-height: 0; overflow: hidden; touch-action: pan-y; }
 .manual-track { display: flex; height: 100%; will-change: transform; }
 .manual-page { position: relative; flex: 0 0 100%; min-width: 0; height: 100%; overflow-y: auto; overscroll-behavior: contain; }
 
-/* Picture pages */
-.manual-page.panel { display: grid; overflow: hidden; }
-.manual-page.panel > * { grid-area: 1 / 1; }
-.manual-painted { width: 100%; height: 100%; object-fit: cover; }
-.manual-scene { position: relative; width: 100%; height: 100%; overflow: hidden;
-  background: linear-gradient(#0000 78%, var(--ink) 78% 80%, var(--pink) 80% 85%, var(--yellow) 85% 90%, var(--blue) 90% 95%, var(--green) 95%), radial-gradient(circle at 78% 30%, #fff5 0 9%, #fff3 9% 18%, #fff2 18% 27%, #0000 27%), var(--ground); }
-.manual-cast { position: absolute; inset: auto 3% 21.5%; display: flex; justify-content: center; align-items: flex-end; gap: 2%; }
-.manual-cast span { flex: 0 1 clamp(84px, 24%, 250px); aspect-ratio: 1; min-width: 0; border: 4px solid var(--ink); border-radius: 14%; overflow: hidden; box-shadow: 0 6px 0 #1b1b2f66; rotate: -3deg; }
-.manual-cast span:nth-child(even) { rotate: 3deg; translate: 0 -6%; }
-.manual-cast .portrait { width: 100%; height: 100%; }
-.manual-props { position: absolute; right: 6%; top: 34%; display: flex; gap: 14px; align-items: center; }
-.manual-props img { width: clamp(70px, 13vw, 150px); height: auto; rotate: 8deg; filter: drop-shadow(0 6px 0 #1b1b2f55); }
-.manual-headline { align-self: start; justify-self: start; z-index: 1; max-width: min(62%, 560px); margin: 3.5% 4%; padding: 14px 22px; border: 4px solid var(--ink); border-radius: 18px; background: var(--cream); color: var(--ink); box-shadow: 0 6px 0 var(--ink); font-family: var(--display); font-style: italic; font-size: clamp(1.35rem, 3.4vw, 2.5rem); line-height: 1.08; }
-.manual-cover { z-index: 1; align-self: start; display: grid; justify-items: center; gap: 8px; padding: 4% 5% 0; text-align: center; }
-.manual-cover img { width: min(560px, 74%); height: auto; filter: drop-shadow(0 6px 0 var(--ink)); }
-.manual-cover p { padding: 6px 20px; border-radius: 999px; background: var(--ink); font-family: var(--display); font-size: clamp(1.1rem, 2.4vw, 1.6rem); }
-.manual-cover small { font-weight: 700; color: var(--ink); }
-.cover .manual-cast span { flex-basis: clamp(56px, 14%, 140px); }
-.manual-side .manual-cast span { flex-basis: 46%; }
-.manual-bubbles { position: absolute; inset: 30% 4% 26%; display: grid; grid-template-columns: repeat(3, 1fr); gap: 3%; align-items: center; }
-.manual-bubble { display: grid; justify-items: center; gap: 8px; margin: 0; }
-.manual-bubble .portrait { width: min(120px, 60%); height: auto; aspect-ratio: 1; border: 4px solid var(--ink); border-radius: 50%; background: var(--cream); }
-.manual-bubble p { margin: 0; padding: 10px 14px; border: 3px solid var(--ink); border-radius: 16px; background: #fff; color: var(--ink); font-size: clamp(.82rem, 1.5vw, 1rem); line-height: 1.3; text-align: center; }
-.manual-bubble p b { display: block; font-family: var(--display); }
+/* Picture pages. The painting is never cropped: where the page is not 16:10 its ground colour fills the rest. */
+.manual-page.panel { display: grid; overflow: hidden; background: var(--ground); }
+.manual-page.panel > * { grid-area: 1 / 1; min-width: 0; }
+.manual-plate { place-self: center; width: 100%; margin: 0; aspect-ratio: 16 / 10; }
+.manual-plate img { display: block; width: 100%; height: 100%; }
+.manual-headline { align-self: start; justify-self: start; z-index: 1; max-width: min(58%, 560px); margin: 3% 3.5%; padding: 14px 22px; border: 4px solid var(--ink); border-radius: 18px; background: var(--cream); color: var(--ink); box-shadow: 0 6px 0 var(--ink); font-family: var(--display); font-style: italic; font-size: clamp(1.2rem, 3vw, 2.3rem); line-height: 1.08; }
+.manual-cover { z-index: 1; align-self: start; display: grid; justify-items: center; align-content: center; gap: 2.5%; height: 47%; padding: 2.5% 5% 0; text-align: center; }
+.manual-cover img { height: auto; width: auto; max-width: min(520px, 62%); max-height: 100%; min-height: 0; filter: drop-shadow(0 6px 0 var(--ink)); }
+.manual-cover { grid-template-rows: minmax(0, 1fr) auto auto; }
+.manual-cover p { padding: 6px 20px; border-radius: 999px; background: var(--ink); font-family: var(--display); font-size: clamp(1rem, 2.2vw, 1.5rem); }
+.manual-cover small { padding: 3px 12px; border-radius: 999px; background: #1b1b2fb3; color: var(--cream); font-weight: 700; }
+.manual-touch { display: none; }
+@media (pointer: coarse) { .manual-keys { display: none; } .manual-touch { display: inline; } }
+.manual-captions { z-index: 1; align-self: end; display: grid; grid-template-columns: repeat(3, 1fr); gap: 0 4%; align-items: end; margin: 0 2% 2.5%; padding: 0; list-style: none; }
+.manual-captions li { padding: 8px 12px; border: 3px solid var(--ink); border-radius: 14px; background: var(--cream); color: var(--ink); box-shadow: 0 4px 0 var(--ink); font-size: clamp(.8rem, 1.35vw, 1rem); line-height: 1.25; text-align: center; overflow-wrap: anywhere; }
+.manual-captions b { display: block; font-family: var(--display); font-size: 1.1em; }
 
 /* Rule pages */
 .manual-page.rules { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, .8fr); gap: 28px; align-items: center; padding: 22px 34px 26px; font-size: 1.1rem; line-height: 1.5; }
@@ -604,9 +597,8 @@ button.tray-die:disabled { cursor: default; opacity: .6; }
 .manual-page .help-pair { margin-bottom: 10px; }
 .manual-page .help-words dt { color: var(--yellow); }
 .manual-side { display: grid; gap: 14px; justify-items: center; min-width: 0; }
-.manual-side .manual-scene, .manual-side .manual-painted { aspect-ratio: 1; height: auto; border: 4px solid var(--cream); border-radius: 22px; }
-.manual-side .manual-props { top: 12%; right: 8%; }
-.manual-side .manual-props img { width: clamp(48px, 7vw, 84px); }
+.manual-side .manual-painted { display: block; width: min(100%, 340px); height: auto; aspect-ratio: 1; border: 4px solid var(--cream); border-radius: 22px; }
+.manual-page[data-page="example"] .manual-side .manual-painted { width: min(62%, 210px); }
 .manual-roll { display: grid; justify-items: center; gap: 12px; font-family: var(--display); font-size: 1.8rem; color: var(--yellow); }
 .manual-die { width: 96px; height: 96px; }
 .manual-roll .manual-die { width: min(180px, 60%); height: auto; rotate: -8deg; }
@@ -615,7 +607,7 @@ button.tray-die:disabled { cursor: default; opacity: .6; }
 .manual-snake li { display: grid; padding: 8px 12px; border: 3px solid var(--c); border-radius: 999px; text-align: center; line-height: 1.2; }
 .manual-snake li span { font-size: .85rem; opacity: .85; }
 .manual-turn { grid-column: 1 / -1; grid-row: 2; text-align: center; font-weight: 800; color: var(--yellow); }
-.manual-strip { width: 100%; margin: 0; }
+.manual-strip { width: 100%; max-width: 440px; margin: 0; }
 .manual-strip > div { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; }
 .manual-space { position: relative; display: flex; flex-wrap: wrap; align-content: center; justify-content: center; gap: 2px; aspect-ratio: 1; padding: 14px 2px 2px; border: 3px solid var(--cream); border-radius: 10px; background: var(--c); }
 .manual-space small { position: absolute; top: 1px; left: 5px; color: var(--ink); font-weight: 800; font-size: .75rem; }
@@ -648,18 +640,51 @@ button.tray-die:disabled { cursor: default; opacity: .6; }
 @keyframes manual-index { from { translate: -40px 0; opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .manual-index { animation: none; } .manual-progress i { transition: none; } }
 
-@media (max-width: 760px) {
+
+/* Phones and upright tablets: the book fills the screen. A picture page stacks its sentence, the whole painting and
+   anything that goes with it, and scrolls if it must. */
+@media (max-width: 760px), (orientation: portrait) and (max-width: 1000px) {
   #layer:has(.manual) { padding: 0; }
-  .manual { height: 100%; border-width: 0; border-radius: 0; }
+  .manual { width: 100%; height: 100%; grid-template-rows: auto minmax(0, 1fr) auto; border-width: 0; border-radius: 0; }
+  .manual-view { aspect-ratio: auto; }
+  .manual-page.panel { display: flex; flex-direction: column; gap: 18px; padding: 18px 0; overflow-y: auto; }
+  .manual-page.panel > * { flex: none; }
+  /* Centred when there is room, and from the top when the page has to scroll. */
+  .manual-page.panel > :first-child { margin-top: auto; }
+  .manual-page.panel > :last-child { margin-bottom: auto; }
+  .manual-headline { align-self: stretch; max-width: none; margin: 0 16px; font-size: clamp(1.35rem, 5.4vw, 2.4rem); }
+  .manual-cover { height: auto; padding: 0 16px; gap: 10px; grid-template-rows: auto auto auto; }
+  .manual-cover img { max-width: min(520px, 86%); }
+  .manual-captions { grid-template-columns: 1fr; gap: 10px; margin: 0 16px; }
+  .manual-captions li { font-size: 1rem; text-align: left; }
   .manual-page.rules { grid-template-columns: 1fr; align-items: start; gap: 16px; padding: 14px 18px 22px; }
   .manual-side { order: -1; }
-  .manual-side .manual-scene, .manual-side .manual-painted { width: min(240px, 60%); }
-  .manual-headline { max-width: 92%; }
-  .manual-bubbles { grid-template-columns: 1fr; inset: 24% 6% 22%; gap: 8px; }
-  .manual-bubble { grid-template-columns: 56px 1fr; align-items: center; }
-  .manual-bubble .portrait { width: 56px; }
-  .manual-bubble p { text-align: left; }
+  .manual-page[data-page="example"] .manual-side { order: 0; }
+  .manual-side .manual-painted { width: min(62%, 300px); }
   .manual-roll .manual-die { width: 96px; }
+}
+@media (max-width: 420px) { .manual-captions { grid-template-columns: 1fr; } .manual-page.rules { font-size: 1rem; } }
+@media (min-width: 600px) and (orientation: portrait) and (max-width: 1000px) { .manual-captions { grid-template-columns: repeat(3, 1fr); gap: 0 12px; } .manual-captions li { text-align: center; } }
+
+/* A phone on its side: too short to lay words over the painting, so they sit beside it. */
+@media (max-height: 520px) and (min-width: 600px) and (orientation: landscape) {
+  #layer:has(.manual) { padding: 0; }
+  .manual { --bars: 96px; width: 100%; height: 100%; grid-template-rows: auto minmax(0, 1fr) auto; border-width: 0; border-radius: 0; }
+  .manual-bar, .manual-foot { padding: 4px 12px; }
+  .manual-icon { width: 36px; height: 36px; }
+  .manual-view { aspect-ratio: auto; }
+  .manual-page.panel { grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto minmax(0, 1fr); align-items: start; }
+  .manual-page.panel > .manual-plate { grid-area: 1 / 2 / 3 / 3; width: auto; height: 100%; }
+  .manual-page.panel > .manual-headline, .manual-page.panel > .manual-cover { grid-area: 1 / 1; }
+  .manual-page.panel > .manual-captions { grid-area: 2 / 1; align-self: stretch; overflow-y: auto; }
+  .manual-headline { max-width: none; margin: 12px; padding: 10px 14px; font-size: clamp(1rem, 2.6vw, 1.4rem); box-shadow: 0 4px 0 var(--ink); }
+  .manual-cover { height: auto; padding: 12px; gap: 8px; grid-template-rows: auto auto auto; }
+  .manual-cover img { max-width: 100%; max-height: 34vh; }
+  .manual-captions { grid-template-columns: 1fr; gap: 8px; margin: 0 12px 10px; }
+  .manual-captions li { padding: 5px 10px; font-size: .82rem; text-align: left; box-shadow: none; }
+  .manual-page.rules { padding: 12px 20px 16px; font-size: 1rem; align-items: start; }
+  .manual-heading { font-size: 1.8rem; }
+  .manual-side .manual-painted { width: min(100%, 200px); }
 }
 .manual-order { display: grid; gap: 12px; width: 100%; margin: 0; padding: 0; list-style: none; }
 .manual-order li { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border: 3px solid var(--ink); border-radius: 16px; background: var(--c); color: var(--ink); font-family: var(--display); font-size: 1.15rem; line-height: 1.15; }
