@@ -469,7 +469,8 @@ button.tray-die:disabled { cursor: default; opacity: .6; }
 .final .menu-panel.wide { width: min(85vw, 76em); gap: .95em; padding: 1.05em 1.4em 1.35em; overflow: auto; }
 .final .breakdown { font-size: 1em; }
 .final .breakdown th, .final .breakdown td { padding: .55em .4em; }
-.final .breakdown tbody th { font-size: 1.06em; white-space: nowrap; }
+/* A long player name wraps inside its own column instead of squeezing the race columns. */
+.final .breakdown tbody th { max-width: 11em; padding-left: 1.6em; text-indent: -1.25em; font-size: 1.06em; overflow-wrap: anywhere; }
 .final .breakdown thead th { font-size: .85em; }
 .final .breakdown th:last-child { text-align: right; }
 .final .breakdown td small { font-size: .83em; }
