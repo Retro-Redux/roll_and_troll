@@ -85,13 +85,31 @@ async function check(browser) {
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.click('[data-action="menu"]');
   await page.click('[data-action="help"]');
+  // How to play is a book of pages: it opens on the cover, turns with the arrow keys and jumps from the contents.
+  await page.evaluate(() => localStorage.removeItem("rollandtroll-manual-page"));
+  await page.keyboard.press("Escape");
+  await page.click('[data-action="help"]');
+  assert.equal(await page.locator(".manual-count").textContent(), `1 / ${await page.locator(".manual-page").count()}`);
+  await page.keyboard.press("ArrowRight");
+  assert.equal((await page.locator(".manual-count").textContent()).split(" ")[0], "2");
   assert.equal(await page.locator(".help-racers article .portrait").count(), ids.length);
-  for (const host of [page.locator("#help-turn .help-pair"), page.locator(".help-racers article").first()]) {
+  const openPage = async (id) => {
+    await page.click('[data-manual="index"]');
+    await page.click(`.manual-index li:nth-child(${1 + await page.locator(".manual-page").evaluateAll((all, wanted) => all.findIndex((one) => one.dataset.page === wanted), id)}) button`);
+    await page.waitForFunction((wanted) => { const sheet = document.querySelector(`.manual-page[data-page="${wanted}"]`); return !sheet.inert && Math.abs(sheet.getBoundingClientRect().left - sheet.parentElement.parentElement.getBoundingClientRect().left) < 1; }, id);
+  };
+  for (const [id, selector] of [["turn", "#help-turn"], ["notes", ".help-racers article"]]) {
+    await openPage(id);
+    const host = page.locator(selector).first();
     await host.hover();
     await host.locator(moving + "[x]").waitFor({ timeout: 5000 });
     await page.mouse.move(1, 1);
     assert.equal(await page.locator(moving).count(), 0);
   }
+  // The book reopens where it was left.
+  await page.keyboard.press("Escape");
+  await page.click('[data-action="help"]');
+  assert.equal(await page.locator('.manual-page:not([inert])').getAttribute("data-page"), "notes");
   await page.fill(".help-search", "Boomerang");
   const boomerang = page.locator('.help-racers article:visible');
   assert.equal(await boomerang.count(), 1);
@@ -101,7 +119,7 @@ async function check(browser) {
   await page.fill(".help-search", "Tinker");
   assert.equal(await page.locator(".help-racers article:visible").count(), 1);
   await page.keyboard.press("Escape");
-  assert.equal(await page.locator(".sheet:visible").count(), 0);
+  assert.equal(await page.locator(".sheet:visible, .manual:visible").count(), 0);
   await page.click('[data-racers="second"]');
   await page.click('[data-draft="off"]');
   await page.click('[data-action="start"]');

@@ -46,7 +46,7 @@ export function portrait(id, { label, token = false, face = token } = {}) {
 
 export function enablePortraits(root) {
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
-  const selector = ".card, .seat, .piece, .choice, .podium-step, .breakdown td, .team .portrait, .help-pair, .help-racers article";
+  const selector = ".card, .seat, .piece, .choice, .podium-step, .breakdown td, .team .portrait, .help-pair, .help-racers article, .manual-cast span, .manual-bubble";
   let active, timer;
 
   function stop() {

@@ -4,7 +4,8 @@ import { BEAST, boardSvg, chomp, clearMishaps, drawPieces, drawTiles, flipFace, 
 import { setMusic, setMusicVolume, setSound, setSoundVolume, sounds, unlockAudio } from "./audio.js";
 import { dieHtml, diceFaces, repaintDice, setDie, setDiceFaces, throwDice } from "./dice.js";
 import { api } from "./backend.js";
-import { creditsHtml, helpHtml, wireHelp } from "./help.js";
+import { creditsHtml } from "./help.js";
+import { manualHtml, wireManual } from "./manual.js";
 
 const app = document.getElementById("app");
 enablePortraits(document.body);
@@ -98,10 +99,12 @@ function drawLayer() {
   } else if (kind.startsWith("card:") || kind.startsWith("space:")) {
     layer.innerHTML = inspectHtml(kind, back);
     fitCards();
+  } else if (kind === "help") {
+    layer.innerHTML = manualHtml(state.cast, state.wildcards, layerStack.length > 1 ? "Back" : "Close");
+    wireManual(layer);
   } else {
-    layer.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-label="${kind === "help" ? "How to play" : "Credits"}"><div class="sheet-top">${back}</div>
-      <div class="sheet-body">${kind === "help" ? helpHtml(state.cast, state.wildcards) : creditsHtml()}</div></div>`;
-    if (kind === "help") wireHelp(layer);
+    layer.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-label="Credits"><div class="sheet-top">${back}</div>
+      <div class="sheet-body">${creditsHtml()}</div></div>`;
   }
   layer.querySelector(".big-button, .chip-button")?.focus();
 }
