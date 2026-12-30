@@ -344,7 +344,7 @@ function renderMenu() {
 function fitCards() {
   let labels = [...document.querySelectorAll("#app .card-name, #app .card-power, #app .card-text, #layer .card-name, #layer .card-power, #layer .card-text")];
   for (const label of labels) label.style.removeProperty("font-size");
-  for (let step = 1; labels.length && step <= 12; step++) {
+  for (let step = 1; labels.length && step <= 20; step++) {
     labels = labels.filter(el => el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight);
     const sizes = labels.map(el => parseFloat(getComputedStyle(el).fontSize) * 0.96);
     labels.forEach((el, i) => { el.style.fontSize = sizes[i] + "px"; });
