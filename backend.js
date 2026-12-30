@@ -1,0 +1,53 @@
+// Talks to the game engine. With the Python server running (`make run`) requests go to it;
+// on a static host such as GitHub Pages the same engine runs inside the page instead.
+let mode;
+let worker;
+let nextId = 1;
+const waiting = new Map();
+
+async function viaServer(path, options) {
+  const response = await fetch(path.slice(1), options && { method: options.method ?? "POST", headers: { "Content-Type": "application/json" }, body: options.body ? JSON.stringify(options.body) : undefined });
+  if (!response.ok) {
+    const detail = await response.json().catch(() => ({}));
+    throw new Error(detail.detail ?? "Something went wrong.");
+  }
+  return response.json();
+}
+
+function viaWorker(path, options) {
+  if (!worker) {
+    worker = new Worker(new URL("./engine-worker.js", import.meta.url), { type: "module" });
+    worker.onmessage = ({ data }) => {
+      const pending = waiting.get(data.id);
+      waiting.delete(data.id);
+      if (!pending) return;
+      if (data.error) return pending.reject(new Error(data.error));
+      const { status, body } = JSON.parse(data.reply);
+      if (status === 200) pending.resolve(body);
+      else pending.reject(new Error(body.detail ?? "Something went wrong."));
+    };
+    worker.onerror = () => {
+      for (const pending of waiting.values()) pending.reject(new Error("The game engine could not start in this browser."));
+      waiting.clear();
+    };
+  }
+  return new Promise((resolve, reject) => {
+    const id = nextId++;
+    waiting.set(id, { resolve, reject });
+    worker.postMessage({ id, method: options ? options.method ?? "POST" : "GET", path, body: options?.body ? JSON.stringify(options.body) : "" });
+  });
+}
+
+async function detect() {
+  if (location.hostname.endsWith(".github.io")) return "local";
+  try {
+    const response = await fetch("api/cast");
+    if (response.ok && (response.headers.get("content-type") ?? "").includes("json")) return "server";
+  } catch { /* no server: fall through */ }
+  return "local";
+}
+
+export async function api(path, options) {
+  mode ??= await detect();
+  return mode === "server" ? viaServer(path, options) : viaWorker(path, options);
+}
