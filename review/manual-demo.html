@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Roll &amp; Troll manual: review copy</title>
+    <!-- Review only: the manual on its own, without the game. Removed before this branch merges. -->
+    <base href="../web/" />
+    <link rel="stylesheet" href="styles.css" />
+    <style>body { display: grid; place-items: center; } #open { margin: 40vh auto; }</style>
+  </head>
+  <body>
+    <button id="open" class="big-button">Open the manual</button>
+    <div id="layer" hidden></div>
+    <script type="module">
+      import { manualHtml, wireManual } from "./manual.js";
+      import { enablePortraits } from "./portraits.js";
+      const data = await (await fetch("../review/manual-demo-data.json")).json();
+      const layer = document.getElementById("layer");
+      const open = () => { layer.hidden = false; layer.innerHTML = manualHtml(data.cast, data.wildcards); wireManual(layer); layer.querySelector(".chip-button").focus(); };
+      const close = () => { layer.hidden = true; layer.innerHTML = ""; };
+      document.getElementById("open").addEventListener("click", open);
+      layer.addEventListener("click", (event) => { if (event.target.closest('[data-action="layer-back"]')) close(); });
+      window.addEventListener("keydown", (event) => { if (event.key === "Escape") close(); });
+      enablePortraits(document.body);
+      open();
+    </script>
+  </body>
+</html>
