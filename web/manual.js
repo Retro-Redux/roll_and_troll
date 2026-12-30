@@ -73,6 +73,24 @@ function strip(cast, from, to, standing, caption) {
   return `<figure class="manual-strip"><div>${cells}</div><figcaption>${caption}</figcaption></figure>`;
 }
 
+// The racer pages: every racer's card, twelve to a page, without the fine print. A card opens large with its notes.
+// Portraits are put in only when a page is near, so 72 cards cost nothing until they are looked at.
+const CARDS_PER_PAGE = 12;
+function racerPages(cast) {
+  const sets = [["base", `${GAME_NAME} racers`], ["second", `${SECOND_SET_NAME} racers`]];
+  return sets.flatMap(([set, title]) => {
+    const ids = Object.keys(cast).filter((id) => (cast[id].set ?? "base") === set).sort((a, b) => cast[a].name.localeCompare(cast[b].name));
+    const count = Math.ceil(ids.length / CARDS_PER_PAGE);
+    return Array.from({ length: count }, (_, part) => {
+      const shown = ids.slice(part * CARDS_PER_PAGE, (part + 1) * CARDS_PER_PAGE);
+      const label = count > 1 ? `${title}, ${part + 1} of ${count}` : title;
+      return { id: `racers-${set}-${part + 1}`, title: label, kind: "rules wide cards", html: `<h3 class="manual-heading">${rainbow(title)}${count > 1 ? `<small>${part + 1} of ${count}</small>` : ""}</h3>
+        <div class="manual-cards">${shown.map((id) => `<button class="card" data-zoom="${id}" aria-label="${name(cast, id)}: ${esc(cast[id].power)}. ${esc(cast[id].summary)} Open for its notes.">
+          <span class="card-art" data-art="${id}"></span><span class="card-name">${name(cast, id)}</span><span class="card-power">${esc(cast[id].power)}</span><span class="card-text">${esc(cast[id].summary)}</span></button>`).join("")}</div>` };
+    });
+  });
+}
+
 function pages(cast, wildcards) {
   const racers = Object.entries(cast).sort((a, b) => a[1].name.localeCompare(b[1].name));
   // The powers painting has three panels, left to right, and leaves room under each for that racer's own card text.
@@ -206,8 +224,10 @@ function pages(cast, wildcards) {
       <p class="help-note">During a race, click a racer in the list beside the track to read its power and its notes.</p>`,
     scene("odds")),
 
+    ...racerPages(cast),
+
     rules("notes", "Racer notes", `
-      <p>The fine print for every racer: timing, limits and how it behaves with others.</p>
+      <p>The fine print for every racer: timing, limits and how it behaves with others. Search by name, power or any word.</p>
       <input class="help-search" type="search" placeholder="Search racers, powers or words such as trip" aria-label="Search racer notes" />
       <div class="help-racers">${racers.map(([id, racer]) => `<article tabindex="0" data-text="${esc(`${racer.name} ${racer.power} ${racer.summary} ${racer.details}`.toLowerCase())}">
         ${portrait(id)}<div><h4>${esc(racer.name)} <small>${esc(racer.power)}</small></h4><p>${esc(racer.summary)}</p><p class="fine">${esc(racer.details)}</p></div></article>`).join("")}
@@ -230,6 +250,7 @@ export function manualHtml(cast, wildcards = [], closeLabel = "Close") {
     </header>
     <div class="manual-view">
       <div class="manual-track">${book.map((page, index) => `<section class="manual-page ${page.kind}" data-page="${page.id}"${page.ground ? ` style="--ground:${page.ground}"` : ""} aria-label="Page ${index + 1}: ${esc(page.title)}">${page.html}</section>`).join("")}</div>
+      <div class="manual-zoom" role="dialog" aria-modal="true" aria-label="Racer card" hidden></div>
       <nav class="manual-index" id="manual-index" aria-label="Contents" hidden><ol>${book.map((page, index) => `<li><button data-goto="${index}"><small>${index + 1}</small>${esc(page.title)}</button></li>`).join("")}</ol></nav>
     </div>
     <footer class="manual-foot">
@@ -263,8 +284,9 @@ export function settle(from, to, velocity = 0) {
   return frames;
 }
 
-export function wireManual(root) {
+export function wireManual(root, cast = {}) {
   const manual = root.querySelector(".manual");
+  const zoom = manual.querySelector(".manual-zoom");
   const view = manual.querySelector(".manual-view");
   const track = manual.querySelector(".manual-track");
   const sheets = [...track.children];
@@ -289,7 +311,12 @@ export function wireManual(root) {
     place(position);
   }
   function show() {
-    sheets.forEach((sheet, at) => { sheet.inert = at !== current; });
+    sheets.forEach((sheet, at) => {
+      sheet.inert = at !== current;
+      if (Math.abs(at - current) <= 1) for (const art of sheet.querySelectorAll("[data-art]:empty")) art.innerHTML = portrait(art.dataset.art);
+    });
+    // A page that has slid away cannot keep the keyboard, or the arrow keys would stop turning pages.
+    if (manual.isConnected && document.activeElement?.closest?.(".manual-page[inert]")) manual.focus({ preventScroll: true });
     manual.querySelector(".manual-count").textContent = `${current + 1} / ${sheets.length}`;
     manual.querySelector(".manual-progress i").style.width = `${((current + 1) / sheets.length) * 100}%`;
     manual.querySelector('[data-manual="prev"]').setAttribute("aria-disabled", String(current === 0));
@@ -319,10 +346,49 @@ export function wireManual(root) {
     if (open) (index.querySelector("[aria-current]") ?? index.querySelector("button")).focus(); else indexButton.focus();
   }
 
+  // Card text is shrunk until it fits its box, as on the game's own cards.
+  function fitCards() {
+    let labels = [...manual.querySelectorAll(".card-name, .card-power, .card-text")];
+    for (const label of labels) label.style.removeProperty("font-size");
+    for (let step = 1; labels.length && step <= 12; step += 1) {
+      labels = labels.filter((label) => label.scrollWidth > label.clientWidth || label.scrollHeight > label.clientHeight);
+      const sizes = labels.map((label) => parseFloat(getComputedStyle(label).fontSize) * 0.96);
+      labels.forEach((label, at) => { label.style.fontSize = `${sizes[at]}px`; });
+    }
+  }
+  const refit = () => { if (manual.isConnected) fitCards(); else removeEventListener("resize", refit); };
+  addEventListener("resize", refit);
+  document.fonts?.ready.then(refit);
+
+  // A racer's card, large, with its notes.
+  let zoomedFrom = null;
+  function openCard(id, from) {
+    const racer = cast[id];
+    if (!racer) return;
+    zoomedFrom = from;
+    zoom.setAttribute("aria-label", racer.name);
+    zoom.innerHTML = `<div class="manual-zoom-box"><div class="card"><span class="card-art">${portrait(id)}</span><span class="card-name">${esc(racer.name)}</span><span class="card-power">${esc(racer.power)}</span><span class="card-text">${esc(racer.summary)}</span></div>
+      <div class="manual-zoom-text"><h3>${esc(racer.name)}</h3><p><b>${esc(racer.power)}.</b> ${esc(racer.summary)}</p><p class="fine">${esc(racer.details ?? "")}</p><button class="chip-button" data-zoom-close>Back to the racers</button></div></div>`;
+    zoom.hidden = false;
+    fitCards();
+    zoom.querySelector("button").focus();
+  }
+  function closeCard() {
+    if (zoom.hidden) return false;
+    zoom.hidden = true;
+    zoom.innerHTML = "";
+    zoomedFrom?.focus();
+    return true;
+  }
+
   place(current);
   show();
+  fitCards();
 
   manual.addEventListener("click", (event) => {
+    if (event.target.closest("[data-zoom-close]") || event.target === zoom) return void closeCard();
+    const card = event.target.closest("[data-zoom]");
+    if (card) return openCard(card.dataset.zoom, card);
     const button = event.target.closest("[data-manual], [data-goto]");
     if (!button) { if (!index.hidden && !event.target.closest(".manual-index")) toggleIndex(false); return; }
     if (button.dataset.goto) { toggleIndex(false); return go(Number(button.dataset.goto)); }
@@ -330,7 +396,9 @@ export function wireManual(root) {
     go(current + (button.dataset.manual === "next" ? 1 : -1));
   });
   manual.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && closeCard()) return event.stopPropagation();
     if (event.key === "Escape" && !index.hidden) { event.stopPropagation(); return toggleIndex(false); }
+    if (!zoom.hidden) return;
     if (event.target.matches("input")) return;
     const step = { ArrowRight: 1, ArrowLeft: -1, PageDown: 1, PageUp: -1 }[event.key];
     if (step) { event.preventDefault(); go(current + step); }
@@ -341,7 +409,7 @@ export function wireManual(root) {
   // Swiping: the page follows the finger, and letting go throws it with the speed it had.
   let drag = null;
   view.addEventListener("pointerdown", (event) => {
-    if (event.pointerType === "mouse" || !index.hidden || event.target.closest("input, button, a")) return;
+    if (event.pointerType === "mouse" || !index.hidden || !zoom.hidden || event.target.closest("input, a, button:not(.card)")) return;
     drag = { id: event.pointerId, x: event.clientX, y: event.clientY, from: where(), live: false, trail: [] };
   });
   view.addEventListener("pointermove", (event) => {
@@ -382,7 +450,7 @@ export function wireManual(root) {
   // Two-finger sideways scrolling on a trackpad turns one page per gesture.
   let wheelRest = 0;
   view.addEventListener("wheel", (event) => {
-    if (Math.abs(event.deltaX) <= Math.abs(event.deltaY) || Math.abs(event.deltaX) < 12) return;
+    if (!zoom.hidden || Math.abs(event.deltaX) <= Math.abs(event.deltaY) || Math.abs(event.deltaX) < 12) return;
     event.preventDefault();
     if (event.timeStamp < wheelRest) { wheelRest = event.timeStamp + 160; return; }
     wheelRest = event.timeStamp + 420;

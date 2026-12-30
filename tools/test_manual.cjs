@@ -26,12 +26,15 @@ const SIZES = [[1440, 900], [1366, 768], [1024, 768], [768, 1024], [430, 932], [
     await page.click('[data-action="help"]');
     const cast = await (await page.request.get(`${base}/api/cast`)).json();
     const ids = await page.locator(".manual-page").evaluateAll((all) => all.map((one) => one.dataset.page));
-    assert.equal(ids.length, 19);
+    const total = ids.length;
+    const sets = Object.values(cast).reduce((count, racer) => ({ ...count, [racer.set]: (count[racer.set] ?? 0) + 1 }), {});
+    assert.equal(total, 19 + Math.ceil(sets.base / 12) + Math.ceil(sets.second / 12), "19 pages plus the racer pages");
+    assert.equal(await page.locator(".manual-cards .card").count(), Object.keys(cast).length, "every racer has a card");
     assert.equal(await page.locator(".manual-scene, .manual-cast, .manual-bubble").count(), 0, "no stand-in pictures remain");
     assert.deepEqual(await page.locator(".manual-painted").evaluateAll((all) => all.map((one) => one.getAttribute("src").match(/manual\/(.+)\.webp/)[1])), PAINTED);
 
     for (const [at, id] of ids.entries()) {
-      assert.equal(await page.locator(".manual-count").textContent(), `${at + 1} / 19`);
+      assert.equal(await page.locator(".manual-count").textContent(), `${at + 1} / ${total}`);
       const sheet = page.locator(`.manual-page[data-page="${id}"]`);
       assert.equal(await sheet.evaluate((one) => one.inert), false);
       const view = await page.locator(".manual-view").boundingBox();
@@ -72,6 +75,26 @@ const SIZES = [[1440, 900], [1366, 768], [1024, 768], [768, 1024], [430, 932], [
           });
         }
       }
+      if (id.startsWith("racers-")) {
+        // The page's own cards have their portraits, show name, power and card text from the game, and no fine print.
+        const cards = sheet.locator(".card");
+        assert.ok((await cards.count()) <= 12 && (await cards.count()) > 0);
+        assert.equal(await sheet.locator(".card .portrait").count(), await cards.count());
+        const first = await cards.first().getAttribute("data-zoom");
+        assert.equal(await cards.first().locator(".card-name").textContent(), cast[first].name);
+        assert.equal(await cards.first().locator(".card-text").textContent(), cast[first].summary);
+        assert.ok(!(await sheet.textContent()).includes(cast[first].details), "no fine print on the racer pages");
+        const size = await cards.first().boundingBox();
+        assert.ok(size.width >= 118, `cards are not miniatures at ${width}x${height}: ${size.width}`);
+        if (id.endsWith("-1")) {
+          await cards.first().click();
+          const zoom = page.locator(".manual-zoom");
+          assert.ok((await zoom.textContent()).includes(cast[first].details), "the large card shows the notes");
+          await page.keyboard.press("Escape");
+          assert.equal(await zoom.isVisible(), false);
+          assert.equal(await page.locator(".manual").count(), 1, "Escape closed only the card");
+        }
+      }
       if (id === "example") {
         assert.equal(await sheet.locator(".manual-strip").count(), 2);
         assert.deepEqual(await sheet.locator(".manual-strip figcaption").allTextContents(), ["Before the roll", "After it"]);
@@ -83,14 +106,14 @@ const SIZES = [[1440, 900], [1366, 768], [1024, 768], [768, 1024], [430, 932], [
     // The contents list jumps, and closing and reopening comes back to the same page.
     await page.click('[data-manual="index"]');
     await page.click('.manual-index li:nth-child(4) button');
-    assert.equal(await page.locator(".manual-count").textContent(), "4 / 19");
+    assert.equal(await page.locator(".manual-count").textContent(), `4 / ${total}`);
     await page.keyboard.press("Escape");
     assert.equal(await page.locator(".manual").count(), 0);
     await page.click('[data-action="help"]');
-    assert.equal(await page.locator(".manual-count").textContent(), "4 / 19");
+    assert.equal(await page.locator(".manual-count").textContent(), `4 / ${total}`);
     assert.deepEqual(problems, [], `no errors or failed requests at ${width}x${height}`);
     await page.close();
   }
   await browser.close();
-  console.log(`manual: 19 pages, 11 paintings whole at ${SIZES.length} sizes in ${browserName}: ok`);
+  console.log(`manual: every page, 11 paintings whole at ${SIZES.length} sizes in ${browserName}: ok`);
 })().catch((error) => { console.error(error); process.exit(1); });

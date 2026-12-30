@@ -104,7 +104,7 @@ function drawLayer() {
     fitCards();
   } else if (kind === "help") {
     layer.innerHTML = manualHtml(state.cast, state.wildcards, layerStack.length > 1 ? "Back" : "Close");
-    wireManual(layer);
+    wireManual(layer, state.cast);
   } else {
     layer.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-label="Credits"><div class="sheet-top">${back}</div>
       <div class="sheet-body">${creditsHtml()}</div></div>`;
