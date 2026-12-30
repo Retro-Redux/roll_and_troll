@@ -108,6 +108,8 @@ class GameEngine:
     on_die_rolled: Callable[[int, int], None] | None = None  # (roller_idx, value) for every die that counts
     # (roller_idx, value, owner_idx) for a die an ability throws out and has rolled again, before anything it causes
     on_die_rejected: Callable[[int, int, int], None] | None = None
+    # (owner_idx, face, guess) when a racer sets its die in secret and a rival's guess is made (None: no guess)
+    on_secret_die: Callable[[int, int, int | None], None] | None = None
     # (roller_idx, dice, source) when a whole main roll is thrown away to be rolled again
     on_roll_discarded: Callable[[int, tuple[int, ...], str], None] | None = None
     # (from, to, die) when a board piece that is not a racer moves on its own die
