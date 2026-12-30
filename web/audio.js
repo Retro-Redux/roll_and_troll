@@ -56,6 +56,9 @@ export const sounds = {
   land: () => { tone(392, 0.1); tone(587, 0.16, { delay: 0.07 }); },
   power: (chain = 0) => { const f = 440 * 2 ** (Math.min(chain, 8) / 12); tone(f, 0.18, { type: "sine", volume: 0.3 }); tone(f * 1.5, 0.22, { type: "sine", volume: 0.18, delay: 0.06 }); },
   trip: () => tone(320, 0.32, { type: "sawtooth", volume: 0.2, slide: 0.35 }),
+  chomp: () => { tone(140, 0.09, { type: "sawtooth", volume: 0.26 }); tone(95, 0.14, { type: "square", volume: 0.22, delay: 0.09 }); },
+  oink: () => { tone(210, 0.07, { type: "sawtooth", volume: 0.2, slide: 1.4 }); tone(260, 0.1, { type: "sawtooth", volume: 0.2, slide: 0.7, delay: 0.09 }); },
+  out: () => tone(700, 0.5, { type: "triangle", volume: 0.2, slide: 0.2, delay: 0.12 }),
   point: () => { tone(880, 0.09, { volume: 0.22 }); tone(1320, 0.18, { volume: 0.2, delay: 0.06 }); },
   finish: () => [523, 659, 784, 1047, 1319].forEach((note, index) => tone(note, 0.26, { delay: index * 0.1, volume: 0.28 })),
 };

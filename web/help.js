@@ -45,7 +45,7 @@ export function helpHtml(cast, wildcards = []) {
       <dt>Portal Parade</dt><dd>Six pairs of portals. Stopping on a portal warps you to its partner, forwards or backwards.</dd>
       <dt>Wildcard Way</dt><dd>A plain track with one surprise. The first racer to move past space 13 turns over a wildcard, and its rule changes the rest of the race.</dd>
     </dl>
-    ${wildcards.length ? `<h4 class="help-sub">The wildcards</h4><dl class="help-words">${wildcards.map((card) => `<dt>${esc(card.title)}</dt><dd>${esc(card.rule)}</dd>`).join("")}</dl>` : ""}
+    ${wildcards.length ? `<h4 class="help-sub">The wildcards</h4><dl class="help-words">${wildcards.map((card) => `<dt class="help-wild">${card.art ? `<img src="assets/wildcards/${card.art}.webp" alt="" loading="lazy" />` : ""}${esc(card.title)}</dt><dd>${esc(card.rule)}</dd>`).join("")}</dl>` : ""}
     <p class="help-note">Points now travel with your racers: powers that count or take a player's points use your score in the match so far.</p></section>
 
   <section id="help-points"><h3>Points</h3>

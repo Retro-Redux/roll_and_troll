@@ -10,7 +10,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from derby.cast import CAST
-from derby.match import WILDCARDS, Match
+from derby.match import Match, wildcard_list
 
 WEB_ROOT = Path(__file__).resolve().parents[3] / "web"
 IDLE_SECONDS = 2 * 60 * 60
@@ -55,7 +55,7 @@ def cast() -> dict[str, dict[str, str]]:
 
 @app.get("/api/wildcards")
 def wildcards() -> list[dict[str, str]]:
-    return [{"title": title, "rule": rule} for title, rule in WILDCARDS.values()]
+    return wildcard_list()
 
 
 @app.post("/api/match")

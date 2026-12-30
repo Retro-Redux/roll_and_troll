@@ -79,3 +79,179 @@ def test_scores_are_explained_race_by_race() -> None:
     for player in match.players:
         rows = [row for race in match.history for row in race["results"] if row["player"] == player.id]
         assert sum(row["placing"] + row["bonus"] for row in rows) == player.score
+
+
+def _race_with(human: str, cpus: list[str], seed: int, answer: int = 0) -> tuple[list[dict], list[dict], list[tuple[int, int]]]:
+    """One race with chosen racers: the frames, the questions asked, and the dice the engine really rolled."""
+    import magsim.engine.roll as roll
+
+    match = Match("Tester", opponents=len(cpus), seed=seed, racers="both")
+    match.players[0].hand = [human] + [card for card in sorted(CAST) if card != human and card not in cpus][:4]
+    for player, card in zip(match.players[1:], cpus, strict=True):
+        player.hand = [card]
+    rolled: list[tuple[int, int]] = []
+    original = roll._roll_die
+
+    def spy(engine, roller):  # noqa: ANN001, ANN202
+        value = original(engine, roller)
+        if engine is match.engine:
+            rolled.append((roller, value))
+        return value
+
+    roll._roll_die = spy
+    questions: list[dict] = []
+    try:
+        match.start()
+        deadline = time.monotonic() + 60
+        while True:
+            assert time.monotonic() < deadline and match.status != "error", match.error
+            pending = match.pending
+            if pending is None:
+                time.sleep(0.001)
+                continue
+            if pending["type"] == "continue":
+                break
+            if pending["type"] == "select":
+                match.act("select", human)
+            elif pending["type"] == "decision":
+                questions.append({**pending, "frames_before": len(match.frames)})
+                match.act("decision", pending["options"][min(answer, len(pending["options"]) - 1)]["id"])
+            else:
+                match.act(pending["type"], None)
+            while match.pending is pending:
+                time.sleep(0.001)
+        return list(match.frames), questions, rolled
+    finally:
+        roll._roll_die = original
+        match.close()
+
+
+@pytest.mark.parametrize(("human", "cpus"), [
+    ("mr_dice_guy", ["duelist", "dicemonger"]), ("duelist", ["legs", "inchworm", "alchemist"]),
+    ("show_off", ["party_pooper", "nemesis"]), ("nemesis", ["duelist", "party_pooper"]),
+    ("alchemist", ["cheatah", "mr_dice_guy", "show_off"]),
+])
+@pytest.mark.parametrize("seed", [1, 2, 3])
+def test_every_die_reaches_the_client_in_order_with_its_roller(human: str, cpus: list[str], seed: int) -> None:
+    frames, _, rolled = _race_with(human, cpus, seed)
+    sent = [(die["racer"], die["value"]) for frame in frames if frame["kind"] == "dice" for die in frame["dice"]]
+    assert sent == rolled
+    assert [frame["seq"] for frame in frames] == list(range(len(frames)))
+
+
+def test_six_dice_arrive_as_one_throw_before_the_question_about_them() -> None:
+    frames, questions, _ = _race_with("mr_dice_guy", ["legs", "alchemist"], seed=1)
+    asked = [question for question in questions if question["power"] == "MrDiceGuyMore"]
+    assert asked
+    for question in asked:
+        throw = frames[question["frames_before"] - 1]
+        assert throw["kind"] == "dice" and len(throw["dice"]) == 6
+        assert question["dice"] == throw["dice"]
+        repeated = {die["value"] for die in throw["dice"] if [d["value"] for d in throw["dice"]].count(die["value"]) > 1}
+        assert {option["label"] for option in question["options"]} - {"Pass"} == {str(value) for value in repeated}
+
+
+def test_a_showdown_sends_both_dice_together_before_the_winner_moves() -> None:
+    frames, _, _ = _race_with("duelist", ["legs", "inchworm", "alchemist"], seed=2)
+    pairs = [frame for frame in frames if frame["kind"] == "dice" and len({die["racer"] for die in frame["dice"]}) == 2]
+    assert pairs
+    first = pairs[0]
+    assert len(first["dice"]) == 2
+    after = frames[first["seq"] + 1]
+    assert after["racers"] != first["racers"] or after["kind"] in ("turn", "move")
+
+
+def test_a_question_about_a_roll_carries_that_roll_as_values() -> None:
+    _, questions, _ = _race_with("nemesis", ["duelist", "party_pooper"], seed=4)
+    asked = [question for question in questions if question["power"] == "NemesisGrudgeMatch"]
+    assert asked and all(len(question["dice"]) == 1 and question["dice"][0]["racer"] != question["racer"]
+                         for question in asked)
+    assert all(str(question["dice"][0]["value"]) in question["note"] for question in asked)
+
+
+def _record_frames(match: Match) -> list[dict]:
+    """Every frame of every race, in order (the match itself only keeps the current race's)."""
+    frames: list[dict] = []
+    add = match._frame
+
+    def recording(kind: str, **extra) -> None:
+        before = len(match.frames)
+        add(kind, **extra)
+        frames.extend(match.frames[before:])
+
+    match._frame = recording
+    return frames
+
+
+@pytest.mark.parametrize("seed", range(6))
+def test_the_loose_beast_shows_its_roll_and_move_before_its_knock_outs(seed: int, monkeypatch: pytest.MonkeyPatch) -> None:
+    from derby import match as game
+
+    def with_beast(build):
+        def board():
+            made = build()
+            if made.twist_after_tile is not None:
+                made.forced_twists = ["Alchemy Lab"]
+            return made
+        return board
+
+    monkeypatch.setattr(game, "BOARD_DEFINITIONS", {name: with_beast(build) for name, build in game.BOARD_DEFINITIONS.items()})
+    match = Match("Tester", opponents=3 + seed % 3, seed=seed, tracks="second")
+    frames = _record_frames(match)
+    match.start()
+    play_to_end(match)
+    assert match.error is None
+
+    moves = [frame for frame in frames if frame["kind"] == "beast"]
+    assert moves, "the beast never moved"
+    for move in moves:
+        assert 1 <= move["die"] <= 6
+        assert move["to"] - move["from"] == move["die"] or move["away"]
+        # The board that goes with the frame already has the beast where it lands.
+        assert move["board"]["beast"] == (None if move["away"] else move["to"])
+    # A knocked-out racer stays on the board until the frame that shows it leaving.
+    for earlier, frame in zip(frames, frames[1:]):
+        if frame["kind"] == "out":
+            assert next(racer for racer in earlier["racers"] if racer["idx"] == frame["racer"])["pos"] is not None
+            assert next(racer for racer in frame["racers"] if racer["idx"] == frame["racer"])["out"]
+    last = None
+    for frame in frames:
+        if frame["kind"] == "beast":
+            last, standing = frame, {racer["idx"]: racer["pos"] for racer in frame["racers"]}
+        elif frame["kind"] == "out" and frame.get("by") == "beast":
+            assert last is not None and last["from"] < standing[frame["racer"]] < last["to"]
+            # The beast's own frame already named everyone it was about to run over.
+            assert frame["racer"] in last["caught"]
+        elif frame["kind"] == "turn":
+            last = None
+    # A racer the beast caught is listed as lost to the surprise card, not to whoever's turn it was.
+    caught = {(frame["racer"]) for frame in frames if frame.get("by") == "beast"}
+    if caught:
+        assert any(row["outBy"] == {"kind": "wildcard"} for race in match.history for row in race["results"] if row["out"])
+
+
+def test_watching_the_beast_does_not_change_how_a_match_plays_out(monkeypatch: pytest.MonkeyPatch) -> None:
+    def played(watched: bool) -> list:
+        match = Match("Tester", opponents=4, seed=2, tracks="second")
+        if not watched:
+            match._on_beast = lambda *move: None
+        match.start()
+        play_to_end(match)
+        return match.history
+
+    assert played(True) == played(False)
+
+
+def test_a_race_nobody_can_finish_is_called_and_scored_by_position() -> None:
+    # Stuck Dice locks Cutter on a 1, so it takes every turn, and Rubber Wall keeps bouncing it back.
+    match = Match("Tester", opponents=4, seed=3, tracks="second")
+    match.start()
+    play_to_end(match)
+    assert match.status == "finished", match.error
+    first = match.history[0]
+    assert first["called"] and not any(race["called"] for race in match.history[1:])
+    placed = sorted((entry for entry in first["results"] if entry["place"]), key=lambda entry: entry["place"])
+    assert [entry["place"] for entry in placed] == [1, 2]
+    assert all(entry["pos"] < 30 for entry in placed)
+    others = [entry["pos"] for entry in first["results"] if not entry["place"] and not entry["out"]]
+    assert placed[0]["pos"] >= placed[1]["pos"] >= max(others)

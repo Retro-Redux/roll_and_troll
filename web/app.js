@@ -1,8 +1,8 @@
 import { enablePortraits, portrait } from "./portraits.js";
 import { GAME_NAME, MIX_NAME, SECOND_SET_NAME, TAGLINE } from "./config.js";
-import { boardSvg, drawPieces, drawTiles, markSpace, PLAYER_COLORS } from "./board.js";
+import { BEAST, boardSvg, chomp, clearMishaps, drawPieces, drawTiles, flipFace, getUp, grind, hopSteed, knockOut, markSpace, PLAYER_COLORS, shout, squash, tumble } from "./board.js";
 import { setMusic, setSound, sounds, unlockAudio } from "./audio.js";
-import { dieFace, showRoll } from "./dice.js";
+import { dieHtml, diceFaces, repaintDice, setDie, setDiceFaces, throwDice } from "./dice.js";
 import { api } from "./backend.js";
 import { creditsHtml, helpHtml, wireHelp } from "./help.js";
 
@@ -33,14 +33,21 @@ const state = {
   tracks: store.get("rollandtroll-tracks", "base"),
   wildcards: [],
   board: null,
+  beastAt: null,
+  chomped: new Set(),
   wildcardWaiting: false,
   lastPower: null,
   roll: null,
   turn: null,
+  tray: null,
+  thrown: null,
+  acting: false,
+  inspected: null,
   chain: 0,
   error: "",
 };
 
+setDiceFaces(store.get("rollandtroll-dice", "pips"));
 setSound(state.sound);
 setMusic(state.music);
 const pace = () => (state.fast ? 0.4 : 1);
@@ -80,9 +87,12 @@ function drawLayer() {
   const back = `<button class="chip-button" data-action="layer-back">${layerStack.length > 1 ? "Back" : "Close"}</button>`;
   if (kind === "pause") {
     layer.innerHTML = `<div class="sheet small" role="dialog" aria-modal="true" aria-label="Game menu"><h2>Paused</h2>
-      <div class="sheet-buttons">${speedButton()}</div>
+      <div class="sheet-buttons">${speedButton()}<button class="chip-button" data-action="faces" aria-label="Dice faces: ${diceFaces()}">Dice faces: ${diceFaces()}</button></div>
       <button class="big-button" data-action="layer-back">Resume</button>
       <div class="sheet-buttons"><button class="chip-button" data-action="help">How to play</button><button class="chip-button" data-action="credits">Credits</button><button class="chip-button" data-action="quit">Quit to main menu</button></div></div>`;
+  } else if (kind.startsWith("card:") || kind.startsWith("space:")) {
+    layer.innerHTML = inspectHtml(kind, back);
+    fitCards();
   } else {
     layer.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-label="${kind === "help" ? "How to play" : "Credits"}"><div class="sheet-top">${back}</div>
       <div class="sheet-body">${kind === "help" ? helpHtml(state.cast, state.wildcards) : creditsHtml()}</div></div>`;
@@ -91,8 +101,65 @@ function drawLayer() {
   layer.querySelector(".big-button, .chip-button")?.focus();
 }
 function openLayer(kind) { layerStack.push(kind); drawLayer(); }
-function closeLayer(all = false) { if (all) layerStack = []; else layerStack.pop(); drawLayer(); }
+function closeLayer(all = false) {
+  if (all) layerStack = []; else layerStack.pop();
+  drawLayer();
+  // Closing a racer's card hands the keyboard back to the piece it was opened from.
+  if (!layerStack.length && state.inspected != null) {
+    app.querySelector(`.piece[data-idx="${state.inspected}"]`)?.focus();
+    state.inspected = null;
+  }
+}
+
+// --- looking at a racer on the board -----------------------------------------------------------
+// Looking never plays: it holds the race still like the pause menu and leaves any question as it was.
+function seatStatus(live) {
+  return !live ? "" : live.out ? "Out" : live.place ? (live.place === 1 ? "1st" : "2nd") : live.tripped ? "Tripped" : `Space ${live.pos}${live.beast ? " · beast" : ""}${live.steed ? " · on the steed" : ""}`;
+}
+
+function inspectHtml(kind, back) {
+  const view = state.view;
+  const [what, value] = kind.split(":");
+  if (what === "space") {
+    const here = state.shown.filter((racer) => racer.pos === Number(value) && !racer.out);
+    return `<div class="sheet small" role="dialog" aria-modal="true" aria-label="Racers on space ${esc(value)}"><h2>Who is on space ${esc(value)}?</h2>
+      <div class="inspect-list">${here.map((live) => {
+        const seat = view.lineup.find((entry) => entry.idx === live.idx);
+        const player = view.players.find((entry) => entry.id === seat.player);
+        return `<button class="choice" data-inspect="${live.idx}"><i style="background:${PLAYER_COLORS[seat.player]}"></i>${portrait(seat.card, { face: true })}<span>${esc(state.cast[seat.card].name)}<small>${esc(player.name)}${player.human ? " (you)" : ""}</small></span></button>`;
+      }).join("")}</div>${back}</div>`;
+  }
+  const seat = view.lineup.find((entry) => entry.idx === Number(value));
+  const racer = state.cast[seat.card];
+  const player = view.players.find((entry) => entry.id === seat.player);
+  const live = state.shown.find((entry) => entry.idx === seat.idx);
+  return `<div class="sheet inspect" role="dialog" aria-modal="true" aria-label="${esc(racer.name)}"><div class="sheet-top">${back}</div>
+    <div class="inspect-body"><div class="inspect-card">${cardHtml(seat.card)}</div>
+      <div class="inspect-text"><h2>${esc(racer.name)}</h2>
+        <p class="inspect-owner"><i style="background:${PLAYER_COLORS[seat.player]}"></i>${esc(player.name)}${player.human ? " (you)" : ""} · ${player.score} pts${live ? ` · ${esc(seatStatus(live))}` : ""}</p>
+        <p><b>${esc(racer.power)}.</b> ${esc(racer.summary)}</p><p>${esc(racer.details)}</p></div></div></div>`;
+}
+
+/** Open the card of the racer on a space; with several racers there, ask which one first. */
+function inspectSpace(position, from = null) {
+  if (!state.view || !state.screen.startsWith("race-") || layerStack.length) return;
+  const here = state.shown.filter((racer) => racer.pos === position && !racer.out);
+  if (!here.length) return;
+  state.inspected = from ?? here[0].idx;
+  sounds.click();
+  openLayer(here.length === 1 ? `card:${here[0].idx}` : `space:${position}`);
+}
+
+function inspectRacer(idx) {
+  if (!state.view || !state.screen.startsWith("race-") || layerStack.length) return;
+  state.inspected = idx;
+  sounds.click();
+  openLayer(`card:${idx}`);
+}
+
 window.addEventListener("keydown", (event) => {
+  const piece = event.target.closest?.(".piece");
+  if (piece && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); return inspectRacer(Number(piece.dataset.idx)); }
   if (event.key !== "Escape") return;
   if (layerStack.length) closeLayer();
   else if (state.view && state.screen !== "final" && state.screen !== "title") openLayer("pause");
@@ -104,11 +171,14 @@ function speedButton() {
 
 // --- screens -----------------------------------------------------------------
 // The first screen. Browsers only allow sound after a click, so the Start button is the one thing that
-// opens the menu and starts the music. Drop a logo at web/assets/logo.png and it appears above the title.
-// Easter egg: clicking the title gives it a random new font and a random new way of moving.
-const TITLE_FONTS = ["", "Shrikhand", "Monoton", "Bungee Shade", "Righteous", "Lobster", "Rye", "Modak", "Fascinate"];
+// opens the menu and starts the music.
+// Easter egg: clicking the title gives it a random new look (the logo or one of the fonts) and a new way of moving.
+// The painted logo is the title's first look. The others are fonts, so the easter egg keeps working.
+const LOGO_LOOK = "logo";
+const TITLE_FONTS = [LOGO_LOOK, "", "Shrikhand", "Monoton", "Bungee Shade", "Righteous", "Lobster", "Rye", "Modak", "Fascinate"];
 const TITLE_MOVES = ["drift", "wave", "swing", "jelly", "pulse", "hop", "twirl"];
 const titleLook = { font: 0, move: 0 };
+let logoMissing = false;
 
 function titleLetters() {
   return [...GAME_NAME].map((letter, index) => {
@@ -122,10 +192,13 @@ function titleLetters() {
 function applyTitleLook() {
   const word = app.querySelector(".title-word");
   if (!word) return;
-  word.style.fontFamily = TITLE_FONTS[titleLook.font] ? `"${TITLE_FONTS[titleLook.font]}", var(--display)` : "";
+  if (logoMissing && TITLE_FONTS[titleLook.font] === LOGO_LOOK) titleLook.font = 1;
+  const font = TITLE_FONTS[titleLook.font];
+  word.classList.toggle("logo-look", font === LOGO_LOOK);
+  word.style.fontFamily = font && font !== LOGO_LOOK ? `"${font}", var(--display)` : "";
   word.dataset.move = TITLE_MOVES[titleLook.move];
   fitTitle();
-  if (TITLE_FONTS[titleLook.font]) document.fonts.load(`40px "${TITLE_FONTS[titleLook.font]}"`).then(fitTitle, () => {});
+  if (font && font !== LOGO_LOOK) document.fonts.load(`40px "${font}"`).then(fitTitle, () => {});
 }
 
 // Some fonts are much wider than others: shrink the title until it fits the screen.
@@ -133,6 +206,7 @@ function fitTitle() {
   const word = app.querySelector(".title-word");
   if (!word) return;
   word.style.fontSize = "";
+  if (word.classList.contains("logo-look")) return;
   const room = window.innerWidth * 0.9;
   if (word.offsetWidth > room) word.style.fontSize = `${parseFloat(getComputedStyle(word).fontSize) * room / word.offsetWidth}px`;
 }
@@ -169,7 +243,7 @@ function climbRainbow() {
 function shuffleTitle() {
   if (!titleCooldown(350)) return;
   const other = (count, current) => (current + 1 + Math.floor(Math.random() * (count - 1))) % count;
-  titleLook.font = other(TITLE_FONTS.length, titleLook.font);
+  do titleLook.font = other(TITLE_FONTS.length, titleLook.font); while (logoMissing && TITLE_FONTS[titleLook.font] === LOGO_LOOK);
   titleLook.move = other(TITLE_MOVES.length, titleLook.move);
   applyTitleLook();
 }
@@ -177,12 +251,10 @@ function shuffleTitle() {
 function renderTitle() {
   state.screen = "title";
   app.innerHTML = `<main class="menu title-screen">
-    <img class="title-logo" src="assets/logo.png" alt="" hidden />
-    <h1><button class="title-word" data-action="title" aria-label="${esc(GAME_NAME)}">${titleLetters()}</button></h1>
+    <h1><button class="title-word" data-action="title" aria-label="${esc(GAME_NAME)}"><img class="title-logo" src="assets/logo.png" alt="" width="1500" height="500" /><span class="title-letters">${titleLetters()}</span></button></h1>
     <p class="title-tag">${esc(TAGLINE)}</p>
     <button class="title-prompt" data-action="enter">Click to start</button></main>`;
-  const logo = app.querySelector(".title-logo");
-  logo.addEventListener("load", () => { logo.hidden = false; app.querySelector(".title-screen").classList.add("has-logo"); });
+  app.querySelector(".title-logo").addEventListener("error", () => { logoMissing = true; applyTitleLook(); });
   applyTitleLook();
   app.querySelector(".title-prompt").focus();
 }
@@ -197,14 +269,16 @@ function renderMenu() {
   state.racers = pickSet(state.racers);
   state.tracks = pickSet(state.tracks);
   // The title follows the racer choice: the first set, the second set, or both under one roof.
-  const heading = state.racers === "second" ? `<h1>${esc(SECOND_SET_NAME)}</h1>`
-    : state.racers === "both" ? `<h1>${esc(GAME_NAME)}</h1><h2 class="menu-subtitle">${esc(SECOND_SET_NAME)}</h2>` : `<h1>${esc(GAME_NAME)}</h1>`;
+  const setNames = { base: GAME_NAME, second: SECOND_SET_NAME, both: MIX_NAME };
+  const logos = { base: "logo.png", second: "logo-second-spin.png", both: "logo-full-troll.png" };
+  const heading = `<h1 class="menu-logo"><img src="assets/${logos[state.racers]}" alt="${esc(setNames[state.racers])}" width="1500" height="500" /></h1>`;
   const racerLabels = { base: GAME_NAME, second: SECOND_SET_NAME, both: MIX_NAME };
   const trackLabels = { base: "First two", second: SECOND_SET_NAME, both: "All four" };
   const trackNotes = { base: "Sunny Sprint and Tangle Trail, two races each.", second: "Wildcard Way and Portal Parade, two races each.", both: "One race on each of the four tracks." };
-  app.innerHTML = `<main class="menu">
+  app.innerHTML = `<main class="menu main-menu">
     <header class="menu-title">${heading}<p>${esc(TAGLINE)}</p></header>
     <section class="menu-panel">
+      <div class="menu-fields">
       <label class="field"><span>Your name</span><input id="name" maxlength="24" placeholder="Player" value="${esc(state.name)}" /></label>
       <div class="field"><span>Computer opponents</span>
         <div class="stepper" role="group" aria-label="Computer opponents">${[1, 2, 3, 4, 5].map((count) => `<button data-opponents="${count}" aria-pressed="${count === state.opponents}">${count}</button>`).join("")}</div>
@@ -221,18 +295,19 @@ function renderMenu() {
         <small class="field-note">${trackNotes[state.tracks]}</small>
       </div>
       <button class="big-button" data-action="start">Play</button>
-      <div class="menu-row"><button class="chip-button" data-action="help">How to play</button><button class="chip-button" data-action="gallery">Meet the racers</button></div>
-      <div class="menu-row">${speedButton()}</div>
-      <div class="menu-row"><button class="link-button" data-action="credits">Credits</button></div>
+      </div>
+      <div class="menu-row"><button class="chip-button" data-action="help">How to play</button><button class="chip-button" data-action="gallery">Meet the racers</button>${speedButton()}<button class="link-button" data-action="credits">Credits</button></div>
       ${state.error ? `<p class="error" role="alert">${esc(state.error)}</p>` : ""}
     </section>
   </main>`;
+  // If a logo file is missing, fall back to the name in text.
+  app.querySelector(".menu-logo img")?.addEventListener("error", (event) => { event.target.parentElement.textContent = setNames[state.racers]; });
 }
 
 // The ribbon and rules box have fixed bounds in the printed frame. Shrink
 // only overflowing labels, measuring all cards together on each pass.
 function fitCards() {
-  let labels = [...app.querySelectorAll(".card-name, .card-power, .card-text")];
+  let labels = [...document.querySelectorAll("#app .card-name, #app .card-power, #app .card-text, #layer .card-name, #layer .card-power, #layer .card-text")];
   for (const label of labels) label.style.removeProperty("font-size");
   for (let step = 1; labels.length && step <= 12; step++) {
     labels = labels.filter(el => el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight);
@@ -286,6 +361,8 @@ function renderSelect(view) {
   state.roll = null;
   state.turn = null;
   state.board = null;
+  state.beastAt = null;
+  state.chomped = new Set();
   state.wildcardWaiting = view.race.wildcardAfter != null;
   const me = view.players[0];
   app.innerHTML = `${topbar(view)}<main class="page">
@@ -297,23 +374,52 @@ function renderSelect(view) {
   fitCards();
 }
 
+// Painted scenery behind each track, and the round scoring chips the game writes numbers onto.
+const BACKDROPS = { Standard: "standard", WildWilds: "wild_wilds", TwistyTwirl: "twisty_twirl", WhirlyWorld: "whirly_world" };
+function chip(kind, value, label = "") {
+  return `<span class="chip chip-${kind}" ${label ? `role="img" aria-label="${esc(label)}"` : 'aria-hidden="true"'}><img src="assets/chips/${kind}.webp" alt="" /><b>${esc(value)}</b></span>`;
+}
+
+// A surprise card is turned over in the middle of the screen, then tucked into the infield so it can be re-read.
+async function showWildcard(frame) {
+  const art = frame.art ? `assets/wildcards/${frame.art}.webp` : "";
+  const show = document.createElement("div");
+  show.className = "wildcard-show";
+  show.innerHTML = `<div class="wild-card"><div class="wild-face wild-back"></div>
+    <div class="wild-face wild-front">${art ? `<img class="wild-art" src="${art}" alt="" />` : ""}<img class="wild-frame" src="assets/cards/wildcard-frame.webp" alt="" />
+      <b class="wild-title">${esc(frame.title)}</b><span class="wild-rule">${esc(frame.rule)}</span></div></div>`;
+  document.body.appendChild(show);
+  for (const label of show.querySelectorAll(".wild-title, .wild-rule")) {
+    for (let step = 0; step < 14 && (label.scrollWidth > label.clientWidth || label.scrollHeight > label.clientHeight); step++) {
+      label.style.fontSize = `${parseFloat(getComputedStyle(label).fontSize) * 0.94}px`;
+    }
+  }
+  sounds.power(4);
+  await wait(4200);
+  show.remove();
+  say(`<div class="wildcard-card">${art ? `<img src="${art}" alt="" />` : ""}<div><small>Wildcard</small><b>${esc(frame.title)}</b><span>${esc(frame.rule)}</span></div></div>`);
+}
+
 function renderRace(view) {
   state.screen = `race-${view.race.number}`;
-  app.innerHTML = `${topbar(view)}<main class="race">
+  app.innerHTML = `${topbar(view)}<main class="race" style="background-image:url('assets/boards/${BACKDROPS[view.race.track] ?? "standard"}.webp')">
     <section class="table">
       <div class="board-wrap">${boardSvg(view.race)}
         <div class="infield-ui">
           <div class="infield-head"><h2>Race ${view.race.number}: ${esc(view.race.title)}</h2>
-            <span class="rewards"><img src="assets/chips/gold-trophy-${view.race.rewards[0]}.svg" alt="1st place: ${view.race.rewards[0]} points" /><img src="assets/chips/silver-rosette-${view.race.rewards[1]}.svg" alt="2nd place: ${view.race.rewards[1]} points" /></span></div>
-          <div class="infield-body"><div class="die" id="die">${dieFace(null)}</div><div class="prompt" id="prompt" aria-live="polite"></div></div>
+            <span class="rewards">${chip("gold", view.race.rewards[0], `1st place: ${view.race.rewards[0]} points`)}${chip("silver", view.race.rewards[1], `2nd place: ${view.race.rewards[1]} points`)}</span></div>
+          <div class="infield-body"><div class="die" id="die">${dieHtml()}</div></div>
         </div>
       </div>
+      <!-- Everything to read or answer sits under the track, where it has room and is never clipped. -->
+      <div class="console"><div class="prompt" id="prompt" aria-live="polite"></div></div>
     </section>
     <aside class="side">
       <div class="lineup" id="lineup"></div>
       <div class="log" id="log" aria-label="Race log"></div>
     </aside></main>`;
   renderLineup(view);
+  repaintDice(app);
   const svg = app.querySelector(".board");
   if (svg && (state.board || !state.wildcardWaiting)) drawTiles(svg, view.race, state.board, state.wildcardWaiting);
 }
@@ -325,7 +431,7 @@ function renderLineup(view) {
     const player = view.players.find((entry) => entry.id === seat.player);
     const racer = state.cast[seat.card];
     const live = state.shown.find((entry) => entry.idx === seat.idx);
-    const status = !live ? "" : live.out ? "Out" : live.place ? (live.place === 1 ? "1st" : "2nd") : live.tripped ? "Tripped" : `Space ${live.pos}${live.beast ? " · beast" : ""}${live.steed ? " · on the steed" : ""}`;
+    const status = seatStatus(live);
     // Keep the same summary (and its hover, focus and open state) between moves.
     let row = lineup.querySelector(`.seat[data-idx="${seat.idx}"]`);
     if (!row) {
@@ -347,10 +453,31 @@ function renderLineup(view) {
   });
 }
 
-function renderFinal(view) {
-  state.screen = "final";
+// --- results presentation ------------------------------------------------------
+// Both results screens play as a short sequence. One click, tap or key press anywhere on
+// them shows the finished screen at once; that input is swallowed so it cannot also press a button.
+const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+let skipReveal = null;
+let lastWinnerMove = "";
+
+function swallowSkip(event) {
+  if (!skipReveal || layerStack.length) return;
+  if (event.type === "keydown" && event.key !== "Enter" && event.key !== " ") return;
+  if (event.type === "click" && !event.target.closest(".podium, .final, .rainbow-wipe")) return;
+  event.preventDefault();
+  event.stopPropagation();
+  const finish = skipReveal;
+  skipReveal = null;
+  finish();
+}
+document.addEventListener("click", swallowSkip, true);
+window.addEventListener("keydown", swallowSkip, true);
+
+function finalMarkup(view) {
   const ranked = view.players.slice().sort((a, b) => b.score - a.score);
-  const youWon = ranked[0].human;
+  // Tied totals share the win: everyone level on the top score is a winner.
+  const winners = ranked.filter((player) => player.score === ranked[0].score);
+  const names = winners.map((player) => (player.human ? "You" : player.name));
   const cell = (player, race) => {
     const row = race.results.find((result) => result.player === player.id);
     const parts = [];
@@ -358,17 +485,113 @@ function renderFinal(view) {
     if (row.bonus) parts.push(`bonus ${row.bonus > 0 ? "+" : "−"}${Math.abs(row.bonus)}`);
     return `<td>${portrait(row.card, { label: esc(state.cast[row.card].name) })}<span>${esc(state.cast[row.card].name)}</span><small>${parts.join(", ") || "no points"}</small></td>`;
   };
-  app.innerHTML = `<main class="menu"><header class="menu-title"><h1>${youWon ? "You win!" : `${esc(ranked[0].name)} wins`}</h1><p>Final scores after ${view.race.of} races</p></header>
+  const shared = winners.length > 1;
+  const heading = !shared ? (winners[0].human ? "You win!" : `${names[0]} wins`) : `${names.slice(0, -1).join(", ")} and ${names.at(-1)} win!`;
+  // One element per letter for the title motions, grouped by word so a long shared heading only breaks between words.
+  let n = 0;
+  const letters = heading.split(" ").map((word) => `<span>${Array.from(word, (char) => `<i aria-hidden="true" style="--n:${n};--wait:${(-(n++) * 0.13).toFixed(2)}s;--lean:4deg;--lift:5px;--bob:.76s;--tilt:1.1s">${esc(char)}</i>`).join("")}</span>`).join(" ");
+  return `<main class="menu final${shared ? " shared" : ""}"><header class="menu-title"><img class="trophy" src="assets/ui/trophy.webp" alt="" width="512" height="512" />
+      <div><h1 class="title-word" aria-label="${esc(heading)}">${letters}</h1>
+      <p>${shared ? `Shared win on ${ranked[0].score} points · ` : ""}Final scores after ${view.race.of} races</p></div></header>
     <section class="menu-panel wide"><table class="breakdown"><thead><tr><th>Player</th>${view.history.map((race) => `<th>Race ${race.race}</th>`).join("")}<th>Total</th></tr></thead>
-      <tbody>${ranked.map((player) => `<tr><th><i style="background:${PLAYER_COLORS[player.id]}"></i>${esc(player.name)}${player.human ? " (you)" : ""}</th>${view.history.map((race) => cell(player, race)).join("")}<td class="total">${player.score}</td></tr>`).join("")}</tbody></table>
+      <tbody>${ranked.map((player) => `<tr class="${winners.includes(player) ? "winner" : ""}"><th><i style="background:${PLAYER_COLORS[player.id]}"></i>${esc(player.name)}${player.human ? " (you)" : ""}${shared && winners.includes(player) ? ' <b class="winner-tag">Winner</b>' : ""}</th>${view.history.map((race) => cell(player, race)).join("")}<td class="total">${player.score}</td></tr>`).join("")}</tbody></table>
     <p class="hint">Bonus points come from star spaces and racer powers.</p>
     <div class="menu-row"><button class="big-button" data-action="again">Play again</button><button class="chip-button" data-action="menu">Main menu</button></div></section></main>`;
+}
+
+/** Draw the final standings. `instant` shows everything at once; otherwise the rows count up from last place. */
+function drawFinal(view, instant) {
+  skipReveal = null;
+  app.innerHTML = finalMarkup(view);
+  window.scrollTo(0, 0);
+  const title = app.querySelector(".menu-title");
+  const cup = title.querySelector(".trophy"), name = title.querySelector("h1"), sub = title.querySelector("p");
+  if (reducedMotion.matches) return;
+  const moves = TITLE_MOVES.filter((move) => move !== lastWinnerMove);
+  const move = lastWinnerMove = moves[Math.floor(Math.random() * moves.length)];
+  const sway = (delay) => cup.animate([0, 5, 0, -5, 0].map((angle) => ({ transform: `rotate(${angle}deg)`, easing: "ease-in-out" })), { duration: 2400, iterations: Infinity, delay });
+  if (instant) { name.dataset.move = move; sway(0); return; }
+
+  const rows = Array.from(app.querySelectorAll(".breakdown tbody tr")).reverse();
+  const start = 650, pace = 760;
+  const timers = [];
+  rows.forEach((row, n) => {
+    const delay = start + pace * n;
+    row.animate([{ opacity: 0, transform: "translateY(8px)" }, { opacity: 1, transform: "none" }], { duration: 165, delay, easing: "ease-out", fill: "backwards" });
+    row.querySelector(".total").animate([{ opacity: 0, transform: "scale(.55)" }, { opacity: 1, transform: "scale(1.15)", offset: 0.68 }, { opacity: 1, transform: "none" }], { duration: 180, delay: delay + 380, fill: "backwards", easing: "ease-out" });
+    timers.push(setTimeout(sounds.point, delay + 380));
+  });
+  const popDelay = start + pace * (rows.length - 1);
+  cup.animate([{ transform: "scale(0) rotate(-16deg)" }, { transform: "scale(1.1) rotate(4deg)", offset: 0.65 }, { transform: "scale(1) rotate(0)" }], { duration: 430, delay: popDelay, fill: "backwards", easing: "ease-out" });
+  timers.push(setTimeout(sounds.finish, popDelay));
+  const beat = popDelay + 430 + 350;
+  const swing = sway(beat);
+  const letters = Array.from(name.querySelectorAll("i"));
+  const step = Math.min(66, 680 / letters.length);
+  letters.forEach((letter, n) => letter.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 1, delay: beat + n * step, fill: "backwards" }));
+  const done = sub.animate([{ opacity: 0, transform: "translateY(6px)" }, { opacity: 1, transform: "none" }], { duration: 220, delay: beat + step * (letters.length - 1), fill: "backwards" });
+  const finish = () => {
+    if (!name.isConnected) return;
+    skipReveal = null;
+    name.dataset.move = move;
+  };
+  done.onfinish = finish;
+  skipReveal = () => {
+    done.onfinish = null;
+    timers.forEach(clearTimeout);
+    for (const animation of app.getAnimations({ subtree: true })) {
+      if (animation === swing) { animation.currentTime = Math.max(animation.currentTime || 0, beat); continue; }
+      if (animation.effect.getTiming().iterations !== Infinity) animation.finish();
+    }
+    finish();
+  };
+}
+
+/** The end of the match: the menu rainbow sweeps up over the race, then opens onto the standings. */
+function renderFinal(view) {
+  if (document.querySelector(".rainbow-wipe")) return;
+  const fresh = state.screen !== "final";
+  state.screen = "final";
+  if (!fresh || reducedMotion.matches) return drawFinal(view, true);
+  const cover = document.createElement("div");
+  cover.className = "rainbow-wipe";
+  cover.setAttribute("aria-hidden", "true");
+  document.body.append(cover);
+  const radius = Math.ceil(Math.hypot(innerWidth / 2, innerHeight * 1.18)) + 4;
+  const colors = ["var(--pink)", "var(--orange)", "var(--yellow)", "var(--green)", "var(--blue)", "#a45cff"];
+  let first;
+  colors.forEach((color, n) => {
+    const disc = document.createElement("i");
+    disc.style.cssText = `background:${color};width:${2 * radius}px;height:${2 * radius}px`;
+    cover.append(disc);
+    const animation = disc.animate([{ transform: "translate(-50%,-50%) scale(0)" }, { transform: "translate(-50%,-50%) scale(1)" }], { duration: 570, easing: "cubic-bezier(.5,0,.35,1)", fill: "both", delay: n * 60 });
+    if (n === 0) first = animation;
+  });
+  // A skip during the wipe drops the cover and shows the finished standings.
+  skipReveal = () => { cover.remove(); if (state.screen === "final") drawFinal(view, true); };
+  first.onfinish = () => {
+    if (!cover.isConnected) return;
+    if (state.screen !== "final") return cover.remove();
+    drawFinal(view, false);
+    const reveal = skipReveal;
+    const menu = app.querySelector(".menu");
+    menu.style.zIndex = "90";
+    const enter = menu.animate([{ clipPath: "circle(0px at 50% 118vh)" }, { clipPath: `circle(${radius}px at 50% 118vh)` }], { duration: 610, easing: "cubic-bezier(.38,.06,.32,1)" });
+    const clear = () => { menu.style.zIndex = ""; cover.remove(); };
+    enter.onfinish = clear;
+    skipReveal = () => { clear(); reveal?.(); };
+  };
 }
 
 // --- race playback -----------------------------------------------------------
 function draw(view, racers, highlight) {
   const svg = app.querySelector(".board");
-  if (svg) drawPieces(svg, racers, view.lineup, view.race.length, highlight, state.roll);
+  if (!svg) return;
+  drawPieces(svg, racers, view.lineup, view.race.length, highlight, state.roll, state.beastAt);
+  // Each piece is a button that opens its racer's card, so it needs a spoken name.
+  for (const piece of svg.querySelectorAll(".piece:not([aria-label])")) {
+    piece.setAttribute("aria-label", `${racerName(view, Number(piece.dataset.idx))}. Open card.`);
+  }
 }
 
 function addLog(text) {
@@ -381,7 +604,212 @@ function addLog(text) {
 
 function say(html) {
   const prompt = document.getElementById("prompt");
-  if (prompt) prompt.innerHTML = html;
+  if (!prompt) return;
+  prompt.innerHTML = html;
+  repaintDice(prompt);
+}
+
+// --- dice ----------------------------------------------------------------------------------------
+// An ordinary roll uses the one die in the infield. A power that rolls several dice opens a tray in the
+// panel under the track: every die shows who rolled it, and the tray closes when the move starts.
+const rolling = () => ({ pace: pace(), paused: () => state.paused });
+const infieldDie = () => document.querySelector("#die canvas");
+function racerName(view, idx) { return state.cast[view.lineup.find((entry) => entry.idx === idx)?.card]?.name ?? "Someone"; }
+const repeats = (values) => [...new Set(values.filter((value) => values.filter((other) => other === value).length > 1))];
+
+/** The tray as it stands. `choices` maps a die's value to the answer it gives, turning those dice into buttons. */
+function trayHtml(view, choices = null) {
+  const tray = state.tray;
+  if (!tray) return "";
+  const shared = new Set(tray.dice.map((die) => die.racer)).size === 1;
+  return `<div class="tray" data-kind="${tray.kind}">${tray.dice.map((die, index) => {
+    const mark = tray.marks[index] ?? "";
+    const seat = view.lineup.find((entry) => entry.idx === die.racer);
+    const owner = shared || !seat ? "" : `<span class="tray-name">${portrait(seat.card, { face: true })}${esc(state.cast[seat.card].name)}</span>`;
+    const tag = tray.tags[index] ? `<span class="tray-tag">${esc(tray.tags[index])}</span>` : "";
+    const inner = `${dieHtml(die.value, shared ? (index % 6) + 1 : (seat?.player ?? index) % 6 + 1)}${owner}${tag}`;
+    const answer = choices?.[die.value];
+    return answer != null ? `<button class="tray-die ${mark}" data-decision="${esc(answer)}" aria-label="Move ${die.value}">${inner}</button>`
+      : `<span class="tray-die ${mark}">${inner}</span>`;
+  }).join("")}</div>`;
+}
+
+function openTray(kind, dice, roller = null) { state.tray = { kind, dice, roller, marks: {}, tags: {} }; }
+function closeTray() {
+  state.tray = null;
+  document.querySelector("#prompt .tray")?.remove();
+}
+
+/** Dim the dice that do not count and name the ones that do, in words as well as looks. */
+function markTray(counting, tag) {
+  const tray = state.tray;
+  tray.tags = {};
+  tray.dice.forEach((die, index) => {
+    tray.marks[index] = counting(die, index) ? "win" : "quiet";
+    if (counting(die, index) && tag) tray.tags[index] = tag;
+  });
+}
+
+async function playDice(view, frame) {
+  const dice = frame.dice;
+  const values = dice.map((die) => die.value);
+  const name = racerName(view, dice[0].racer);
+  const last = view.pending && frame.seq === view.frameCount - 1; // a question follows at once: do not make them wait
+  if (dice.length === 1 && !(frame.run?.length > 1)) {
+    // One die: the infield die, with a line saying whose it is.
+    closeTray();
+    state.thrown = { racer: dice[0].racer };
+    say(`<p class="status">${esc(name)} rolls…</p>`);
+    sounds.roll();
+    await throwDice([infieldDie()], values, rolling());
+    say(`<p class="status">${esc(name)} rolls ${values[0]}.</p>`);
+    // The main roll of the racer whose turn it is gets its own line when the roll resolves.
+    if (dice[0].racer !== frame.turn) { addLog(`${name} rolls ${values[0]}.`); await wait(450); }
+    return;
+  }
+  let opening, result;
+  if (frame.showdown) {
+    const other = racerName(view, dice[1].racer);
+    openTray("showdown", dice);
+    opening = `${name} calls a showdown with ${other}!`;
+    const winner = racerName(view, frame.showdown.winner);
+    result = values[0] === values[1] ? `Tie! Ties go to ${winner}, who wins the showdown.` : `${winner} wins the showdown.`;
+  } else if (frame.run) {
+    // A racer who keeps rolling: the earlier dice stay in the row and the new one joins them.
+    openTray("run", frame.run.map((value) => ({ racer: dice[0].racer, value })), dice[0].racer);
+    const total = frame.run.reduce((sum, value) => sum + value, 0);
+    const bust = values[0] <= frame.run[frame.run.length - 2];
+    opening = `${name} rolls again…`;
+    result = bust ? `${name} rolls ${values[0]}: the same or lower, so no move.` : `${name} rolls ${values[0]}. Total so far: ${total}.${values[0] === 6 ? " Nothing beats a 6." : ""}`;
+    if (bust) state.tray.bust = true;
+  } else if (new Set(dice.map((die) => die.racer)).size === 1) {
+    openTray("six", dice, dice[0].racer);
+    opening = `${name} rolls ${dice.length} dice…`;
+    result = repeats(values).length ? `${name} can move ${repeats(values).sort((one, two) => two - one).join(" or ")}.` : `No repeats, so ${name} does not move.`;
+  } else {
+    openTray("each", dice);
+    opening = "Everyone rolls…";
+    result = dice.map((die) => `${racerName(view, die.racer)} ${die.value}`).join(", ") + ".";
+  }
+  const prompt = document.getElementById("prompt");
+  if (prompt) prompt.innerHTML = `<p class="status">${esc(opening)}</p>${trayHtml(view)}`;
+  const canvases = [...document.querySelectorAll("#prompt .tray canvas")];
+  sounds.roll();
+  if (state.tray.kind === "run") {
+    canvases.slice(0, -1).forEach((canvas, index) => setDie(canvas, frame.run[index]));
+    await throwDice(canvases.slice(-1), values, rolling());
+  } else await throwDice(canvases, values, rolling());
+  if (state.tray.kind === "showdown") markTray((die) => die.racer === frame.showdown.winner, "Winner");
+  else if (state.tray.kind === "six") markTray((die) => repeats(values).includes(die.value));
+  else if (state.tray.bust) markTray(() => false);
+  say(`<p class="status">${esc(result)}</p>${trayHtml(view)}`);
+  addLog(state.tray.kind === "showdown" ? `${name} ${values[0]}, ${racerName(view, dice[1].racer)} ${values[1]}: ${result}`
+    : state.tray.kind === "six" ? `${name} rolls ${values.join(", ")}.` : result);
+  await wait(last ? 200 : state.tray.kind === "showdown" ? 1300 : state.tray.kind === "run" ? 700 : 1000);
+}
+
+/** The loose beast's own move after a turn: its die, then a run along the track, space by space. */
+async function playBeast(view, frame) {
+  const svg = app.querySelector(".board");
+  closeTray();
+  state.lastPower = null; state.thrown = null;
+  state.beastAt = frame.from;
+  draw(view, state.shown, state.turn);
+  say(`<p class="status beast">The Beast rolls…</p>`);
+  sounds.roll();
+  await throwDice([infieldDie()], [frame.die], rolling());
+  say(`<p class="status beast">${esc(frame.text)}</p>`);
+  addLog(frame.text);
+  state.roll = { racer: BEAST, left: frame.die, text: String(frame.die) };
+  draw(view, state.shown, state.turn);
+  if (svg) markSpace(svg, frame.to);
+  await wait(220);
+  for (let pos = frame.from + 1; pos <= frame.to; pos += 1) {
+    state.roll.left = Math.max(0, state.roll.left - 1); state.roll.text = String(state.roll.left);
+    state.beastAt = pos;
+    if (pos === frame.to) { state.roll = null; sounds.land(); } else sounds.step();
+    draw(view, state.shown, state.turn);
+    await wait(150);
+    // It stops on anyone in its way and grinds them flat: the same moment however many are under it.
+    const under = state.shown.filter((racer) => racer.pos === pos && frame.caught?.includes(racer.idx) && !state.chomped.has(racer.idx));
+    if (under.length && svg) {
+      const speed = pace();
+      const names = under.map((racer) => racerName(view, racer.idx));
+      say(`<p class="status out">The Beast flattens ${esc(names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0])}!</p>`);
+      sounds.chomp();
+      shout(svg, BEAST, "CHOMP!", speed);
+      for (const racer of under) { state.chomped.add(racer.idx); squash(svg, racer.idx, speed); }
+      await grind(svg, speed);
+      sounds.out();
+      await Promise.all(under.map((racer) => knockOut(svg, racer.idx, true, speed)));
+    }
+  }
+  state.roll = null;
+  if (svg) markSpace(svg, null);
+  if (frame.away) {
+    // Past the finish it is gone for good.
+    const text = "The Beast runs off the end of the track.";
+    say(`<p class="status beast">${text}</p>`);
+    addLog(text);
+    await wait(450);
+    state.beastAt = null;
+    draw(view, state.shown, state.turn);
+  }
+  await wait(260);
+}
+
+/** The silly moments: a trip, a knock-out, a racer turning into a beast. They play before the board settles. */
+async function playMishap(view, frame, before) {
+  const svg = app.querySelector(".board");
+  if (!svg || !before.length) return;
+  const speed = pace();
+  // A piece that comes back onto the board is shown whole again.
+  if (frame.racers.some((racer) => racer.pos != null && before.find((was) => was.idx === racer.idx)?.pos == null)) clearMishaps(svg);
+  for (const racer of frame.racers) {
+    const was = before.find((entry) => entry.idx === racer.idx);
+    if (!was || was.beast === racer.beast || racer.pos == null) continue;
+    // The token flips over and comes up wearing its new face.
+    if (racer.beast) { sounds.chomp(); shout(svg, racer.idx, "RAWR!", speed); }
+    await flipFace(svg, racer.idx, speed, () => draw(view, before.map((entry) => (entry.idx === racer.idx ? { ...entry, beast: racer.beast } : entry)), state.turn));
+  }
+  // The steed goes to whoever stopped on its rider: everyone settles, then the badge leaps across.
+  const rider = before.find((entry) => entry.steed && entry.pos != null);
+  const taker = frame.racers.find((racer) => racer.steed && racer.pos != null);
+  if (rider && taker && rider.idx !== taker.idx && frame.racers.find((racer) => racer.idx === rider.idx)?.pos != null) {
+    // Trips in the same frame wait their turn, so nobody falls over before the badge has landed.
+    draw(view, frame.racers.map((racer) => ({ ...racer, steed: false, tripped: before.find((entry) => entry.idx === racer.idx)?.tripped ?? racer.tripped })), state.turn);
+    if (frame.kind === "move") await wait(150);
+    sounds.oink();
+    await hopSteed(svg, rider.idx, taker.idx, speed);
+    draw(view, frame.racers.map((racer) => ({ ...racer, tripped: before.find((entry) => entry.idx === racer.idx)?.tripped ?? racer.tripped })), state.turn);
+  }
+  // A trip, whether a trip space or another racer caused it: the piece arrives upright, then goes flying.
+  const fallen = frame.racers.filter((racer) => racer.tripped && racer.pos != null && before.find((entry) => entry.idx === racer.idx)?.tripped === false);
+  if (fallen.length) {
+    const upright = frame.racers.map((racer) => (fallen.includes(racer) ? { ...racer, tripped: false } : racer));
+    draw(view, upright, state.turn);
+    if (frame.kind === "move") await wait(150);
+    sounds.trip();
+    const falls = fallen.map((racer) => { shout(svg, racer.idx, "OOPS!", speed); return tumble(svg, racer.idx, speed); });
+    // Each lands on its side: the turn onto it happens in mid-air.
+    await sleep(reducedMotion.matches ? 0 : 280 * speed);
+    draw(view, frame.racers, state.turn);
+    await Promise.all(falls);
+  }
+  // A racer the beast already ground flat has had its moment.
+  if (frame.kind === "out" && state.chomped.delete(frame.racer)) return;
+  if (frame.kind === "out" && before.find((entry) => entry.idx === frame.racer)?.pos != null) {
+    say(`<p class="status out">${esc(frame.text)}</p>`);
+    const biter = frame.by === "beast" ? BEAST : frame.by === "racer" ? frame.biter : null;
+    if (biter != null) {
+      sounds.chomp();
+      chomp(svg, biter, speed);
+      shout(svg, frame.racer, "CHOMP!", speed);
+      await sleep(reducedMotion.matches ? 0 : 170 * speed);
+    } else shout(svg, frame.racer, "POOF!", speed);
+    sounds.out();
+    await knockOut(svg, frame.racer, biter != null, speed);
+  }
 }
 
 async function playFrame(view, frame) {
@@ -392,17 +820,24 @@ async function playFrame(view, frame) {
     if (frame.board) state.board = frame.board;
     if (svg) drawTiles(svg, view.race, state.board, state.wildcardWaiting);
   }
+  if (frame.kind === "beast") return playBeast(view, frame);
+  // The loose beast stands where the board last put it (its card appearing, the track being mirrored).
+  if (frame.board) state.beastAt = frame.board.beast ?? null;
+  if (frame.kind === "dice") return playDice(view, frame);
   if (frame.kind === "wildcard") {
     // A surprise card stops the race for a moment so there is time to read it.
     state.shown = frame.racers;
     draw(view, frame.racers, state.turn);
     addLog(frame.text);
-    say(`<div class="wildcard-card"><small>Wildcard</small><b>${esc(frame.title)}</b><span>${esc(frame.rule)}</span></div>`);
-    sounds.power(4);
-    await wait(3200);
+    await showWildcard(frame);
     return;
   }
-  if (frame.kind === "turn") { state.turn = frame.racer; state.roll = null; state.chain = 0; state.lastPower = null; }
+  if (frame.kind === "turn") {
+    state.turn = frame.racer; state.roll = null; state.chain = 0; state.lastPower = null; state.thrown = null;
+    // A new turn starts with a clean die, so a question never sits beside the previous racer's number.
+    closeTray();
+    setDie(infieldDie(), null);
+  }
   if (frame.kind === "power") {
     // The same power firing again straight away is folded into the caption already showing.
     const key = `${frame.racer}:${frame.source}`;
@@ -419,9 +854,24 @@ async function playFrame(view, frame) {
     state.lastPower = { key, count: 1 };
   } else if (!["move", "state", "warp"].includes(frame.kind)) state.lastPower = null;
   if (frame.kind === "roll") {
-    say(`<p class="status">${esc(frame.text)}</p>`);
-    sounds.roll();
-    await showRoll(document.getElementById("die"), frame.die, pace());
+    const tray = state.tray?.roller === frame.racer ? state.tray : null;
+    if (tray?.kind === "six" && frame.die != null && frame.move !== 0) {
+      // Show which of the six dice was taken.
+      markTray((die) => die.value === frame.die, "Picked");
+      say(`<p class="status">${esc(racerName(view, frame.racer))} takes the ${frame.die}s and moves ${frame.move}.</p>${trayHtml(view)}`);
+    } else if (tray?.kind === "run" && !tray.bust) {
+      say(`<p class="status">${esc(racerName(view, frame.racer))} stops on ${frame.dice.join(" + ")} and moves ${frame.move}.</p>${trayHtml(view)}`);
+    } else if (tray) {
+      say(`<p class="status">${esc(frame.text)}</p>${trayHtml(view)}`);
+    } else {
+      say(`<p class="status">${esc(frame.text)}</p>`);
+      if (frame.die != null && state.thrown?.racer !== frame.racer) {
+        // No throw was sent ahead of this roll, so tumble the die now.
+        sounds.roll();
+        await throwDice([infieldDie()], [frame.die], rolling());
+      }
+    }
+    state.thrown = null;
     // The number rides above the racer and counts down as it moves.
     const bonus = frame.die == null ? 0 : frame.move - frame.die;
     state.roll = { racer: frame.racer, left: frame.move, text: bonus ? `${frame.die}${bonus > 0 ? "+" : "−"}${Math.abs(bonus)}` : String(frame.move) };
@@ -431,6 +881,7 @@ async function playFrame(view, frame) {
     const was = before.find((racer) => racer.idx === frame.racer);
     if (mover && was && mover.pos != null && was.pos != null && mover.pos !== was.pos) {
       // Show where the piece will land, then hop it there space by space.
+      closeTray();
       if (svg) markSpace(svg, mover.pos);
       await wait(220);
       const step = mover.pos > was.pos ? 1 : -1;
@@ -447,8 +898,10 @@ async function playFrame(view, frame) {
       if (svg) markSpace(svg, null);
     }
   }
+  await playMishap(view, frame, before);
   state.shown = frame.racers;
   draw(view, frame.racers, state.turn);
+  if (svg) for (const racer of frame.racers) if (!racer.tripped && racer.pos != null && before.find((entry) => entry.idx === racer.idx)?.tripped) getUp(svg, racer.idx, pace());
   if (frame.kind === "move" || frame.kind === "state") { renderLineup(view); await wait(260); return; }
   addLog(frame.text);
   if (frame.kind === "race_over") { state.roll = null; return; }
@@ -458,8 +911,7 @@ async function playFrame(view, frame) {
     // Powers resolve one at a time; the card of the racer using one pulses, and the note climbs as they chain.
     sounds.power(state.chain++);
     document.querySelector(`.seat[data-idx="${frame.racer}"]`)?.classList.add("pulse");
-  } else if (frame.kind === "trip") sounds.trip();
-  else if (frame.kind === "finish") { sounds.finish(); document.querySelector(".board-wrap")?.classList.add("shake"); setTimeout(() => document.querySelector(".board-wrap")?.classList.remove("shake"), 500); }
+  } else if (frame.kind === "finish") { sounds.finish(); document.querySelector(".board-wrap")?.classList.add("shake"); setTimeout(() => document.querySelector(".board-wrap")?.classList.remove("shake"), 500); }
   await wait(frame.kind === "power" || frame.kind === "finish" ? 850 : frame.kind === "turn" ? 200 : 500);
 }
 
@@ -474,44 +926,126 @@ function showPending(view) {
     const seat = view.lineup.find((entry) => entry.idx === pending.racer);
     // A borrowed power is explained with the card it came from, not the card of the racer using it.
     const racer = state.cast[pending.card] ?? state.cast[seat.card];
+    // A question about several dice keeps them on show, and the dice that can be picked are buttons too.
+    const several = pending.dice?.length > 1;
+    if (several && !state.tray) openTray("six", pending.dice, pending.racer);
+    else if (!several && state.tray?.kind !== "run") state.tray = null;
+    let choices = null;
+    let wording = (option) => option.label;
+    if (pending.power === "MrDiceGuyMore") {
+      choices = Object.fromEntries(pending.options.filter((option) => /^[1-6]$/.test(option.label)).map((option) => [option.label, option.id]));
+      if (state.tray) markTray((die) => String(die.value) in choices);
+      wording = (option) => (/^[1-6]$/.test(option.label) ? `Move ${option.label}` : option.label);
+    } else if (pending.power === "ShowOffGuysWatch") {
+      wording = (option) => (option.id === "yes" ? "Roll again" : "Stop and move");
+    }
     say(`<p class="status"><b>${esc(racer.name)}: ${esc(racer.power)}</b><br />${esc(racer.summary)}${pending.note ? `<br /><b class="note">${esc(pending.note)}</b>` : ""}</p>
-      <div class="choices">${pending.options.map((option) => `<button class="choice" data-decision="${esc(option.id)}">${option.card ? portrait(option.card) : ""}${esc(option.label)}</button>`).join("")}</div>`);
+      ${trayHtml(view, choices)}
+      <div class="choices">${pending.options.map((option) => `<button class="choice" data-decision="${esc(option.id)}">${option.card ? portrait(option.card) : ""}${esc(wording(option))}</button>`).join("")}</div>`);
   } else if (pending.type === "continue") {
     showPodium(view);
   }
 }
 
-async function showPodium(view) {
+/** Why the second step is empty, in words that match what happened in this race. */
+function vacantNote(race, rows) {
+  const out = rows.filter((row) => row.out);
+  const finishers = rows.filter((row) => row.place).length;
+  const ending = finishers ? "Nobody finished second." : "Nobody finished this race.";
+  if (!out.length) return ending;
+  const everyoneElse = finishers === 1 && out.length === rows.length - 1 && out.length > 1;
+  const count = everyoneElse ? `all ${out.length} other racers` : out.length === 1 ? "1 racer" : `${out.length} racers`;
+  const kinds = new Set(out.map((row) => row.outBy?.kind ?? "unknown"));
+  const knockouts = ["Loose Beast", "Trapdoor", "Speed Trap"].filter((title) => race.wildcards?.includes(title));
+  const names = new Set(out.map((row) => row.outBy?.name));
+  let cause = "";
+  if (kinds.size === 1 && kinds.has("wildcard")) cause = knockouts.length === 1 ? `The ${knockouts[0]} card` : "The surprise cards";
+  else if (kinds.size === 1 && kinds.has("racer") && names.size === 1) cause = [...names][0];
+  return `${cause ? `${cause} knocked out ${count}` : `${count[0].toUpperCase()}${count.slice(1)} ${out.length === 1 && !everyoneElse ? "was" : "were"} knocked out`}. ${ending}`;
+}
+
+function showPodium(view) {
   const race = view.history.at(-1);
   if (!race || document.querySelector(".podium")) return;
-  const ordered = race.results.slice().sort((a, b) => (a.place ?? 9) - (b.place ?? 9) || b.points - a.points);
+  // Places come from the race results. Who is out and where everyone stopped come with them too,
+  // so a reload shows the same screen; the live pieces are only a fallback for older saves.
+  const rows = race.results.map((result) => {
+    const seat = view.lineup.find((entry) => entry.player === result.player);
+    const live = state.shown.find((entry) => entry.idx === (result.idx ?? seat?.idx));
+    return { ...result, out: result.out ?? Boolean(live?.out), pos: result.pos ?? live?.pos ?? null };
+  });
+  const rank = (row) => (row.place ? row.place : row.out ? 3 : 4);
+  rows.sort((a, b) => rank(a) - rank(b) || (b.pos ?? 0) - (a.pos ?? 0));
+  const first = rows.find((row) => row.place === 1), second = rows.find((row) => row.place === 2);
+  const gone = rows.filter((row) => row.out && !row.place);
+  const awards = (row) => {
+    const list = [];
+    if (row.placing) list.push(`<em>${chip(row.place === 1 ? "gold" : "silver", row.placing)}${row.place === 1 ? "1st place" : "2nd place"} +${row.placing}</em>`);
+    if (row.bonus) list.push(`<em>${chip("bonus", Math.abs(row.bonus))}${row.bonus > 0 ? "Bonus" : "Penalty"} ${row.bonus > 0 ? "+" : "−"}${Math.abs(row.bonus)}</em>`);
+    return list.join("") || '<em class="none">No points</em>';
+  };
   const overlay = document.createElement("div");
   overlay.className = "podium";
-  overlay.innerHTML = `<div class="podium-card"><h2>Race ${race.race} results</h2>
-    <div class="podium-steps">${ordered.map((result) => {
-      const player = view.players.find((entry) => entry.id === result.player);
-      return `<div tabindex="0" class="podium-step place-${result.place ?? 0}" data-player="${result.player}">${portrait(result.card)}
-        <strong>${esc(state.cast[result.card].name)}</strong><small>${esc(player.name)}${player.human ? " (you)" : ""}</small>
-        <span class="podium-points"></span><div class="plinth" style="background:${PLAYER_COLORS[result.player]}">${result.place === 1 ? "1st" : result.place === 2 ? "2nd" : ""}</div></div>`;
+  overlay.innerHTML = `<div class="podium-card"><h2>Race ${race.race}: ${esc(race.title)}</h2>
+    <div class="artwork"><div class="display-art${gone.length ? "" : " solo"}">
+      <div class="stage"><div class="first">${first ? `${portrait(first.card)}<b>1st</b>` : ""}</div><div class="second">${second ? `${portrait(second.card)}<b>2nd</b>` : ""}</div></div>
+      ${gone.length ? `<div class="grave"><strong>Out</strong><div>${gone.map((row) => portrait(row.card)).join("")}</div></div>` : ""}</div>
+      ${race.called ? "<p>Nobody could reach the finish, so the race was called. Places went to the racers furthest along.</p>" : second ? "" : `<p>${esc(vacantNote(race, rows))}</p>`}</div>
+    <div class="podium-steps">${rows.map((row) => {
+      const player = view.players.find((entry) => entry.id === row.player);
+      const where = row.place ? (race.called && row.pos != null ? ` · Space ${row.pos}` : "") : row.out ? " · <b>Out</b>" : row.pos != null ? ` · Space ${row.pos}` : "";
+      return `<div tabindex="0" class="podium-step ${row.place ? `place-${row.place}` : "unplaced"}${row.out && !row.place ? " eliminated" : ""}" style="--c:${PLAYER_COLORS[row.player]}">${portrait(row.card, { face: true })}
+        <strong>${esc(state.cast[row.card].name)}</strong><small>${esc(player.name)}${player.human ? " (you)" : ""}${where}</small>
+        <span class="podium-points">${awards(row)}</span></div>`;
     }).join("")}</div>
     <button class="big-button" data-action="continue" hidden>${view.race.number < view.race.of ? "Next race" : "Final scores"}</button></div>`;
-  document.querySelector(".board-wrap").appendChild(overlay);
+  document.querySelector("main.race").appendChild(overlay);
   say("");
-  await wait(700);
-  // Hand out the points one at a time so it is clear where each came from.
-  for (const result of ordered) {
-    const slot = overlay.querySelector(`[data-player="${result.player}"] .podium-points`);
-    const awards = [];
-    if (result.placing) awards.push(`${result.place === 1 ? "1st place" : "2nd place"} +${result.placing}`);
-    if (result.bonus) awards.push(`Bonus ${result.bonus > 0 ? "+" : "−"}${Math.abs(result.bonus)}`);
-    for (const award of awards) {
-      slot.insertAdjacentHTML("beforeend", `<em>${award}</em>`);
-      sounds.point();
-      await wait(650);
-    }
-    if (!awards.length) slot.innerHTML = "<em class=\"none\">No points</em>";
+  presentRace(overlay);
+}
+
+/** The per-race sequence: title, podium, 2nd then 1st popping up, the graveyard, everyone else, the button. */
+function presentRace(overlay) {
+  const card = overlay.querySelector(".podium-card"), list = card.querySelector(".podium-steps"), button = card.querySelector("button");
+  if (reducedMotion.matches) { button.hidden = false; return; }
+  const animations = [], timers = [];
+  const play = (element, frames, delay, duration) => {
+    if (!element) return null;
+    const animation = element.animate(frames, { duration, delay, fill: "backwards", easing: "ease-out" });
+    animations.push(animation);
+    return animation;
+  };
+  const score = (row, time, sound) => {
+    play(row, [{ opacity: 0, transform: "translateX(20px)" }, { opacity: 1, transform: "none" }], time, 310);
+    if (sound && row?.querySelector(".podium-points em:not(.none)")) timers.push(setTimeout(sounds.point, time));
+  };
+  play(card.querySelector(".stage"), [{ opacity: 0, transform: "translateY(42px)" }, { opacity: 1, transform: "translateY(-4px)", offset: 0.8 }, { opacity: 1, transform: "none" }], 460, 430);
+  let time = 1020;
+  for (const [side, place] of [["second", 2], ["first", 1]]) {
+    const actor = card.querySelector(`.stage .${side} svg`);
+    if (!actor) continue; // an empty step adds no pause
+    play(actor, [{ translate: "0 115%" }, { translate: "0 -9%", offset: 0.63 }, { translate: "0 2%", offset: 0.84 }, { translate: "0 0" }], time, 500);
+    play(card.querySelector(`.stage .${side} b`), [{ opacity: 0 }, { opacity: 1 }], time + 200, 200);
+    score(list.querySelector(`.place-${place}`), time + 85, true);
+    time += 640;
   }
-  overlay.querySelector("button").hidden = false;
+  const grave = card.querySelector(".grave");
+  if (grave) {
+    play(grave, [{ clipPath: "inset(0 0 100% 0)", translate: "0 100%" }, { clipPath: "inset(0)", translate: "0 -3%", offset: 0.82 }, { clipPath: "inset(0)", translate: "0 0" }], time, 470);
+    for (const row of list.querySelectorAll(".eliminated")) score(row, time + 70, false);
+    timers.push(setTimeout(sounds.trip, time));
+    time += 560;
+  }
+  for (const row of list.querySelectorAll(".unplaced:not(.eliminated)")) { score(row, time, false); time += 120; }
+  play(card.querySelector(".artwork p"), [{ opacity: 0 }, { opacity: 1 }], time - 220, 240);
+  const last = play(list, [{ opacity: 1 }, { opacity: 1 }], time + 200, 1);
+  const skip = () => { timers.forEach(clearTimeout); for (const animation of animations) animation.finish(); };
+  last.onfinish = () => {
+    if (!card.isConnected) return;
+    button.hidden = false;
+    if (skipReveal === skip) skipReveal = null;
+  };
+  skipReveal = skip;
 }
 
 async function sync() {
@@ -548,12 +1082,19 @@ async function sync() {
 }
 
 async function act(type, value) {
-  if (!state.view) return;
+  // One answer at a time: a second press before the first has landed must not answer the next question.
+  if (!state.view || state.acting) return;
+  state.acting = true;
+  const buttons = [...app.querySelectorAll("#prompt button")];
+  for (const button of buttons) button.disabled = true;
   try {
     await api(`/api/match/${state.view.id}/act`, { body: { type, value } });
     if (type !== "select" && type !== "draft") say(`<p class="status">…</p>`);
   } catch (error) {
     addLog(error.message);
+    for (const button of buttons) button.disabled = false;
+  } finally {
+    state.acting = false;
   }
   sync();
 }
@@ -566,7 +1107,7 @@ async function startMatch() {
   state.error = "";
   try {
     state.view = await api("/api/match", { body: { name: state.name || "Player", opponents: state.opponents, draft: state.draft, racers: state.racers, tracks: state.tracks } });
-    state.played = 0; state.shown = []; state.log = []; state.screen = "";
+    state.played = 0; state.shown = []; state.log = []; state.screen = ""; skipReveal = null;
     sync();
   } catch (error) {
     state.error = error.message;
@@ -575,6 +1116,8 @@ async function startMatch() {
 }
 
 function quit() {
+  skipReveal = null;
+  document.querySelector(".rainbow-wipe")?.remove();
   closeLayer(true);
   clearTimeout(state.timer);
   if (state.view) api(`/api/match/${state.view.id}`, { method: "DELETE" }).catch(() => {});
@@ -584,6 +1127,13 @@ function quit() {
 }
 
 document.addEventListener("click", (event) => {
+  // A racer or a space on the board: open the card of whoever is standing there.
+  const piece = event.target.closest(".piece");
+  const space = event.target.closest(".space");
+  if (piece || space) {
+    const position = space ? Number(space.dataset.pos) : state.shown.find((racer) => racer.idx === Number(piece.dataset.idx))?.pos;
+    return inspectSpace(position, piece ? Number(piece.dataset.idx) : null);
+  }
   const target = event.target.closest("button");
   // Background clicks: anywhere off the buttons on the title screen, and the bare rainbow on the main menu.
   if (!target && (state.screen === "title" || (state.screen === "menu" && event.target.matches("main.menu")))) return climbRainbow();
@@ -610,6 +1160,16 @@ document.addEventListener("click", (event) => {
     state.draft = target.dataset.draft === "on";
     store.set("rollandtroll-draft", state.draft ? "on" : "off");
     return renderMenu();
+  }
+  if (target.dataset.inspect) return openLayer(`card:${target.dataset.inspect}`);
+  if (target.dataset.action === "faces") {
+    // Changes how every die is drawn, here and now. Nothing is rolled again and no question is touched.
+    setDiceFaces(diceFaces() === "pips" ? "numbers" : "pips");
+    store.set("rollandtroll-dice", diceFaces());
+    sounds.click();
+    target.textContent = `Dice faces: ${diceFaces()}`;
+    target.setAttribute("aria-label", target.textContent);
+    return;
   }
   if (target.dataset.action === "title") return shuffleTitle(); // silent: sound waits for Start
   if (target.dataset.action === "enter") unlockAudio();

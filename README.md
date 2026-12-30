@@ -1,5 +1,7 @@
 # Roll & Troll
 
+![Four cartoon racers run over rainbow hills beneath the Roll & Troll logo](web/assets/ui/share.webp)
+
 A dice race where every racer bends the rules. Play solo in the browser against one to five computer players: get dealt five racers, send one into each of four races, and score points for finishing first or second.
 
 ## Play it in a browser
@@ -75,3 +77,5 @@ running local game to check all 36 cards and the playback controls.
 node tools/test_portraits.cjs http://localhost:8000 chromium
 node tools/test_portraits.cjs http://localhost:8000 firefox
 ```
+
+Painted art lives under `web/assets`: `logo*.png` (title and menu), `boards/` (one backdrop per track), `tiles/` (board space icons), `chips/` (scoring chips), `cards/` and `wildcards/` (card frames and the surprise card pictures). The game writes all numbers, names and rules text on top of the art.
