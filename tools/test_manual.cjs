@@ -1,5 +1,5 @@
 // The illustrated manual in a real browser: every page is reachable, the approved paintings load and are shown whole,
-// and the words that go with them are still there.
+// the words that go with them are still there, and on a computer only the racer pages and the notes scroll.
 // Usage: node tools/test_manual.cjs http://localhost:8000 [chromium|firefox] [folder for screenshots]
 const assert = require("node:assert/strict");
 const playwright = require("playwright");
@@ -9,7 +9,8 @@ const browserName = process.argv[3] || "chromium";
 const shots = process.argv[4];
 const PAINTED = ["cover", "chaos", "roll", "powers", "four-races", "setup", "race", "example", "final", "second", "odds"];
 const FULL_PAGE = PAINTED.slice(0, 5);
-const SIZES = [[1440, 900], [1366, 768], [1024, 768], [768, 1024], [430, 932], [390, 844], [375, 667], [320, 568], [844, 390]];
+const SCROLLS = ["racers-base", "racers-second", "notes"];
+const SIZES = [[1440, 900], [1366, 768], [1024, 768], [1018, 811], [768, 1024], [430, 932], [390, 844], [375, 667], [320, 568], [844, 390]];
 
 (async () => {
   const browser = await playwright[browserName].launch();
@@ -27,8 +28,13 @@ const SIZES = [[1440, 900], [1366, 768], [1024, 768], [768, 1024], [430, 932], [
     const cast = await (await page.request.get(`${base}/api/cast`)).json();
     const ids = await page.locator(".manual-page").evaluateAll((all) => all.map((one) => one.dataset.page));
     const total = ids.length;
-    const sets = Object.values(cast).reduce((count, racer) => ({ ...count, [racer.set]: (count[racer.set] ?? 0) + 1 }), {});
-    assert.equal(total, 19 + Math.ceil(sets.base / 12) + Math.ceil(sets.second / 12), "19 pages plus the racer pages");
+    const wildcards = await (await page.request.get(`${base}/api/wildcards`)).json();
+    const wildPages = ids.filter((id) => id.startsWith("wildcards"));
+    assert.equal(wildPages.length, Math.max(1, Math.ceil(wildcards.length / 3)), "three surprise cards to a page");
+    assert.equal(await page.locator(".manual-wilds > div").count(), wildcards.length, "every surprise card is shown");
+    assert.deepEqual(ids.filter((id) => !id.startsWith("wildcards")), ["cover", "chaos", "roll", "powers", "four-races", "setup", "team", "race", "turn", "collide", "example", "after", "final", "track", "second", "words", "odds", "racers-base", "racers-second", "notes"]);
+    const computer = await page.evaluate(() => !matchMedia("(max-width: 760px), (orientation: portrait) and (max-width: 1000px), (max-height: 520px) and (min-width: 600px) and (orientation: landscape)").matches);
+    assert.equal(await page.locator(".manual-cover > *").count(), 1, "the cover has only the logo");
     assert.equal(await page.locator(".manual-cards .card").count(), Object.keys(cast).length, "every racer has a card");
     assert.equal(await page.locator(".manual-scene, .manual-cast, .manual-bubble").count(), 0, "no stand-in pictures remain");
     assert.deepEqual(await page.locator(".manual-painted").evaluateAll((all) => all.map((one) => one.getAttribute("src").match(/manual\/(.+)\.webp/)[1])), PAINTED);
@@ -41,6 +47,15 @@ const SIZES = [[1440, 900], [1366, 768], [1024, 768], [768, 1024], [430, 932], [
       const box = await sheet.boundingBox();
       assert.ok(Math.abs(box.x - view.x) < 1 && Math.abs(box.width - view.width) < 1, `${id} fills the page area`);
       assert.ok(await sheet.evaluate((one) => one.scrollWidth <= one.clientWidth + 1), `${id} does not spill sideways at ${width}x${height}`);
+      if (computer) {
+        const tall = await sheet.evaluate((one) => one.scrollHeight > one.clientHeight + 1);
+        if (SCROLLS.includes(id)) assert.equal(await sheet.evaluate((one) => getComputedStyle(one).overflowY), "auto", `${id} may scroll`);
+        else {
+          assert.equal(tall, false, `${id} fits its page without scrolling at ${width}x${height}`);
+          assert.equal(await sheet.evaluate((one) => getComputedStyle(one).overflowY), "hidden", `${id} never shows a scrollbar`);
+          if (await sheet.evaluate((one) => one.matches(".rules"))) assert.ok(await sheet.evaluate((one) => parseFloat(getComputedStyle(one).fontSize)) >= 10.5, `${id} stays readable at ${width}x${height}`);
+        }
+      }
       if (PAINTED.includes(id)) {
         const art = sheet.locator(".manual-painted");
         await art.scrollIntoViewIfNeeded();
@@ -70,23 +85,27 @@ const SIZES = [[1440, 900], [1366, 768], [1024, 768], [768, 1024], [430, 932], [
         if (overlaid) {
           // Laid over the painting: each caption stays in its own third and below the racers, on the striped floor.
           boxes.forEach(([left, top, right], index) => {
-            assert.ok(left >= art.x + (art.width * index) / 3 - 1 && right <= art.x + (art.width * (index + 1)) / 3 + 1, `caption ${index + 1} sits under its own panel at ${width}x${height}`);
+            const edges = [0, 0.326, 0.652, 1];
+            const from = art.x + art.width * edges[index], to = art.x + art.width * edges[index + 1];
+            assert.ok(left >= from - 1 && right <= to + 1, `caption ${index + 1} sits under its own panel at ${width}x${height}`);
+            assert.ok(Math.abs((left - from) - (to - right)) < 2, `caption ${index + 1} has the same gap on both sides at ${width}x${height}`);
             assert.ok(top >= art.y + art.height * 0.72, `caption ${index + 1} clears the racers at ${width}x${height}: ${((top - art.y) / art.height).toFixed(2)}`);
           });
         }
       }
       if (id.startsWith("racers-")) {
-        // The page's own cards have their portraits, show name, power and card text from the game, and no fine print.
+        // One page for each set: the game's own cards three across, with name, power and card text, and no fine print.
         const cards = sheet.locator(".card");
-        assert.ok((await cards.count()) <= 12 && (await cards.count()) > 0);
+        const set = id === "racers-base" ? "base" : "second";
+        assert.equal(await cards.count(), Object.values(cast).filter((racer) => racer.set === set).length);
         assert.equal(await sheet.locator(".card .portrait").count(), await cards.count());
+        const tops = await cards.evaluateAll((all) => all.slice(0, 4).map((one) => one.offsetTop));
+        assert.ok(Math.abs(tops[0] - tops[1]) < 8 && Math.abs(tops[1] - tops[2]) < 8 && tops[3] > tops[0] + 50, `three cards across at ${width}x${height}: ${tops}`);
         const first = await cards.first().getAttribute("data-zoom");
         assert.equal(await cards.first().locator(".card-name").textContent(), cast[first].name);
         assert.equal(await cards.first().locator(".card-text").textContent(), cast[first].summary);
         assert.ok(!(await sheet.textContent()).includes(cast[first].details), "no fine print on the racer pages");
-        const size = await cards.first().boundingBox();
-        assert.ok(size.width >= 118, `cards are not miniatures at ${width}x${height}: ${size.width}`);
-        if (id.endsWith("-1")) {
+        if (set === "base") {
           await cards.first().click();
           const zoom = page.locator(".manual-zoom");
           assert.ok((await zoom.textContent()).includes(cast[first].details), "the large card shows the notes");
@@ -94,6 +113,17 @@ const SIZES = [[1440, 900], [1366, 768], [1024, 768], [768, 1024], [430, 932], [
           assert.equal(await zoom.isVisible(), false);
           assert.equal(await page.locator(".manual").count(), 1, "Escape closed only the card");
         }
+      }
+      if (wildPages.includes(id)) {
+        const arts = sheet.locator(".manual-wilds img");
+        assert.ok((await arts.count()) <= 3);
+        const art = await arts.first().boundingBox();
+        if (computer) assert.ok(art.width >= box.width * 0.24, `surprise card art is large at ${width}x${height}: ${art.width}`);
+      }
+      if (id === "turn") assert.deepEqual([await sheet.locator(".manual-dice .manual-number").count(), await sheet.locator(".manual-dice > *").count()], [3, 6], "three numbered dice and three with pips");
+      if (id === "track") {
+        const tiles = await sheet.locator(".manual-tiles > div").evaluateAll((all) => all.map((one) => Math.round(one.getBoundingClientRect().top)));
+        if (computer) assert.ok(tiles.length === 6 && Math.abs(tiles[0] - tiles[2]) < 3 && Math.abs(tiles[3] - tiles[5]) < 3 && tiles[3] > tiles[0] + 20, "six spaces in two rows of three");
       }
       if (id === "example") {
         assert.equal(await sheet.locator(".manual-strip").count(), 2);
@@ -105,7 +135,7 @@ const SIZES = [[1440, 900], [1366, 768], [1024, 768], [768, 1024], [430, 932], [
     }
     // The contents list jumps, and closing and reopening comes back to the same page.
     await page.click('[data-manual="index"]');
-    await page.click('.manual-index li:nth-child(4) button');
+    await page.click('.manual-index [data-goto="3"]');
     assert.equal(await page.locator(".manual-count").textContent(), `4 / ${total}`);
     await page.keyboard.press("Escape");
     assert.equal(await page.locator(".manual").count(), 0);

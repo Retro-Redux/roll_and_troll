@@ -49,18 +49,12 @@ function panel(id, title, lede, extra = "") {
 }
 const headline = (text) => `<h3 class="manual-headline">${text}</h3>`;
 
-// The rule pages: words on the left, a picture or a diagram on the right.
-function rules(id, title, body, side = "", wide = false) {
-  return { id, title, kind: wide ? "rules wide" : "rules", html: `<div class="manual-words"><h3 class="manual-heading">${rainbow(title)}</h3>${body}</div>${side ? `<div class="manual-side">${side}</div>` : ""}` };
-}
-
-function snakeDiagram() {
-  const seats = ["You", "Player 2", "Player 3", "Player 4"];
-  const row = (seat, pick, index) => `<li style="--c:${COLOURS[index % COLOURS.length]}"><b>${seat}</b><span>picks ${pick}</span></li>`;
-  return `<div class="manual-snake" role="img" aria-label="With four players, picks go from the first player to the fourth, then come back from the fourth to the first. A second line of racers is drafted the same way.">
-    <ol>${seats.map((seat, index) => row(seat, ["1st", "2nd", "3rd", "4th"][index], index)).join("")}</ol>
-    <span class="manual-turn" aria-hidden="true">↓ then back up ↑ and again with a fresh line</span>
-    <ol>${seats.map((seat, index) => row(seat, ["8th", "7th", "6th", "5th"][index], index)).join("")}</ol></div>`;
+// The rule pages: a big heading and words on the left, a picture or a diagram on the right.
+// On a computer these never scroll: the book shrinks a page's type until it fits (see fitPages).
+function rules(id, title, body, side = "", options = {}) {
+  const heading = `<h3 class="manual-heading">${rainbow(title)}${options.part ? `<small>${options.part}</small>` : ""}</h3>`;
+  return { id, title, kind: `rules ${side ? "" : "wide"} ${options.kind ?? ""}`, listed: options.listed ?? true, scrolls: Boolean(options.scrolls),
+    html: `<div class="manual-words">${heading}${body}</div>${side ? `<div class="manual-side">${side}</div>` : ""}` };
 }
 
 // A strip of track with racers standing on it, for the worked example.
@@ -73,32 +67,43 @@ function strip(cast, from, to, standing, caption) {
   return `<figure class="manual-strip"><div>${cells}</div><figcaption>${caption}</figcaption></figure>`;
 }
 
-// The racer pages: every racer's card, twelve to a page, without the fine print. A card opens large with its notes.
+const card = (cast, id, tag = "div", extra = "") => `<${tag} class="card" ${extra}><span class="card-art" data-art="${id}"></span><span class="card-name">${name(cast, id)}</span><span class="card-power">${esc(cast[id].power)}</span><span class="card-text">${esc(cast[id].summary)}</span></${tag}>`;
+
+// The racer pages: every racer's card, three across, one page for each set. A card opens large with its notes.
 // Portraits are put in only when a page is near, so 72 cards cost nothing until they are looked at.
-const CARDS_PER_PAGE = 12;
 function racerPages(cast) {
-  const sets = [["base", `${GAME_NAME} racers`], ["second", `${SECOND_SET_NAME} racers`]];
-  return sets.flatMap(([set, title]) => {
+  return [["base", `${GAME_NAME} racers`], ["second", `${SECOND_SET_NAME} racers`]].map(([set, title]) => {
     const ids = Object.keys(cast).filter((id) => (cast[id].set ?? "base") === set).sort((a, b) => cast[a].name.localeCompare(cast[b].name));
-    const count = Math.ceil(ids.length / CARDS_PER_PAGE);
-    return Array.from({ length: count }, (_, part) => {
-      const shown = ids.slice(part * CARDS_PER_PAGE, (part + 1) * CARDS_PER_PAGE);
-      const label = count > 1 ? `${title}, ${part + 1} of ${count}` : title;
-      return { id: `racers-${set}-${part + 1}`, title: label, kind: "rules wide cards", html: `<h3 class="manual-heading">${rainbow(title)}${count > 1 ? `<small>${part + 1} of ${count}</small>` : ""}</h3>
-        <div class="manual-cards">${shown.map((id) => `<button class="card" data-zoom="${id}" aria-label="${name(cast, id)}: ${esc(cast[id].power)}. ${esc(cast[id].summary)} Open for its notes.">
-          <span class="card-art" data-art="${id}"></span><span class="card-name">${name(cast, id)}</span><span class="card-power">${esc(cast[id].power)}</span><span class="card-text">${esc(cast[id].summary)}</span></button>`).join("")}</div>` };
-    });
+    return rules(`racers-${set}`, title, `<p class="manual-lead">${ids.length} racers. Open a card to read its notes.</p>
+      <div class="manual-cards">${ids.map((id) => card(cast, id, "button", `data-zoom="${id}" aria-label="${name(cast, id)}: ${esc(cast[id].power)}. ${esc(cast[id].summary)} Open for its notes."`)).join("")}</div>`, "", { kind: "cards", scrolls: true });
   });
 }
+
+// The surprise cards, a few to a page so the pictures can be big. The pages are as even as the count allows.
+const WILDS_PER_PAGE = 3;
+function wildcardPages(wildcards) {
+  if (!wildcards.length) return [rules("wildcards", "The wildcards", `<p>One of these turns over in every race on ${esc(TRACKS.wildcard)}. The cards are listed here once the game has loaded them.</p>`)];
+  const count = Math.ceil(wildcards.length / WILDS_PER_PAGE);
+  let at = 0;
+  return Array.from({ length: count }, (_, part) => {
+    const size = Math.ceil((wildcards.length - at) / (count - part));
+    const shown = wildcards.slice(at, at + size);
+    at += size;
+    return rules(part ? `wildcards-${part + 1}` : "wildcards", "The wildcards", `${part ? "" : `<p class="manual-lead">One of these turns over in every race on ${esc(TRACKS.wildcard)}. Nobody knows which until it happens.</p>`}
+      <div class="manual-wilds">${shown.map((one) => `<div>${one.art ? `<img src="assets/wildcards/${one.art}.webp" alt="" loading="lazy" />` : ""}<p><b>${esc(one.title)}</b>${esc(one.rule)}</p></div>`).join("")}</div>`, "", { kind: "wilds", listed: part === 0, part: count > 1 ? `${part + 1} of ${count}` : "" });
+  });
+}
+
+const numbered = (face) => `<span class="manual-number" role="img" aria-label="A die showing the number ${face}"><img src="assets/dice/shell.webp" alt="" /><b>${face}</b></span>`;
 
 function pages(cast, wildcards) {
   const racers = Object.entries(cast).sort((a, b) => a[1].name.localeCompare(b[1].name));
   // The powers painting has three panels, left to right, and leaves room under each for that racer's own card text.
   const caption = (id) => `<li><b>${name(cast, id)}</b> ${esc(cast[id]?.summary ?? "")}</li>`;
-  const pointsRows = RACE_POINTS.map(([first, second], race) => `<tr><th>Race ${race + 1}</th><td>${first}</td><td>${second}</td></tr>`).join("");
+  const pointsRows = RACE_POINTS.map(([first, second], race) => `<tr><th>Race&nbsp;${race + 1}</th><td>${first}</td><td>${second}</td></tr>`).join("");
+  const term = (word, meaning) => `<div><dt>${word}</dt><dd>${meaning}</dd></div>`;
   return [
-    panel("cover", "Cover", `<div class="manual-cover"><img src="assets/logo.png" alt="${esc(GAME_NAME)}" /><p>The illustrated manual</p>
-      <small><span class="manual-keys">Press the arrow keys, or swipe, to turn the page.</span><span class="manual-touch">Swipe to turn the page.</span></small></div>`),
+    panel("cover", "Cover", `<div class="manual-cover"><img src="assets/logo.png" alt="${esc(GAME_NAME)}: the illustrated manual" /></div>`),
     panel("chaos", "A race of pure mischief", headline(`${esc(GAME_NAME)} is a dice race where nothing goes to plan.`)),
     panel("roll", "Roll and hop", headline("Roll the die. Hop that many spaces.")),
     panel("powers", "Every racer bends the rules", headline("But every racer has a power that bends the rules."), `<ul class="manual-captions">${caption("banana")}${caption("legs")}${caption("gunk")}</ul>`),
@@ -106,53 +111,49 @@ function pages(cast, wildcards) {
 
     rules("setup", "Set up a match", `
       <p>Everything a table would need is already laid out. You only choose how to play on the main menu.</p>
-      <dl class="help-words">
+      <dl class="manual-terms">
         <dt>Computer opponents</dt><dd>One to five. More players means more powers on the track at once.</dd>
         <dt>Getting your racers</dt><dd><i>Draft them</i> to pick your own team, or <i>Quick deal</i> to be handed one.</dd>
         <dt>Racers</dt><dd>${esc(GAME_NAME)} for the first set, ${esc(SECOND_SET_NAME)} for the second, or ${esc(MIX_NAME)} for both shuffled together.</dd>
-        <dt>Tracks</dt><dd>The first two tracks, the two ${esc(SECOND_SET_NAME)} tracks, or one race on each of the four. A pair of tracks takes turns: one, the other, and round again.</dd>
+        <dt>Tracks</dt><dd>The first two tracks, the two ${esc(SECOND_SET_NAME)} tracks, or one race on each of the four.</dd>
         <dt>Long races</dt><dd>How many rounds a race may run before it is called. ${STALL_ROUNDS} unless you change it.</dd>
-      </dl>
-      <p class="help-note">Speed and sound are on the main menu too, and in the Menu during a match.</p>`,
+      </dl>`,
     scene("setup")),
 
     rules("team", "Build your team", `
-      <p>Everyone gets <b>${HAND_SIZE} racers</b>, one for each race. Each runs once, so all ${HAND_SIZE} will race.</p>
-      <p><b>Draft them.</b> A line of racers is laid out face up, ${DRAFT_PICKS} for every player. Everyone takes one going around the table, then one more coming back the other way.</p>
-      <p>That is a <b>snake</b>: whoever picks last picks again straight away, so nobody is stuck at the back of the queue.</p>
-      <p>Then a fresh line is laid out and drafted the same way, starting one seat along.</p>
+      <p>Everyone gets ${HAND_SIZE} racers, one for each race. Each racer runs once.</p>
+      <p><b>Draft them.</b> Racers are laid out face up, and you take one whenever the game says it is your pick. Read the cards and choose the powers you like.</p>
       <p><b>Quick deal.</b> ${HAND_SIZE} racers are dealt to each player and you go straight to the track.</p>
-      <p class="help-note">Click any card to read the racer's power and its fine print before you choose.</p>`,
-    snakeDiagram()),
+      <p>Open any card to read the racer's power and its notes before you choose.</p>`,
+    `<div class="manual-fan" aria-hidden="true">${["banana", "legs", "mouth"].map((id) => card(cast, id)).join("")}</div>`),
 
     rules("race", "Race!", `
-      <p>Before each race, <b>pick one racer</b> from your team. The computer players pick theirs at the same time, and all of them start on Start.</p>
+      <p>Before each race, pick one racer from your team. The computer players pick theirs at the same time, and all of them start on Start.</p>
       <p>Later races are worth more points, so think about saving your best racer.</p>
       <p>Players take turns around the table: roll, move, and watch the powers go off.</p>
-      <p>The race ends <b>the moment a second racer reaches the Finish</b>. First and second place score. Everybody else was just there for the mischief.</p>
-      <p class="help-note">A roll-off decides who opens the first race. After that, the player whose racer was furthest behind, or knocked out first, opens the next one.</p>`,
+      <p>The race ends the moment a second racer reaches the Finish. First and second place score. Everybody else was just there for the mischief.</p>`,
     scene("race")),
 
     rules("turn", "Your turn", `
       <div class="help-pair" id="help-turn" tabindex="0">${portrait("alchemist")}<div>
-      <p>Press <b>Roll</b>. The number you roll is your <b>main move</b>: your racer moves that many spaces. The number counts down above your racer as it hops.</p>
+      <p>Press Roll. The number you roll is your main move: your racer moves that many spaces, and the number counts down above it as it hops.</p>
       <p>Racers move in plenty of other ways too. Many powers care only about the main move, so watch for those two words on a card.</p></div></div>
-      <p>If your power offers a choice, the game stops and asks you. <b>Pass</b> is there whenever using it is optional.</p>
-      <p>If you are <b>tripped</b>, your next turn is spent getting back up: you skip that main move, though your power keeps working.</p>`,
-    `<div class="manual-roll" aria-hidden="true">${die(3)}<span>3 … 2 … 1</span></div>`),
+      <p>If your power offers a choice, the game stops and asks you. Pass is there whenever using it is optional.</p>
+      <p>If you are tripped, your next turn is spent getting back up: you skip that main move, though your power keeps working.</p>`,
+    `<div class="manual-dice">${die(5)}${numbered(3)}${die(2)}${numbered(6)}${die(4)}${numbered(1)}</div><p class="manual-under">Pips or numbers: choose your dice in the Menu.</p>`),
 
     rules("collide", "When powers collide", `
       <p>A power can go off because you chose to use it, because something set it off, or simply all the time.</p>
       <ul class="help-list">
-        <li><b>Several things at the same moment</b> go in this order: the track's spaces first, then the racer whose turn it is, then the other racers around the table.</li>
+        <li><b>Several things at the same moment</b> go in the order shown: the track's spaces first, then the racer whose turn it is, then the other racers around the table.</li>
         <li><b>Chain reactions finish first.</b> If a power sets off another power, the new one is carried out fully before the game returns to what was waiting.</li>
         <li><b>A move finishes before anything reacts to it.</b> Tripping never cuts a move short.</li>
         <li><b>Optional powers ask.</b> "I may" means you choose each time. Powers without "may" always happen, even when they hurt you.</li>
       </ul>`,
-    `<ol class="manual-order"><li style="--c:#3ecf6e"><small>1st</small>Track spaces</li><li style="--c:#ffc914"><small>2nd</small>Whose turn it is</li><li style="--c:#19b5fe"><small>3rd</small>Everyone else, around the table</li></ol>`),
+    `<ol class="manual-order"><li style="--c:#3ecf6e"><small>1st</small>Track spaces</li><li style="--c:#ffc914"><small>2nd</small>Whose turn it is</li><li style="--c:#19b5fe"><small>3rd</small>Everyone else, around the table</li></ol>`, { kind: "even" }),
 
     rules("example", "For example", `
-      <p>It is ${name(cast, "centaur")}'s turn. ${name(cast, "centaur")} stands on space 3 beside ${name(cast, "baba_yaga")} and rolls a <b>4</b>.</p>
+      <p>It is ${name(cast, "centaur")}'s turn. ${name(cast, "centaur")} stands on space 3 beside ${name(cast, "baba_yaga")} and rolls a 4.</p>
       <ol class="help-steps">
         <li>${name(cast, "centaur")} hops to space 7, passing ${name(cast, "banana")} on the way.</li>
         <li>${name(cast, "centaur")}'s power sends anyone it passes back 2, so ${name(cast, "banana")} slides back to space 3.</li>
@@ -160,23 +161,23 @@ function pages(cast, wildcards) {
         <li>${name(cast, "banana")} trips any racer that passes. ${name(cast, "centaur")} finished the whole move first, and now trips too.</li>
       </ol>
       <p>One roll, two racers on the floor, and ${name(cast, "baba_yaga")} never moved.</p>`,
-    `${scene("example")}${strip(cast, 3, 7, { 3: [["baba_yaga"], ["centaur"]], 5: [["banana"]] }, "Before the roll")}${strip(cast, 3, 7, { 3: [["baba_yaga"], ["banana", true]], 7: [["centaur", true]] }, "After it")}`),
+    `${scene("example")}${strip(cast, 3, 7, { 3: [["baba_yaga"], ["centaur"]], 5: [["banana"]] }, "Before the roll")}${strip(cast, 3, 7, { 3: [["baba_yaga"], ["banana", true]], 7: [["centaur", true]] }, "After it")}`, { kind: "example" }),
 
     rules("after", "After the race", `
       <p>First place takes the trophy and second place takes the rosette. The points on them grow as the match goes on.</p>
-      <p>Everyone else earns nothing for placing, but <b>bonus points</b> from star spaces and powers are kept whatever happens.</p>
-      <p>The results screen shows where every point came from. Then everyone picks a fresh racer, and the racers that just ran are done for the match.</p>`,
-    `<table class="manual-points"><thead><tr><th></th><th><img src="assets/chips/gold.webp" alt="" />1st</th><th><img src="assets/chips/silver.webp" alt="" />2nd</th></tr></thead><tbody>${pointsRows}</tbody></table>`),
+      <p>Everyone else earns nothing for placing, but bonus points from star spaces and powers are kept whatever happens.</p>
+      <p>The results screen shows where every point came from. Then everyone picks a fresh racer, and the racers that just ran are done for the match.</p>
+      <p>A roll-off decides who opens the first race. After that, the player whose racer was furthest behind, or knocked out first, opens the next one.</p>`,
+    `<table class="manual-points"><thead><tr><th></th><th><img src="assets/chips/gold.webp" alt="" />1st</th><th><img src="assets/chips/silver.webp" alt="" />2nd</th></tr></thead><tbody>${pointsRows}</tbody></table>`, { kind: "even" }),
 
     rules("final", "Final scores", `
-      <p>When the fourth race ends, the match is over. <b>Whoever has the most points wins.</b></p>
+      <p>When the fourth race ends, the match is over. Whoever has the most points wins.</p>
       <p>If the top scores are tied, the win is shared. Celebrate together.</p>
       <p>The final screen counts every player's points race by race, so you can see where the match was won.</p>`,
     scene("final")),
 
     rules("track", "The track", `
-      <p>The track runs once around the board from Start to Finish. Any number of racers can share a space.</p>
-      <p>Some spaces do something when a racer <b>stops</b> on them. Passing over them does nothing.</p>
+      <p>The track runs once around the board from Start to Finish. Any number of racers can share a space. Some spaces do something when a racer stops on them. Passing over them does nothing.</p>
       <div class="manual-tiles">
         <div>${tileIcon("forward", "#3ecf6e", "2")}<b>Arrow ahead</b><span>Move that many more spaces.</span></div>
         <div>${tileIcon("back", "#ff8a1f", "2")}<b>Arrow back</b><span>Move back that many spaces.</span></div>
@@ -185,33 +186,30 @@ function pages(cast, wildcards) {
         <div>${tileIcon("portal", "#ffc914", "A")}<b>Portal</b><span>Warp to the portal with the same letter.</span></div>
         <div>${tileIcon("wildcard", "#a45cff")}<b>Wildcard</b><span>The first racer past it turns over a card.</span></div>
       </div>
-      <p class="help-note">${esc(TRACKS.sunny)} is a plain track. ${esc(TRACKS.tangle)} has the arrows, trips and stars. An arrow's move is a separate move, never part of your main move.</p>`, "", true),
+      <p>${esc(TRACKS.sunny)} is a plain track. ${esc(TRACKS.tangle)} has the arrows, trips and stars. An arrow's move is a separate move, never part of your main move.</p>`),
 
     rules("second", SECOND_SET_NAME, `
       <p>${esc(SECOND_SET_NAME)} is a second set of racers and two more tracks. Play it on its own or shuffle it into the first set.</p>
-      <dl class="help-words">
+      <dl class="manual-terms stacked">
         <dt>${esc(TRACKS.portal)}</dt><dd>Six pairs of portals. Stopping on a portal warps you to its partner, forwards or backwards. Arriving by portal does not send you back.</dd>
         <dt>${esc(TRACKS.wildcard)}</dt><dd>A plain track with one surprise. The first racer to move past space 13 turns over a wildcard, and its rule changes the rest of the race.</dd>
       </dl>
-      <p>With every track switched on, a match visits ${esc(TRACKS.sunny)}, ${esc(TRACKS.tangle)}, ${esc(TRACKS.wildcard)} and ${esc(TRACKS.portal)}, in that order.</p>
-      <p class="help-note">Points travel with your racers: powers that count or take a player's points use your score in the match so far.</p>`,
+      <p>Points travel with your racers: powers that count or take a player's points use your score in the match so far.</p>`,
     scene("second")),
 
-    rules("wildcards", "The wildcards", `
-      <p>One of these turns over in every race on ${esc(TRACKS.wildcard)}. Nobody knows which until it happens.</p>
-      ${wildcards.length ? `<dl class="manual-wilds">${wildcards.map((card) => `<div><dt class="help-wild">${card.art ? `<img src="assets/wildcards/${card.art}.webp" alt="" loading="lazy" />` : ""}${esc(card.title)}</dt><dd>${esc(card.rule)}</dd></div>`).join("")}</dl>` : `<p>The cards are listed here once the game has loaded them.</p>`}`, "", true),
+    ...wildcardPages(wildcards),
 
     rules("words", "Card words", `
-      <dl class="help-words">
-        <dt>Main move</dt><dd>The move you get from your roll on your own turn. Bonuses such as "+1 to my main move" change only this move, never a move that a power gives.</dd>
-        <dt>Rolls a 1, rolls a 6</dt><dd>Powers that watch for a number look at the face of the die, before any bonus or penalty.</dd>
-        <dt>Ahead, behind</dt><dd>Closer to the Finish, or closer to Start. Racers sharing a space are neither.</dd>
-        <dt>Pass</dt><dd>A move that starts behind a racer and ends ahead of them. Starting on their space or stopping on it is not passing.</dd>
-        <dt>Stop on</dt><dd>Where a move or a warp ends. Spaces crossed on the way do not count.</dd>
-        <dt>Warp</dt><dd>Jumping straight to a space. A warp passes nobody, but arriving still counts as stopping there.</dd>
-        <dt>Trip</dt><dd>A tripped racer skips its next main move. Tripping a racer who is already down adds nothing.</dd>
-        <dt>Out of the race</dt><dd>That racer is removed for the rest of this race. It keeps any bonus points it already had.</dd>
-      </dl>`, "", true),
+      <dl class="manual-glossary">
+        ${term("Main move", `The move you get from your roll on your own turn. A bonus such as "+1 to my main move" changes only this move.`)}
+        ${term("Rolls a 1, rolls a 6", "Powers that watch for a number look at the face of the die, before any bonus or penalty.")}
+        ${term("Ahead, behind", "Closer to the Finish, or closer to Start. Racers sharing a space are neither.")}
+        ${term("Pass", "A move that starts behind a racer and ends ahead of them. Starting on their space or stopping on it is not passing.")}
+        ${term("Stop on", "Where a move or a warp ends. Spaces crossed on the way do not count.")}
+        ${term("Warp", "Jumping straight to a space. A warp passes nobody, but arriving still counts as stopping there.")}
+        ${term("Trip", "A tripped racer skips its next main move. Tripping a racer who is already down adds nothing.")}
+        ${term("Out of the race", "That racer is removed for the rest of this race. It keeps any bonus points it already had.")}
+      </dl>`),
 
     rules("odds", "Odds and ends", `
       <ul class="help-list">
@@ -219,19 +217,18 @@ function pages(cast, wildcards) {
         <li><b>Nobody goes behind Start.</b> A move or warp that would end before Start ends on Start instead.</li>
         <li><b>Copied powers behave like the original.</b> ${name(cast, "copycat")}, ${name(cast, "egg")} and ${name(cast, "twin")} use the copied power exactly as its own card describes.</li>
         <li><b>Endless loops are cut off.</b> If powers keep setting each other off without the board changing, the game stops the loop and play moves on.</li>
-        <li><b>A race that runs too long is called.</b> When it reaches the round limit set on the main menu, the racers furthest along take the open places. You are warned when 10, 5, 2 and 1 rounds are left.</li>
-      </ul>
-      <p class="help-note">During a race, click a racer in the list beside the track to read its power and its notes.</p>`,
+        <li><b>A race that runs too long is called.</b> At the round limit set on the main menu, the racers furthest along take the open places. You are warned when 10, 5, 2 and 1 rounds are left.</li>
+      </ul>`,
     scene("odds")),
 
     ...racerPages(cast),
 
     rules("notes", "Racer notes", `
-      <p>The fine print for every racer: timing, limits and how it behaves with others. Search by name, power or any word.</p>
+      <p class="manual-lead">The fine print for every racer: timing, limits and how it behaves with others. Search by name, power or any word.</p>
       <input class="help-search" type="search" placeholder="Search racers, powers or words such as trip" aria-label="Search racer notes" />
       <div class="help-racers">${racers.map(([id, racer]) => `<article tabindex="0" data-text="${esc(`${racer.name} ${racer.power} ${racer.summary} ${racer.details}`.toLowerCase())}">
-        ${portrait(id)}<div><h4>${esc(racer.name)} <small>${esc(racer.power)}</small></h4><p>${esc(racer.summary)}</p><p class="fine">${esc(racer.details)}</p></div></article>`).join("")}
-        <p class="help-empty" hidden>No racer matches that.</p></div>`, "", true),
+        <span data-art="${id}"></span><div><h4>${esc(racer.name)} <small>${esc(racer.power)}</small></h4><p>${esc(racer.summary)}</p><p class="fine">${esc(racer.details)}</p></div></article>`).join("")}
+        <p class="help-empty" hidden>No racer matches that.</p></div>`, "", { kind: "notes", scrolls: true }),
   ];
 }
 
@@ -249,9 +246,9 @@ export function manualHtml(cast, wildcards = [], closeLabel = "Close") {
       <button class="chip-button" data-action="layer-back">${esc(closeLabel)}</button>
     </header>
     <div class="manual-view">
-      <div class="manual-track">${book.map((page, index) => `<section class="manual-page ${page.kind}" data-page="${page.id}"${page.ground ? ` style="--ground:${page.ground}"` : ""} aria-label="Page ${index + 1}: ${esc(page.title)}">${page.html}</section>`).join("")}</div>
+      <div class="manual-track">${book.map((page, index) => `<section class="manual-page ${page.kind}${page.scrolls ? " scrolls" : ""}" data-page="${page.id}"${page.ground ? ` style="--ground:${page.ground}"` : ""} aria-label="Page ${index + 1}: ${esc(page.title)}">${page.html}</section>`).join("")}</div>
       <div class="manual-zoom" role="dialog" aria-modal="true" aria-label="Racer card" hidden></div>
-      <nav class="manual-index" id="manual-index" aria-label="Contents" hidden><ol>${book.map((page, index) => `<li><button data-goto="${index}"><small>${index + 1}</small>${esc(page.title)}</button></li>`).join("")}</ol></nav>
+      <nav class="manual-index" id="manual-index" aria-label="Contents" hidden><ol>${book.map((page, index) => (page.listed === false ? "" : `<li><button data-goto="${index}"><small>${index + 1}</small>${esc(page.title)}</button></li>`)).join("")}</ol></nav>
     </div>
     <footer class="manual-foot">
       <button class="manual-icon" data-manual="prev" aria-label="Previous page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
@@ -321,7 +318,10 @@ export function wireManual(root, cast = {}) {
     manual.querySelector(".manual-progress i").style.width = `${((current + 1) / sheets.length) * 100}%`;
     manual.querySelector('[data-manual="prev"]').setAttribute("aria-disabled", String(current === 0));
     manual.querySelector('[data-manual="next"]').setAttribute("aria-disabled", String(current === sheets.length - 1));
-    for (const button of index.querySelectorAll("button")) button.toggleAttribute("aria-current", Number(button.dataset.goto) === current);
+    // A chapter of several pages has one line in the contents: the last line at or before this page is the current one.
+    const lines = [...index.querySelectorAll("button")];
+    const here = lines.filter((button) => Number(button.dataset.goto) <= current).pop();
+    for (const button of lines) button.toggleAttribute("aria-current", button === here);
     remember(sheets[current].dataset.page);
   }
   // Move to a page. `velocity` is in pages per second, carried over from a swipe.
@@ -356,7 +356,17 @@ export function wireManual(root, cast = {}) {
       labels.forEach((label, at) => { label.style.fontSize = `${sizes[at]}px`; });
     }
   }
-  const refit = () => { if (manual.isConnected) fitCards(); else removeEventListener("resize", refit); };
+  // On a computer no page scrolls except the racer pages and the notes: a page that would run over has its type
+  // made smaller, a step at a time, until it fits. Phones scroll with a finger instead, so they are left alone.
+  const phone = matchMedia("(max-width: 760px), (orientation: portrait) and (max-width: 1000px), (max-height: 520px) and (orientation: landscape)");
+  function fitPages() {
+    for (const sheet of sheets) {
+      sheet.style.removeProperty("--fit");
+      if (phone.matches || sheet.matches(".panel, .scrolls")) continue;
+      for (let fit = 0.96; fit >= 0.5 && (sheet.scrollHeight > sheet.clientHeight + 1 || sheet.scrollWidth > sheet.clientWidth + 1); fit -= 0.04) sheet.style.setProperty("--fit", fit.toFixed(2));
+    }
+  }
+  const refit = () => { if (manual.isConnected) { fitPages(); fitCards(); } else removeEventListener("resize", refit); };
   addEventListener("resize", refit);
   document.fonts?.ready.then(refit);
 
@@ -383,6 +393,7 @@ export function wireManual(root, cast = {}) {
 
   place(current);
   show();
+  fitPages();
   fitCards();
 
   manual.addEventListener("click", (event) => {

@@ -92,10 +92,10 @@ async function check(browser) {
   assert.equal(await page.locator(".manual-count").textContent(), `1 / ${await page.locator(".manual-page").count()}`);
   await page.keyboard.press("ArrowRight");
   assert.equal((await page.locator(".manual-count").textContent()).split(" ")[0], "2");
-  assert.equal(await page.locator(".help-racers article .portrait").count(), ids.length);
+  assert.equal(await page.locator(".help-racers article").count(), ids.length);
   const openPage = async (id) => {
     await page.click('[data-manual="index"]');
-    await page.click(`.manual-index li:nth-child(${1 + await page.locator(".manual-page").evaluateAll((all, wanted) => all.findIndex((one) => one.dataset.page === wanted), id)}) button`);
+    await page.click(`.manual-index [data-goto="${await page.locator(".manual-page").evaluateAll((all, wanted) => all.findIndex((one) => one.dataset.page === wanted), id)}"]`);
     await page.waitForFunction((wanted) => { const sheet = document.querySelector(`.manual-page[data-page="${wanted}"]`); return !sheet.inert && Math.abs(sheet.getBoundingClientRect().left - sheet.parentElement.parentElement.getBoundingClientRect().left) < 1; }, id);
   };
   for (const [id, selector] of [["turn", "#help-turn"], ["notes", ".help-racers article"]]) {
