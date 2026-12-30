@@ -751,15 +751,20 @@ async function playMishap(view, frame, before) {
     if (racer.beast) { sounds.chomp(); shout(svg, racer.idx, "RAWR!", speed); }
     await flipFace(svg, racer.idx, speed, () => draw(view, before.map((entry) => (entry.idx === racer.idx ? { ...entry, beast: racer.beast } : entry)), state.turn));
   }
-  if (frame.kind === "trip") {
+  // A trip, whether a trip space or another racer caused it: the piece arrives upright, then goes flying.
+  const fallen = frame.racers.filter((racer) => racer.tripped && racer.pos != null && before.find((entry) => entry.idx === racer.idx)?.tripped === false);
+  if (fallen.length) {
+    const upright = frame.racers.map((racer) => (fallen.includes(racer) ? { ...racer, tripped: false } : racer));
+    draw(view, upright, state.turn);
+    if (frame.kind === "move") await wait(150);
     sounds.trip();
-    shout(svg, frame.racer, "OOPS!", speed);
-    const fall = tumble(svg, frame.racer, speed);
-    // It lands on its side: the turn onto it happens in mid-air.
+    const falls = fallen.map((racer) => { shout(svg, racer.idx, "OOPS!", speed); return tumble(svg, racer.idx, speed); });
+    // Each lands on its side: the turn onto it happens in mid-air.
     await sleep(reducedMotion.matches ? 0 : 280 * speed);
-    draw(view, before.map((entry) => (entry.idx === frame.racer ? { ...entry, tripped: true } : entry)), state.turn);
-    await fall;
-  } else if (frame.kind === "out" && before.find((entry) => entry.idx === frame.racer)?.pos != null) {
+    draw(view, frame.racers, state.turn);
+    await Promise.all(falls);
+  }
+  if (frame.kind === "out" && before.find((entry) => entry.idx === frame.racer)?.pos != null) {
     say(`<p class="status out">${esc(frame.text)}</p>`);
     const biter = frame.by === "beast" ? BEAST : frame.by === "racer" ? frame.biter : null;
     if (biter != null) {
@@ -862,7 +867,7 @@ async function playFrame(view, frame) {
   await playMishap(view, frame, before);
   state.shown = frame.racers;
   draw(view, frame.racers, state.turn);
-  if (frame.kind === "recover" && svg) getUp(svg, frame.racer, pace());
+  if (svg) for (const racer of frame.racers) if (!racer.tripped && racer.pos != null && before.find((entry) => entry.idx === racer.idx)?.tripped) getUp(svg, racer.idx, pace());
   if (frame.kind === "move" || frame.kind === "state") { renderLineup(view); await wait(260); return; }
   addLog(frame.text);
   if (frame.kind === "race_over") { state.roll = null; return; }

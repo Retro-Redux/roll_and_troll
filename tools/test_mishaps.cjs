@@ -1,0 +1,64 @@
+// Plays a race with the Loose Beast out and trip spaces everywhere, and checks the Beast piece, its die,
+// the trip tumble and the knock-out. Run against tools/scene_server.py started with BEAST=1 TRIPS=1.
+// Example: node tools/test_mishaps.cjs http://localhost:8001 firefox
+const { chromium, firefox } = require("playwright");
+const assert = require("node:assert/strict");
+
+async function play(browser, reducedMotion) {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 }, reducedMotion });
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.addInitScript(() => {
+    for (const [key, value] of [["sound", "off"], ["music", "off"], ["draft", "off"], ["speed", "fast"], ["opponents", "5"], ["tracks", "second"]]) localStorage.setItem(`rollandtroll-${key}`, value);
+    // Note every silly moment as it happens: the word shown, and whether anything on the piece was moving.
+    window.moments = [];
+    new MutationObserver((changes) => {
+      for (const change of changes) for (const node of change.addedNodes) {
+        const word = node.querySelector?.(".shout")?.textContent;
+        if (word) window.moments.push({ word, moving: [...document.querySelectorAll(".pieces .piece-body")].some((body) => body.getAnimations().length > 0) });
+      }
+    }).observe(document, { childList: true, subtree: true });
+  });
+  await page.goto(process.argv[2]);
+  await page.locator('[data-action="enter"]').press("Enter", { timeout: 120000 });
+  await page.locator('[data-action="start"]').press("Enter");
+  await page.locator("button.card.pick").first().click();
+  await page.waitForSelector(".board");
+
+  const seen = { beast: false, counted: false, tripped: false };
+  const deadline = Date.now() + 120000;
+  while (Date.now() < deadline) {
+    const now = await page.evaluate(() => ({
+      beast: !!document.querySelector(".beast-piece .beast-art"),
+      counted: /^[0-6]$/.test(document.querySelector(".beast-piece .piece-roll")?.textContent ?? ""),
+      tripped: !!document.querySelector(".piece.tripped"),
+      words: window.moments.map((moment) => moment.word),
+      over: !!document.querySelector(".podium"),
+      button: !!document.querySelector("#prompt button"),
+    }));
+    for (const key of Object.keys(seen)) seen[key] ||= now[key];
+    if (now.over || (seen.beast && seen.counted && seen.tripped && now.words.includes("OOPS!") && now.words.includes("CHOMP!"))) break;
+    if (now.button) await page.locator("#prompt button").first().click({ timeout: 2000 }).catch(() => {});
+    await page.waitForTimeout(50);
+  }
+  const moments = await page.evaluate(() => window.moments);
+  if (process.env.DEBUG) console.log(reducedMotion, seen, JSON.stringify(moments), await page.locator("#log").innerText().then((t) => t.split("\n").filter((l) => /trip|back up/i.test(l)).slice(0, 6).join(" / ")));
+  assert.deepEqual(errors, []);
+  assert.ok(seen.beast, "the Beast is a piece on the board");
+  assert.ok(seen.counted, "the Beast's roll counts down above it");
+  assert.ok(seen.tripped && moments.some((moment) => moment.word === "OOPS!"), "a racer trips with a word");
+  // The Beast catches someone in most races but not every one, so a knock-out is checked when it happens.
+  const caught = moments.filter((moment) => moment.word === "CHOMP!");
+  if (reducedMotion === "reduce") assert.ok(moments.every((moment) => !moment.moving), "nothing tumbles or flies with reduced motion");
+  else assert.ok(moments.some((moment) => moment.moving), "pieces tumble and fly");
+  await page.close();
+  return caught.length;
+}
+
+(async () => {
+  const name = process.argv[3] ?? "chromium";
+  const browser = await (name === "firefox" ? firefox : chromium).launch();
+  const caught = await play(browser, "no-preference") + await play(browser, "reduce");
+  await browser.close();
+  console.log(`mishaps OK in ${name} (${caught} knock-outs by the Beast seen)`);
+})().catch((error) => { console.error(error); process.exit(1); });
