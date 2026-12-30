@@ -1,6 +1,6 @@
 import { enablePortraits, portrait } from "./portraits.js";
 import { GAME_NAME, MIX_NAME, SECOND_SET_NAME, TAGLINE } from "./config.js";
-import { BEAST, boardSvg, chomp, clearMishaps, drawPieces, drawTiles, flipFace, getUp, knockOut, markSpace, PLAYER_COLORS, shout, tumble } from "./board.js";
+import { BEAST, boardSvg, chomp, clearMishaps, drawPieces, drawTiles, flipFace, getUp, hopSteed, knockOut, markSpace, PLAYER_COLORS, shout, tumble } from "./board.js";
 import { setMusic, setSound, sounds, unlockAudio } from "./audio.js";
 import { dieHtml, diceFaces, repaintDice, setDie, setDiceFaces, throwDice } from "./dice.js";
 import { api } from "./backend.js";
@@ -756,6 +756,17 @@ async function playMishap(view, frame, before) {
     // The token flips over and comes up wearing its new face.
     if (racer.beast) { sounds.chomp(); shout(svg, racer.idx, "RAWR!", speed); }
     await flipFace(svg, racer.idx, speed, () => draw(view, before.map((entry) => (entry.idx === racer.idx ? { ...entry, beast: racer.beast } : entry)), state.turn));
+  }
+  // The steed goes to whoever stopped on its rider: everyone settles, then the badge leaps across.
+  const rider = before.find((entry) => entry.steed && entry.pos != null);
+  const taker = frame.racers.find((racer) => racer.steed && racer.pos != null);
+  if (rider && taker && rider.idx !== taker.idx && frame.racers.find((racer) => racer.idx === rider.idx)?.pos != null) {
+    // Trips in the same frame wait their turn, so nobody falls over before the badge has landed.
+    draw(view, frame.racers.map((racer) => ({ ...racer, steed: false, tripped: before.find((entry) => entry.idx === racer.idx)?.tripped ?? racer.tripped })), state.turn);
+    if (frame.kind === "move") await wait(150);
+    sounds.oink();
+    await hopSteed(svg, rider.idx, taker.idx, speed);
+    draw(view, frame.racers.map((racer) => ({ ...racer, tripped: before.find((entry) => entry.idx === racer.idx)?.tripped ?? racer.tripped })), state.turn);
   }
   // A trip, whether a trip space or another racer caused it: the piece arrives upright, then goes flying.
   const fallen = frame.racers.filter((racer) => racer.tripped && racer.pos != null && before.find((entry) => entry.idx === racer.idx)?.tripped === false);
