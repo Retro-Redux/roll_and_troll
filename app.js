@@ -1,6 +1,6 @@
 import { enablePortraits, portrait } from "./portraits.js";
 import { GAME_NAME, MIX_NAME, SECOND_SET_NAME, TAGLINE } from "./config.js";
-import { BEAST, boardSvg, chomp, clearMishaps, drawPieces, drawTiles, flipFace, getUp, hopSteed, knockOut, markSpace, PLAYER_COLORS, shout, tumble } from "./board.js";
+import { BEAST, boardSvg, chomp, clearMishaps, drawPieces, drawTiles, flipFace, getUp, grind, hopSteed, knockOut, markSpace, PLAYER_COLORS, shout, squash, tumble } from "./board.js";
 import { setMusic, setSound, sounds, unlockAudio } from "./audio.js";
 import { dieHtml, diceFaces, repaintDice, setDie, setDiceFaces, throwDice } from "./dice.js";
 import { api } from "./backend.js";
@@ -34,6 +34,7 @@ const state = {
   wildcards: [],
   board: null,
   beastAt: null,
+  chomped: new Set(),
   wildcardWaiting: false,
   lastPower: null,
   roll: null,
@@ -361,6 +362,7 @@ function renderSelect(view) {
   state.turn = null;
   state.board = null;
   state.beastAt = null;
+  state.chomped = new Set();
   state.wildcardWaiting = view.race.wildcardAfter != null;
   const me = view.players[0];
   app.innerHTML = `${topbar(view)}<main class="page">
@@ -728,6 +730,19 @@ async function playBeast(view, frame) {
     if (pos === frame.to) { state.roll = null; sounds.land(); } else sounds.step();
     draw(view, state.shown, state.turn);
     await wait(150);
+    // It stops on anyone in its way and grinds them flat: the same moment however many are under it.
+    const under = state.shown.filter((racer) => racer.pos === pos && frame.caught?.includes(racer.idx) && !state.chomped.has(racer.idx));
+    if (under.length && svg) {
+      const speed = pace();
+      const names = under.map((racer) => racerName(view, racer.idx));
+      say(`<p class="status out">The Beast flattens ${esc(names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0])}!</p>`);
+      sounds.chomp();
+      shout(svg, BEAST, "CHOMP!", speed);
+      for (const racer of under) { state.chomped.add(racer.idx); squash(svg, racer.idx, speed); }
+      await grind(svg, speed);
+      sounds.out();
+      await Promise.all(under.map((racer) => knockOut(svg, racer.idx, true, speed)));
+    }
   }
   state.roll = null;
   if (svg) markSpace(svg, null);
@@ -781,6 +796,8 @@ async function playMishap(view, frame, before) {
     draw(view, frame.racers, state.turn);
     await Promise.all(falls);
   }
+  // A racer the beast already ground flat has had its moment.
+  if (frame.kind === "out" && state.chomped.delete(frame.racer)) return;
   if (frame.kind === "out" && before.find((entry) => entry.idx === frame.racer)?.pos != null) {
     say(`<p class="status out">${esc(frame.text)}</p>`);
     const biter = frame.by === "beast" ? BEAST : frame.by === "racer" ? frame.biter : null;

@@ -99,7 +99,13 @@ button.card:hover, button.card:focus-visible { transform: translateY(-10px) rota
 .piece-ring { stroke: var(--ink); stroke-width: 5; }
 .piece.active .piece-ring { stroke: #fff; stroke-width: 8; }
 .piece-art { transition: transform .2s; }
-.piece.tripped .piece-art { transform: rotate(90deg); }
+.piece.tripped .piece-art { transform: rotate(90deg); filter: grayscale(1) brightness(.72); }
+.piece.tripped .piece-ring { filter: grayscale(.55) brightness(.8); }
+/* A tripped racer wears a big cross: red on a dark outline. */
+.piece-x { display: none; pointer-events: none; }
+.piece.tripped .piece-x { display: inline; }
+.piece-x path { fill: none; stroke-linecap: round; stroke: var(--ink); stroke-width: 24; }
+.piece-x path + path { stroke: #ff2d3d; stroke-width: 14; }
 .piece-flag { fill: #fff; stroke: var(--ink); stroke-width: 5; paint-order: stroke fill; text-anchor: middle; font: 900 26px "Trebuchet MS", sans-serif; }
 .infield-ui { position: absolute; left: 9%; right: 9%; top: 23%; bottom: 23%; display: grid; grid-template-rows: auto 1fr; gap: 6px; }
 .infield-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
@@ -320,8 +326,13 @@ button.card:hover, button.card:focus-visible { transform: translateY(-10px) rota
 .board .piece.beast:focus-visible .piece-jag { stroke: #fff; stroke-width: 9; }
 .shout { fill: var(--yellow); stroke: var(--ink); stroke-width: 9; paint-order: stroke fill; stroke-linejoin: round; text-anchor: middle; font: 900 46px "Trebuchet MS", sans-serif; letter-spacing: 1px; }
 @media (prefers-reduced-motion: reduce) { .beast-piece .piece-body { animation: none; } }
+/* The steed's rider sits up on the pig's back and bobs along. */
 .piece .steed-badge { display: none; pointer-events: none; }
 .piece.steed .steed-badge { display: inline; }
+.piece-rider { transition: transform .2s; }
+.piece.steed .piece-rider { transform: translateY(-17px) scale(.82); animation: ride .5s ease-in-out infinite alternate; }
+@keyframes ride { to { transform: translateY(-22px) scale(.82); } }
+@media (prefers-reduced-motion: reduce) { .piece-rider { transition: none; } .piece.steed .piece-rider { animation: none; } }
 .wildcard-card { flex: 1 1 220px; display: grid; gap: 4px; padding: 12px 16px; border: 3px solid var(--ink); border-radius: 16px; background: var(--ink); color: #fff; box-shadow: 0 5px 0 #0006; animation: wildcard-in .45s cubic-bezier(.2, 1.4, .4, 1); }
 .wildcard-card small { color: var(--yellow); font-weight: 800; text-transform: uppercase; letter-spacing: 1.5px; font-size: .7rem; }
 .wildcard-card b { font-family: var(--display); font-size: clamp(1.1rem, 2vw, 1.6rem); }
@@ -382,8 +393,10 @@ button.card:hover, button.card:focus-visible { transform: translateY(-10px) rota
 @media (max-height: 720px) and (min-width: 761px) { .main-menu .menu-logo img { height: 17vh; } .main-menu .field input, .main-menu .stepper button { min-height: 40px; } .main-menu .menu-panel { padding: 14px 20px; gap: 10px; } }
 /* The backdrop is pinned to the window, at its own proportions, so it never stretches when the page grows. */
 .race { background-attachment: fixed; }
-.infield-body { justify-content: center; }
-.infield-body .die { width: clamp(60px, 9vw, 128px); }
+/* The die sits at the left of the infield, where N liked it. */
+.infield-body { justify-content: flex-start; }
+/* On a small screen the die shrinks to the room the infield has, so it never covers the track below. */
+.infield-body .die { width: auto; height: min(100%, clamp(60px, 9vw, 128px)); }
 .console { margin-top: 14px; min-height: 104px; padding: 14px 20px; display: flex; align-items: center; border: 4px solid var(--ink); border-radius: 22px; background: var(--paper); color: var(--ink); box-shadow: 0 6px 0 #0006; }
 .console .prompt { max-height: none; overflow: visible; }
 .console .status { font-size: clamp(1rem, 1.5vw, 1.25rem); }

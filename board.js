@@ -93,8 +93,9 @@ const beastArt = (radius) => {
   const scale = radius / 84;
   return `<image class="beast-art" href="assets/tiles/beast.webp" x="${(-140 * scale).toFixed(1)}" y="${(-144 * scale).toFixed(1)}" width="${(256 * scale).toFixed(1)}" height="${(256 * scale).toFixed(1)}"/>`;
 };
-// The steed's badge: the approved pig face (web/assets/tiles/steed.webp), on the lower right of its rider's ring.
-const STEED = { x: 32, y: 32, size: 58 };
+// The steed: the approved pig face (web/assets/tiles/steed.webp), under its rider's token and a little to the right,
+// so its grin and snout show below the rider.
+const STEED = { x: 8, y: 22, size: 104 };
 const steedArt = `<image class="steed-badge" href="assets/tiles/steed.webp" x="${STEED.x - STEED.size / 2}" y="${STEED.y - STEED.size / 2}" width="${STEED.size}" height="${STEED.size}"/>`;
 // A spiky outline, so a beast is never mistaken for an ordinary racer.
 const JAGGED = Array.from({ length: 28 }, (_, point) => {
@@ -111,13 +112,13 @@ export function layoutPieces(racers, length, beast = null) {
     if (!groups.has(position)) groups.set(position, []);
     groups.get(position).push(racer.idx);
   }
-  // The loose beast is a piece too: it takes a seat on its space after the racers already there.
-  if (beast != null) {
-    const position = Math.min(beast, length);
-    if (!groups.has(position)) groups.set(position, []);
-    groups.get(position).push(BEAST);
-  }
   const placed = new Map();
+  // The loose beast is bigger than any racer and sits in the middle of its space, on top of whoever is there.
+  const lair = beast == null ? null : Math.min(beast, length);
+  if (lair != null) {
+    const [cx, cy] = centre(lair);
+    placed.set(BEAST, { x: cx, y: cy, radius: groups.has(lair) ? 40 : 46, top: true });
+  }
   for (const [position, members] of groups) {
     const [cx, cy] = centre(position);
     const count = members.length;
@@ -129,6 +130,12 @@ export function layoutPieces(racers, length, beast = null) {
     const corners = [[-corner, corner], [corner, -corner], [corner, corner], [-corner, -corner]];
     members.forEach((idx, slot) => {
       let dx = 0, dy = 0;
+      if (position === lair) {
+        // Racers under the beast peek out from the corners of the space, then from its sides.
+        [dx, dy] = [[-31, 31], [31, -31], [31, 31], [-31, -31], [0, 37], [0, -37]][slot] ?? [0, 0];
+        placed.set(idx, { x: cx + dx, y: cy + dy, radius: 20, top: false });
+        return;
+      }
       if (count > 1 && slot < 4) [dx, dy] = corners[slot];
       else if (slot >= 4 && count >= 6) dx = slot === 4 ? -22 : 22;
       placed.set(idx, { x: cx + dx, y: cy + dy, radius, top: count > 1 && slot >= 4 });
@@ -159,8 +166,9 @@ export function drawPieces(svg, racers, lineup, length, highlight, roll = null, 
       piece.dataset.idx = racer.idx;
       // The body is what tumbles and flies; the piece itself only travels from space to space.
       // A racer running as a beast wears the beast's face and a spiky ring in its own player colour.
-      // Whoever rides the steed carries its badge on the lower right of the ring.
-      piece.innerHTML = `<g class="piece-body"><polygon class="piece-jag" points="${JAGGED}" fill="${colour}"/><circle class="piece-ring" r="50" fill="${colour}"/><g class="piece-art" clip-path="url(#token-circle)">${portrait(racer.card, { token: true })}${beastArt(44)}</g><text class="piece-flag" y="-34"></text>${steedArt}</g><text class="piece-roll" y="-64"></text>`;
+      // Whoever has the steed rides it: the pig sits under the token, which moves up onto its back.
+      // A tripped racer goes grey under a big cross.
+      piece.innerHTML = `<g class="piece-body">${steedArt}<g class="piece-rider"><polygon class="piece-jag" points="${JAGGED}" fill="${colour}"/><circle class="piece-ring" r="50" fill="${colour}"/><g class="piece-art" clip-path="url(#token-circle)">${portrait(racer.card, { token: true })}${beastArt(44)}</g><g class="piece-x"><path d="M-27,-27 L27,27 M27,-27 L-27,27"/><path d="M-27,-27 L27,27 M27,-27 L-27,27"/></g><text class="piece-flag" y="-34"></text></g></g><text class="piece-roll" y="-64"></text>`;
       layer.appendChild(piece);
     }
     const spot = placed.get(racer.idx);
@@ -169,7 +177,7 @@ export function drawPieces(svg, racers, lineup, length, highlight, roll = null, 
     piece.classList.toggle("beast", !!racer.beast);
     piece.classList.toggle("steed", !!racer.steed);
     piece.classList.toggle("active", racer.idx === highlight);
-    piece.querySelector(".piece-flag").textContent = racer.place ? (racer.place === 1 ? "1st" : "2nd") : racer.tripped ? "×" : "";
+    piece.querySelector(".piece-flag").textContent = racer.place ? (racer.place === 1 ? "1st" : "2nd") : "";
     piece.querySelector(".piece-roll").textContent = roll && roll.racer === racer.idx ? roll.text : "";
     if (spot) piece.style.transform = `translate(${spot.x}px, ${spot.y}px) scale(${spot.radius / 50})`;
   }
@@ -191,7 +199,7 @@ export function drawPieces(svg, racers, lineup, length, highlight, roll = null, 
     monster.style.transform = `translate(${lair.x}px, ${lair.y}px) scale(${lair.radius / 50})`;
   }
   // Draw order: pieces sitting on top of a full space go above the others, and the moving piece above all.
-  const order = (piece) => (roll && String(roll.racer) === piece.dataset.idx ? 2 : placed.get(piece.dataset.idx === BEAST ? BEAST : Number(piece.dataset.idx))?.top ? 1 : 0);
+  const order = (piece) => (piece.dataset.idx === BEAST ? 3 : roll && String(roll.racer) === piece.dataset.idx ? 2 : placed.get(piece.dataset.idx === BEAST ? BEAST : Number(piece.dataset.idx))?.top ? 1 : 0);
   const pieces = [...layer.children].filter((piece) => piece.dataset.idx != null);
   const sorted = pieces.slice().sort((one, two) => order(one) - order(two));
   if (sorted.some((piece, index) => piece !== pieces[index])) for (const piece of sorted) layer.appendChild(piece);
@@ -261,6 +269,30 @@ export function chomp(svg, who, pace = 1) {
     { transform: "scale(1.38) rotate(10deg)", offset: 0.5 }, { transform: "scale(1.5) rotate(-8deg)", offset: 0.7 },
     { transform: "scale(1) rotate(0deg)" },
   ], { duration: 560 * pace, easing: "ease-in-out" }));
+}
+
+/** The beast grinds on whatever is under it. One grind does for everyone on the space. */
+export function grind(svg, pace = 1) {
+  const target = body(svg, BEAST);
+  if (!target || reduced.matches) return Promise.resolve();
+  const frames = [{ transform: "translate(0, 0) rotate(0deg) scale(1)" }];
+  // Down onto them, then twisting from side to side like a boot on a bug.
+  for (let turn = 0; turn < 6; turn += 1) {
+    const side = turn % 2 ? 1 : -1;
+    frames.push({ transform: `translate(${side * 7}px, ${turn % 3 === 0 ? 6 : 2}px) rotate(${side * 24}deg) scale(1.18, ${turn % 2 ? 1.02 : 0.94})`, offset: 0.14 + turn * 0.13 });
+  }
+  frames.push({ transform: "translate(0, 0) rotate(0deg) scale(1)" });
+  return done(target.animate(frames, { duration: 1050 * pace, easing: "ease-in-out" }));
+}
+
+/** A racer under the beast: pressed flat while it grinds. */
+export function squash(svg, who, pace = 1) {
+  const target = body(svg, who);
+  if (!target || reduced.matches) return Promise.resolve();
+  return done(target.animate([
+    { transform: "scale(1)", filter: "none" }, { transform: "scale(1.3, .5)", filter: "grayscale(.6)", offset: 0.25 },
+    { transform: "scale(1.18, .62)", filter: "grayscale(.6)", offset: 0.5 }, { transform: "scale(1.36, .42)", filter: "grayscale(1)" },
+  ], { duration: 640 * pace, fill: "forwards", easing: "ease-in-out" }));
 }
 
 /**
