@@ -46,7 +46,14 @@ class BlimpModifier(RacerModifier, RollModificationMixin):
 
         threshold = engine.state.board.second_turn or engine.state.board.length // 2
 
-        if owner.position < threshold:
+        # The bonus goes by where the turn began, even if a power has moved the racer since.
+        start = (
+            engine.state.turn_start_position
+            if engine.state.current_racer_idx == owner_idx
+            and engine.state.turn_start_position is not None
+            else owner.position
+        )
+        if start < threshold:
             delta = 3
             source = "BlimpSpeed"
         else:

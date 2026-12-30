@@ -54,6 +54,9 @@ class LoopDetector:
     # Exact Cycle State
     exact_state_history: set[int] = field(default_factory=set)
 
+    # Lap State
+    moves_seen: set[tuple[tuple[int | None, ...], str]] = field(default_factory=set)
+
     # Heuristic State
     heuristic_history: dict[HeuristicKey, LoopTrackingData] = field(
         default_factory=dict,
@@ -66,6 +69,7 @@ class LoopDetector:
         self.last_board_hash = None
         self.events_this_turn = 0
         self.exact_state_history.clear()
+        self.moves_seen.clear()
         self.heuristic_history.clear()
         self.event_creation_hashes.clear()
 
@@ -85,6 +89,19 @@ class LoopDetector:
         if state_hash in self.exact_state_history:
             return True
         self.exact_state_history.add(state_hash)
+        return False
+
+    def check_repeated_move(self, standing: tuple[int | None, ...], event: GameEvent) -> bool:
+        """
+        Layer 1b (Lap): Returns True if a power already gave this very movement command to the
+        same racer(s) standing on the same space(s) earlier in the turn. The racer has come
+        full circle: the loop has run once, which is where the rulebook ends it. A loop that
+        pays a point on every lap is stopped like any other.
+        """
+        key = (standing, repr(event))
+        if key in self.moves_seen:
+            return True
+        self.moves_seen.add(key)
         return False
 
     def check_heuristic_loop(

@@ -103,7 +103,8 @@ STATS = {entry["racer_name"]: entry for entry in json.loads(
     (Path(__file__).resolve().parents[1] / "magsim" / "data" / "racer_stats.json").read_text())}
 CPU_NAMES = ("Dot", "Fizz", "Moxie", "Pip", "Juno")
 # Powers whose question must be answered with one of the options.
-MUST_CHOOSE = frozenset({"EggCopy", "TwinCopy", "CopyLead", "MastermindPredict", "SoulmateWarp",
+# Stunt Double is not among them: its card says "may", so the person can pass.
+MUST_CHOOSE = frozenset({"EggCopy", "CopyLead", "MastermindPredict", "SoulmateWarp",
                          "UnderstudyMethod", "MrDiceGuyMore"})
 
 
@@ -191,6 +192,9 @@ class Match:
         self.cpu_delay = cpu_delay
         self.draft: dict[str, Any] | None = None
         self._returns: int | None = None  # the racer a surprise card sends on to the next race
+        self._carried: dict[str, list[str]] = {}  # the powers such a racer had collected, which it keeps
+        self.winners: list[str] = []  # the racer that won each race so far, for the power that copies a winner
+        self.spent: set[str] = set()  # racers that left the deck in an earlier race: drawn and kept, or swapped in
         self._out_order: list[int] = []
         self._person_guessed = False
         self.first_seat = 0
@@ -434,6 +438,12 @@ class Match:
         in_play = {CAST[card]["engine"] for card in self.deck}
         # A racer the engine has no record for cannot be drawn either (Swap Meet's power is ours, not the engine's).
         state.remove_racers([name for name in RACER_ABILITIES if name not in in_play or name not in STATS])
+        # Powers that draw a racer draw from the deck: the cards nobody was dealt and nobody has taken since.
+        dealt = {CAST[card]["engine"] for player in self.players for card in player.hand}
+        state.remove_racers(sorted(dealt | self.spent))
+        # The power that copies an earlier winner picks from the racers that really won.
+        state.earlier_winners = list(self.winners)
+        out_of_deck = set(state._removed_racers)  # noqa: SLF001
 
         human = HumanAgent(self)
         with self.lock:
@@ -447,6 +457,7 @@ class Match:
             self._out_by = {}
             self._out_shown = set()
             self._returns = None
+            self._sent_with: list[str] = []
             self._out_order = []
             self._dice = []
             self._streak = []
@@ -484,7 +495,15 @@ class Match:
 
         engine.on_control_swap = trade
         # Costume Change deals from the racers nobody holds, so no card turns up twice in a match.
-        engine.undrawable = {CAST[card]["engine"] for player in self.players for card in player.hand}
+        engine.undrawable = dealt | self.spent
+        # A racer a surprise card sent on from the last race keeps the powers it had collected there.
+        for idx, card in enumerate(cards):
+            for name in self._carried.get(card, []):
+                collector = next((a for a in racers[idx].active_abilities if hasattr(a, "copied_racers")), None)
+                if collector is not None and racers[idx].active:
+                    collector.copied_racers.append(name)
+                    for ability in engine.instantiate_racer_abilities(name):
+                        engine.grant_ability(idx, ability, persistent=True)
 
         def recast(idx: int, old: str, new: str) -> None:
             """Costume Change: a player swapped the racer on the track for the one they drew."""
@@ -538,6 +557,11 @@ class Match:
                     other.lap_dog = other is player
             if idx == self._returns and race_index + 1 < len(self.races) and cards[idx] != LAP_DOG:
                 player.returning.append(cards[idx])
+                if self._sent_with:
+                    self._carried[cards[idx]] = list(self._sent_with)
+            if place == 1:
+                self.winners.append(racer.name)
+            self.spent.add(racer.name)
             # How the racer ended the race, kept with the result so the results screen
             # still knows who was knocked out and where everyone stood after a reload.
             last = None if racer.position is None else max(0, min(racer.position, state.board.length))
@@ -546,6 +570,8 @@ class Match:
                             "idx": idx, "out": bool(racer.eliminated or racer.sidelined), "pos": last,
                             "outBy": self._out_by.get(idx),
                             "returns": cards[idx] in player.returning})
+        # Cards that left the deck during this race stay out of it: drawn and kept, copied, or swapped in.
+        self.spent |= set(state._removed_racers) - out_of_deck  # noqa: SLF001
         self.first_seat = self._trailing_player(state, control).id
         self.history.append({"race": race_index + 1, "title": race["title"], "results": results,
                              "wildcards": [WILDCARDS.get(name, (name, ""))[0] for name in state.board.twists],
@@ -567,6 +593,9 @@ class Match:
     def _on_sent_on(self, idx: int) -> None:
         """A surprise card knocked this racer out and sends it on to the next race."""
         self._returns = idx
+        racer = self.engine.state.racers[idx] if self.engine else None
+        self._sent_with = [name for ability in (racer.active_abilities if racer else [])
+                           for name in getattr(ability, "copied_racers", [])]
 
     def _guess(self, owner: int, control: list[Player]) -> int | None:
         """The guess at a die set in secret. The player sitting before its owner guesses: the person, if that is them."""

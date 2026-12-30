@@ -205,6 +205,8 @@ class MirrorWorldPending(RacerModifier, TurnEndHookMixin):
             for mod in racer.modifiers:
                 if isinstance(mod, PositionRemapMixin):
                     mod.remap_positions(lambda tile: board.length - tile)
+        # Who is ahead of whom has just changed without anyone moving, so powers that depend on it catch up now.
+        engine.resync_position_auras()
         count = len(engine.state.racers)
         current = engine.state.current_racer_idx
         for step in range(1, count + 1):
@@ -479,6 +481,8 @@ def swap_meet(engine: GameEngine, triggering_idx: int, _phase: Phase) -> None:
         racer.name = drawn
         # Fresh powers without their start-of-race step: the new racer joins a race already under way.
         engine.replace_core_abilities(racer.idx, engine.instantiate_racer_abilities(drawn))
+        # The new racer stands where the old one stood, so powers that go by position apply to it at once.
+        engine.resync_position_auras()
         notify = getattr(engine, "on_racer_swapped", None)
         if notify is not None and engine.log_context.engine_level == 0:
             notify(racer.idx, old, drawn)

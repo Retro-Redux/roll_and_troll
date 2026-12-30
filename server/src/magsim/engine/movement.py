@@ -316,6 +316,9 @@ def handle_simultaneous_move_cmd(engine: GameEngine, evt: SimultaneousMoveCmdEve
         engine.get_racer(sub_evt.target_racer_idx).position = end
 
     for sub_evt, start, end, _ in filtered_planned:
+        # A racer knocked out by an earlier arrival of this same move is gone: it does not land.
+        if engine.get_racer(sub_evt.target_racer_idx).eliminated:
+            continue
         _finalize_committed_move(engine, sub_evt, start, end)
 
 
@@ -508,6 +511,9 @@ def handle_simultaneous_warp_cmd(engine: GameEngine, evt: SimultaneousWarpCmdEve
     # 4. Finalize: Run landing hooks and arrival events
     # Now that the board state is "finalized" for everyone, listeners will see the correct state.
     for single_evt, start, resolved in planned_warps:
+        # A racer knocked out by an earlier arrival of this same warp is gone: it does not land.
+        if not is_active(engine.get_racer(single_evt.target_racer_idx)):
+            continue
         _finalize_committed_warp(
             engine,
             event=single_evt,
