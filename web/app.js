@@ -1030,7 +1030,8 @@ function showPending(view) {
     if (app.querySelector("#prompt .choices")) return;
     const seat = view.lineup.find((entry) => entry.idx === pending.racer);
     // A borrowed power is explained with the card it came from, not the card of the racer using it.
-    const racer = state.cast[pending.card] ?? state.cast[seat.card];
+    // (No card is sent as null, and "null" is a racer id, so pick the id before looking it up.)
+    const racer = state.cast[pending.card ?? seat.card] ?? state.cast[seat.card];
     // A question about several dice keeps them on show, and the dice that can be picked are buttons too.
     const several = pending.dice?.filter((die) => !die.void).length > 1;
     if (several && !state.tray) openTray("six", pending.dice, pending.racer);
@@ -1050,7 +1051,9 @@ function showPending(view) {
     } else if (pending.power === "ShowOffGuysWatch") {
       wording = (option) => (option.id === "yes" ? "Roll again" : "Stop and move");
     }
-    say(`<p class="status"><b>${esc(racer.name)}: ${esc(racer.power)}</b><br />${esc(racer.summary)}${pending.note ? `<br /><b class="note">${esc(pending.note)}</b>` : ""}</p>
+    if (pending.wildcard) wording = (option) => (option.label === "Pass" ? `Keep ${racer.name}` : `Swap for ${option.label}`);
+    const heading = pending.wildcard ? `Wildcard: ${pending.wildcard.title}` : `${racer.name}: ${racer.power}`;
+    say(`<p class="status"><b>${esc(heading)}</b><br />${esc(pending.wildcard ? pending.wildcard.rule : racer.summary)}${pending.note ? `<br /><b class="note">${esc(pending.note)}</b>` : ""}</p>
       ${trayHtml(view, choices)}
       <div class="choices">${pending.options.map((option) => `<button class="choice" data-decision="${esc(option.id)}">${option.card ? portrait(option.card) : ""}${esc(wording(option))}</button>`).join("")}</div>`);
   } else if (pending.type === "continue") {

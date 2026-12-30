@@ -245,7 +245,18 @@ def test_watching_the_beast_does_not_change_how_a_match_plays_out(monkeypatch: p
     assert played(True) == played(False)
 
 
-def test_a_race_nobody_can_finish_is_called_and_scored_by_position() -> None:
+def test_a_race_nobody_can_finish_is_called_and_scored_by_position(monkeypatch: pytest.MonkeyPatch) -> None:
+    from derby import match as match_module
+
+    build = match_module.BOARD_DEFINITIONS["TwistyTwirl"]
+
+    def without_costume_change():  # noqa: ANN202
+        # This seed's deadlock was found before that card existed; leaving it out keeps the same draws.
+        made = build()
+        made.banned_twists = frozenset({"Swap Meet"})
+        return made
+
+    monkeypatch.setitem(match_module.BOARD_DEFINITIONS, "TwistyTwirl", without_costume_change)
     # Stuck Dice locks Cutter on a 1, so it takes every turn, and Rubber Wall keeps bouncing it back.
     match = Match("Tester", opponents=4, seed=3, tracks="second")
     match.start()
@@ -303,7 +314,7 @@ def test_a_showdown_is_told_by_its_dice_alone() -> None:
 
 def stacked(human_card: str, cpu_card: str, seed: int) -> Match:
     """A Second Spin match where the person holds one chosen card and the first CPU player another."""
-    match = Match("Tester", opponents=2, seed=seed, racers="second", tracks="second")
+    match = Match("Tester", opponents=2, seed=seed, racers="second", tracks="base")  # no surprise cards
     for player, card in ((match.players[0], human_card), (match.players[1], cpu_card)):
         if card not in player.hand:
             spare = next(held for held in player.hand if held not in (human_card, cpu_card))
@@ -376,3 +387,46 @@ def test_metronome_is_asked_in_place_of_the_roll_button() -> None:
     turns = [frame for frame in frames if frame["kind"] == "turn"]
     # Each turn is announced once, whether its question or its roll came first.
     assert all(one["racer"] != two["racer"] for one, two in zip(turns, turns[1:]))
+
+
+def test_costume_change_lets_every_player_swap_in_a_racer_nobody_holds(monkeypatch: pytest.MonkeyPatch) -> None:
+    from derby import match as match_module
+
+    build = match_module.BOARD_DEFINITIONS["TwistyTwirl"]
+
+    def wildcard_way():  # noqa: ANN202
+        made = build()
+        made.forced_twists = ["Swap Meet"]
+        return made
+
+    monkeypatch.setitem(match_module.BOARD_DEFINITIONS, "TwistyTwirl", wildcard_way)
+    swapped = 0
+    for seed in range(6):
+        match = Match("Tester", opponents=3, seed=seed, racers="both", tracks="second")
+        held = {card for player in match.players for card in player.hand}
+        asked: list[dict] = []
+        original = match._ask
+
+        def ask(pending: dict, original=original, asked=asked):  # noqa: ANN001, ANN202
+            if pending.get("wildcard"):
+                asked.append(pending)
+            return original(pending)
+
+        match._ask = ask
+        match.start()
+        play_to_end(match)
+        assert match.status == "finished", match.error
+        for race in match.history[:2]:
+            assert race["wildcards"] == ["Costume Change"]
+            for row in race["results"]:
+                picked = match.players[row["player"]].used[race["race"] - 1]
+                if row["card"] not in (picked, "re_runner"):
+                    swapped += 1
+                    assert row["card"] not in held, "the drawn racer is one nobody was dealt"
+        # The person is asked with the card's own title, and is offered the racer they drew or to pass.
+        assert asked and all(question["wildcard"]["title"] == "Costume Change" for question in asked)
+        assert all([option["id"] for option in question["options"]] == ["0", "pass"] for question in asked)
+        for player in match.players:
+            rows = [row for race in match.history for row in race["results"] if row["player"] == player.id]
+            assert sum(row["points"] for row in rows) == player.score
+    assert swapped, "nobody ever took the racer they drew"

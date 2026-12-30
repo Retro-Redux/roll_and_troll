@@ -65,6 +65,7 @@ WILDCARDS = {
     "Curse Wands": ("Musical Chairs", "After every turn a die is rolled and that many players are skipped."),
     "Alchemy Lab": ("Loose Beast", "A beast sets off from Start and moves a die roll after every turn. Racers it passes are out of the race."),
     "Mirror World": ("Flip Side", "When this turn ends the track flips end to end: a racer on space 10 lands on space 20, and so on."),
+    "Swap Meet": ("Costume Change", "Every player draws a new racer and may swap it in for the racer they are running. It carries on from the same space, without its start-of-race power."),
     "Season Finale": ("Encore", "When the race ends, the top two race each other again from the second corner. The winner takes both the 1st and 2nd place points."),
     "Fans Demand Chaos": ("Double Feature", "Two more cards are turned over, one after the other."),
 }
@@ -262,6 +263,10 @@ class Match:
                     "The same number or lower means no move at all.")
         if source.name == "MrDiceGuyMore":
             return "Pick one of the numbers that came up more than once. That is how far you move."
+        if source.name == "SwapMeetTwist":
+            drawn = display_name(ctx.options[0].racer_name)
+            return (f"You drew {drawn}. Swap it in for {self._name(ctx.source_racer_idx)} on the same space, "
+                    "or pass to keep racing as you are.")
         if source.name == "SwitcharooSwap":
             return "Trade racers with the player of a racer within 1 space, or pass to keep this one."
         if source.name == "CheatahSleightOfPaw":
@@ -293,6 +298,7 @@ class Match:
     def ask_decision(self, ctx: Any, options: list[dict[str, Any]]) -> str:
         # Show the dice before the question about them.
         thrown = self._flush_dice()
+        self._show_wildcards()  # a card that asks a question is turned over first
         opens = ctx.source.name in TURN_QUESTIONS and self._owe_roll == ctx.source_racer_idx
         if opens:
             # The turn is announced before its first question, not after the answer.
@@ -305,6 +311,8 @@ class Match:
             "power": ctx.source.name,
             "racer": ctx.source_racer_idx,
             "card": ability_card(ctx.source.name),
+            # A question from a surprise card is explained with that card, not with the racer's power.
+            "wildcard": dict(zip(("title", "rule"), WILDCARDS["Swap Meet"])) if ctx.source.name == "SwapMeetTwist" else None,
             "note": self._decision_note(ctx),
             "dice": self._decision_dice(ctx, thrown),
             "options": options,
@@ -473,6 +481,18 @@ class Match:
                              f"{self._name(mine)}, and {control[theirs].name} runs {self._name(theirs)}.")
 
         engine.on_control_swap = trade
+        # Costume Change deals from the racers nobody holds, so no card turns up twice in a match.
+        engine.undrawable = {CAST[card]["engine"] for player in self.players for card in player.hand}
+
+        def recast(idx: int, old: str, new: str) -> None:
+            """Costume Change: a player swapped the racer on the track for the one they drew."""
+            self._show_wildcards()  # the card is turned over before anyone acts on it
+            cards[idx] = card_id(new)
+            self._frame("recast", force=True, racer=idx,
+                        lineup=[{"idx": seat, "player": player.id, "card": cards[seat]} for seat, player in enumerate(control)],
+                        text=f"{control[idx].name} swaps {display_name(old)} for {display_name(new)}.")
+
+        engine.on_racer_swapped = recast
         engine.on_piece_moved = self._on_beast
         self._frame("start", text=f"Race {race_index + 1} begins on {race['title']}.", force=True)
 
@@ -758,19 +778,25 @@ class Match:
             return "Someone"
         return display_name(self.engine.state.racers[idx].name)
 
-    def _on_event(self, engine: GameEngine, event: Any) -> None:
-        if engine is not self.engine:
+    def _show_wildcards(self) -> None:
+        """Turn over any surprise card the engine has drawn and the screen has not shown yet."""
+        if self.engine is None:
             return
-        kind = type(event).__name__
-        target = getattr(event, "target_racer_idx", None)
-        self._flush_dice()
-        drawn = engine.state.board.twists
+        drawn = self.engine.state.board.twists
         while self._wildcards_shown < len(drawn):
             name = drawn[self._wildcards_shown]
             title, rule = WILDCARDS.get(name, (name, ""))
             self._wildcards_shown += 1
             self._frame("wildcard", text=f"Wildcard: {title}. {rule}", force=True, title=title, rule=rule,
                         art=wildcard_art(name))
+
+    def _on_event(self, engine: GameEngine, event: Any) -> None:
+        if engine is not self.engine:
+            return
+        kind = type(event).__name__
+        target = getattr(event, "target_racer_idx", None)
+        self._flush_dice()
+        self._show_wildcards()
         if kind in ("TurnStartEvent", "RollResultEvent"):
             self._streak = []
         if kind == "TurnStartEvent":
