@@ -74,7 +74,7 @@ function tileLayer(race, tiles, wildcardWaiting) {
     // The first racer to move past this space turns over the surprise card.
     const [cx, cy] = centre(race.wildcardAfter);
     const free = !tiles[race.wildcardAfter];
-    marks += `${free ? icon("wildcard", cx, cy + 2, 78) : icon("wildcard", cx + 26, cy - 24, 44)}<g class="wildcard-mark" transform="translate(${cx} ${cy + 50})"><rect x="-46" y="-13" width="92" height="26" rx="13"/><text y="6">WILDCARD</text></g>`;
+    marks += `${free ? icon("wildcard", cx, cy + 2, 78) : icon("wildcard", cx + 26, cy - 24, 44)}<g class="wildcard-mark" transform="translate(${cx} ${cy + 50})"><rect x="-46" y="-13" width="92" height="26" rx="13"/><text y="6">SURPRISE</text></g>`;
   }
   return marks;
 }

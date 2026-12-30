@@ -789,7 +789,7 @@ class Match:
             name = drawn[self._wildcards_shown]
             title, rule = WILDCARDS.get(name, (name, ""))
             self._wildcards_shown += 1
-            self._frame("wildcard", text=f"Wildcard: {title}. {rule}", force=True, title=title, rule=rule,
+            self._frame("wildcard", text=f"Surprise card: {title}. {rule}", force=True, title=title, rule=rule,
                         art=wildcard_art(name))
 
     def _on_event(self, engine: GameEngine, event: Any) -> None:

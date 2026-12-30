@@ -4,7 +4,8 @@ import { BEAST, boardSvg, chomp, clearMishaps, drawPieces, drawTiles, flipFace, 
 import { setMusic, setMusicVolume, setSound, setSoundVolume, sounds, unlockAudio } from "./audio.js";
 import { dieHtml, diceFaces, repaintDice, setDie, setDiceFaces, throwDice } from "./dice.js";
 import { api } from "./backend.js";
-import { creditsHtml, helpHtml, wireHelp } from "./help.js";
+import { creditsHtml } from "./help.js";
+import { manualHtml, wireManual } from "./manual.js";
 
 const app = document.getElementById("app");
 enablePortraits(document.body);
@@ -101,10 +102,12 @@ function drawLayer() {
   } else if (kind.startsWith("card:") || kind.startsWith("space:")) {
     layer.innerHTML = inspectHtml(kind, back);
     fitCards();
+  } else if (kind === "help") {
+    layer.innerHTML = manualHtml(state.cast, state.wildcards, layerStack.length > 1 ? "Back" : "Close");
+    wireManual(layer, state.cast);
   } else {
-    layer.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-label="${kind === "help" ? "How to play" : "Credits"}"><div class="sheet-top">${back}</div>
-      <div class="sheet-body">${kind === "help" ? helpHtml(state.cast, state.wildcards) : creditsHtml()}</div></div>`;
-    if (kind === "help") wireHelp(layer);
+    layer.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-label="Credits"><div class="sheet-top">${back}</div>
+      <div class="sheet-body">${creditsHtml()}</div></div>`;
   }
   layer.querySelector(".big-button, .chip-button")?.focus();
 }
@@ -443,7 +446,7 @@ async function showWildcard(frame) {
   sounds.power(4);
   await wait(4200);
   show.remove();
-  say(`<div class="wildcard-card">${art ? `<img src="${art}" alt="" />` : ""}<div><small>Wildcard</small><b>${esc(frame.title)}</b><span>${esc(frame.rule)}</span></div></div>`);
+  say(`<div class="wildcard-card">${art ? `<img src="${art}" alt="" />` : ""}<div><small>Surprise card</small><b>${esc(frame.title)}</b><span>${esc(frame.rule)}</span></div></div>`);
 }
 
 function renderRace(view) {
@@ -1057,12 +1060,12 @@ function showWildcardChoice(pending, seat) {
   choice.setAttribute("aria-modal", "true");
   choice.setAttribute("aria-label", card.title);
   choice.innerHTML = `<div class="wild-choice-box">
-    <header><img src="assets/wildcards/${esc(card.art)}.webp" alt="" /><div><small>Wildcard</small><h2>${esc(card.title)}</h2><p>${esc(card.rule)}</p></div></header>
+    <header><img src="assets/wildcards/${esc(card.art)}.webp" alt="" /><div><small>Surprise card</small><h2>${esc(card.title)}</h2><p>${esc(card.rule)}</p></div></header>
     <div class="wild-options">${pick(drawn.card, drawn.id, `Swap for ${drawn.label}`, "You drew")}
       <span class="wild-or" aria-hidden="true">or</span>
       ${pick(seat.card, keep.id, `Keep ${state.cast[seat.card].name}`, "Racing now")}</div></div>`;
   app.appendChild(choice);
-  say(`<p class="status"><b>Wildcard: ${esc(card.title)}</b><br />${esc(pending.note)}</p>`);
+  say(`<p class="status"><b>Surprise card: ${esc(card.title)}</b><br />${esc(pending.note)}</p>`);
   fitCards();
   choice.querySelector(".big-button").focus();
 }
