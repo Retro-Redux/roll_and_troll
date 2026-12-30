@@ -10,14 +10,15 @@ async function check(browser) {
   page.on("response", response => {
     const path = new URL(response.url()).pathname;
     if (!path.includes("/assets/racers/")) return;
-    if (!response.ok()) errors.push(path);
+    if (!response.ok() || path.endsWith(".svg")) errors.push(path);
     if (!path.endsWith("-idle.webp")) sheets.add(path);
   });
   await page.goto(process.argv[2]);
   await page.locator('[data-action="enter"]').press("Enter", { timeout: 120000 });
   await page.locator('[data-action="gallery"]').press('Enter');
   const cards = page.locator(".card");
-  assert.equal(await cards.count(), 36);
+  const ids = Object.keys(require("../server/src/derby/cast.json"));
+  assert.deepEqual((await cards.evaluateAll(els => els.map(el => el.dataset.card))).sort(), ids.sort());
   assert.equal(sheets.size, 0);
   await page.evaluate(() => document.fonts.ready);
   assert.match(await cards.first().evaluate(el => getComputedStyle(el, "::before").backgroundImage), /cards\/frame\.webp/);
@@ -38,7 +39,7 @@ async function check(browser) {
     await page.mouse.move(1, 1);
     assert.equal(await page.locator(moving).count(), 0);
   }
-  assert.equal(sheets.size, 36);
+  assert.equal(sheets.size, ids.length);
   const first = cards.first();
   await page.locator('[data-action="menu"]').focus();
   await page.keyboard.press("Tab");
@@ -58,17 +59,24 @@ async function check(browser) {
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.click('[data-action="menu"]');
   await page.click('[data-action="help"]');
-  assert.equal(await page.locator(".help-racers article .portrait").count(), 36);
+  assert.equal(await page.locator(".help-racers article .portrait").count(), ids.length);
   for (const host of [page.locator("#help-turn .help-pair"), page.locator(".help-racers article").first()]) {
     await host.hover();
     await host.locator(moving + "[x]").waitFor({ timeout: 5000 });
     await page.mouse.move(1, 1);
     assert.equal(await page.locator(moving).count(), 0);
   }
+  await page.fill(".help-search", "Boomerang");
+  const boomerang = page.locator('.help-racers article:visible');
+  assert.equal(await boomerang.count(), 1);
+  await boomerang.hover();
+  await boomerang.locator(moving + "[x]").waitFor({ timeout: 5000 });
+  await page.mouse.move(1, 1);
   await page.fill(".help-search", "Tinker");
   assert.equal(await page.locator(".help-racers article:visible").count(), 1);
   await page.keyboard.press("Escape");
   assert.equal(await page.locator(".sheet:visible").count(), 0);
+  await page.click('[data-racers="second"]');
   await page.click('[data-draft="off"]');
   await page.click('[data-action="start"]');
   await page.waitForSelector(".hand .pick");
@@ -78,11 +86,13 @@ async function check(browser) {
     return { top: el.offsetTop, image: back.backgroundImage, hidden: back.visibility === "hidden" };
   }));
   assert.equal(hand.length, 5);
+  const cast = require("../server/src/derby/cast.json");
+  for (const card of await cards.all()) assert.equal(cast[await card.getAttribute("data-card")].set, "second");
   assert.ok(hand.every(card => card.top === hand[0].top && card.hidden && card.image.includes("cards/back.webp")));
   await page.emulateMedia({ reducedMotion: "reduce" });
   assert.equal(await cards.first().evaluate(el => getComputedStyle(el, "::after").animationName), "none");
   assert.deepEqual(errors, []);
-  console.log("Card frame, back, 36 racers, lazy loading, hover reset, keyboard loop and reduced motion passed");
+  console.log("Card frame, back, both racer sets, lazy loading, hover reset, keyboard loop and reduced motion passed");
 }
 
 (async () => {

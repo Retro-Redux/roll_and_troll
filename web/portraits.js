@@ -13,6 +13,19 @@ const FACES = {
   mastermind: [250, 212, 280], mouth: [238, 252, 300], party_animal: [256, 232, 270], rocket_scientist: [284, 252, 270],
   romantic: [252, 232, 270], scoocher: [260, 212, 260], sisyphus: [260, 260, 270], skipper: [308, 210, 250],
   stickler: [256, 240, 270], suckerfish: [264, 220, 280], third_wheel: [302, 210, 250], twin: [230, 240, 270],
+  // Second Spin, including the two reserved racers.
+  bite_mark: [264, 237, 256], blunderdog: [252, 248, 324], cheatah: [258, 192, 248],
+  critic: [241, 205, 244], diva: [271, 203, 216], doppelgangster: [275, 261, 248],
+  gloth: [240, 274, 200], hog_knight: [238, 162, 220], hopfrog: [311, 219, 216],
+  hotel: [216, 252, 226], icarus: [321, 200, 238], kingtripper: [256, 216, 404],
+  kraken: [248, 262, 240], le_saboteur: [247, 293, 208], magical_athlete: [259, 201, 216],
+  mole: [300, 234, 268], mr_dice_guy: [256, 249, 243], mush: [315, 188, 204],
+  nemesis: [234, 194, 210], nepo_baby: [201, 173, 220], null: [250, 249, 215],
+  overtaker: [306, 305, 236], party_pooper: [252, 237, 242], penguin: [324, 269, 220],
+  show_off: [242, 161, 220], soulmate: [310, 208, 202], speed_demon: [300, 287, 202],
+  spoilsport: [256, 198, 242], stepdad: [248, 231, 219], streaker: [308, 214, 248],
+  stunner: [267, 223, 229], tail: [286, 247, 220], the_hose: [275, 263, 201],
+  understudy: [280, 212, 223], re_runner: [284, 201, 215], switcharoo: [259, 158, 192],
 };
 const DEFAULT_FACE = [256, 230, 300];
 
