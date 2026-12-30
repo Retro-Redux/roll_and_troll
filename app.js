@@ -1042,6 +1042,31 @@ async function playFrame(view, frame) {
   await wait(frame.kind === "power" || frame.kind === "finish" ? 850 : frame.kind === "trade" || frame.kind === "countdown" ? 1400 : frame.kind === "turn" ? 200 : 500);
 }
 
+/** A surprise card that asks a question keeps its card on screen, with the racers to choose between as full cards. */
+function showWildcardChoice(pending, seat) {
+  if (document.querySelector(".wild-choice")) return;
+  const card = pending.wildcard;
+  const drawn = pending.options.find((option) => option.card);
+  const keep = pending.options.find((option) => option.id === "pass");
+  const pick = (id, answer, label, caption) => `<div class="wild-option"><small>${esc(caption)}</small>
+    ${cardHtml(id, { tag: "button", extra: "wild-pick" }).replace("<button ", `<button data-decision="${esc(answer)}" aria-label="${esc(label)}" `)}
+    <button class="big-button" data-decision="${esc(answer)}">${esc(label)}</button></div>`;
+  const choice = document.createElement("div");
+  choice.className = "wild-choice";
+  choice.setAttribute("role", "dialog");
+  choice.setAttribute("aria-modal", "true");
+  choice.setAttribute("aria-label", card.title);
+  choice.innerHTML = `<div class="wild-choice-box">
+    <header><img src="assets/wildcards/${esc(card.art)}.webp" alt="" /><div><small>Wildcard</small><h2>${esc(card.title)}</h2><p>${esc(card.rule)}</p></div></header>
+    <div class="wild-options">${pick(drawn.card, drawn.id, `Swap for ${drawn.label}`, "You drew")}
+      <span class="wild-or" aria-hidden="true">or</span>
+      ${pick(seat.card, keep.id, `Keep ${state.cast[seat.card].name}`, "Racing now")}</div></div>`;
+  app.appendChild(choice);
+  say(`<p class="status"><b>Wildcard: ${esc(card.title)}</b><br />${esc(pending.note)}</p>`);
+  fitCards();
+  choice.querySelector(".big-button").focus();
+}
+
 function showPending(view) {
   const pending = view.pending;
   if (!pending) return;
@@ -1075,9 +1100,8 @@ function showPending(view) {
     } else if (pending.power === "ShowOffGuysWatch") {
       wording = (option) => (option.id === "yes" ? "Roll again" : "Stop and move");
     }
-    if (pending.wildcard) wording = (option) => (option.label === "Pass" ? `Keep ${racer.name}` : `Swap for ${option.label}`);
-    const heading = pending.wildcard ? `Wildcard: ${pending.wildcard.title}` : `${racer.name}: ${racer.power}`;
-    say(`<p class="status"><b>${esc(heading)}</b><br />${esc(pending.wildcard ? pending.wildcard.rule : racer.summary)}${pending.note ? `<br /><b class="note">${esc(pending.note)}</b>` : ""}</p>
+    if (pending.wildcard) return showWildcardChoice(pending, seat);
+    say(`<p class="status"><b>${esc(racer.name)}: ${esc(racer.power)}</b><br />${esc(racer.summary)}${pending.note ? `<br /><b class="note">${esc(pending.note)}</b>` : ""}</p>
       ${trayHtml(view, choices)}
       <div class="choices">${pending.options.map((option) => `<button class="choice" data-decision="${esc(option.id)}">${option.card ? portrait(option.card) : ""}${esc(wording(option))}</button>`).join("")}</div>`);
   } else if (pending.type === "continue") {
@@ -1225,6 +1249,7 @@ async function act(type, value) {
   // One answer at a time: a second press before the first has landed must not answer the next question.
   if (!state.view || state.acting) return;
   state.acting = true;
+  if (type === "decision") document.querySelector(".wild-choice")?.remove();
   const buttons = [...app.querySelectorAll("#prompt button")];
   for (const button of buttons) button.disabled = true;
   try {
