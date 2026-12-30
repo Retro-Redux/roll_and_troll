@@ -702,6 +702,27 @@ async function playDice(view, frame) {
     closeTray();
     return;
   }
+  if (frame.guess) {
+    // A die set in secret: it is turned face up beside the rival's guess, which is the die that tumbles.
+    openTray("guess", all, all[0].racer);
+    state.tray.tags = { 0: "Set", 1: "Guess" };
+    const prompt = document.getElementById("prompt");
+    if (prompt) prompt.innerHTML = `<p class="status">${esc(racerName(view, all[0].racer))} set a die in secret. A rival guesses…</p>${trayHtml(view)}`;
+    const canvases = [...document.querySelectorAll("#prompt .tray canvas")];
+    if (canvases.length > 1) {
+      setDie(canvases[0], null);
+      sounds.roll();
+      await throwDice(canvases.slice(1), [all[1].value], rolling());
+      setDie(canvases[0], all[0].value);
+    }
+    state.tray.marks = frame.guess.caught ? { 0: "quiet", 1: "win" } : { 0: "win", 1: "quiet" };
+    state.tray.tags = { 0: "Set", 1: frame.guess.caught ? "Guessed it" : "Wrong guess" };
+    say(`<p class="status">${esc(frame.text)}</p>${trayHtml(view)}`);
+    addLog(frame.text);
+    state.thrown = { racer: all[0].racer };
+    await wait(1400);
+    return;
+  }
   const fresh = frame.fresh ?? 0;
   const dice = all.filter((die) => !die.void);
   const values = dice.map((die) => die.value);
@@ -1020,6 +1041,10 @@ function showPending(view) {
       choices = Object.fromEntries(pending.options.filter((option) => /^[1-6]$/.test(option.label)).map((option) => [option.label, option.id]));
       if (state.tray) markTray((die) => String(die.value) in choices);
       wording = (option) => (/^[1-6]$/.test(option.label) ? `Move ${option.label}` : option.label);
+    } else if (pending.power === "LongLegs" && pending.opens_turn) {
+      wording = (option) => (option.id === "yes" ? "Move 5" : "Roll the die");
+    } else if (pending.power === "CheatahSleightOfPaw") {
+      wording = (option) => (/^[1-6]$/.test(option.label) ? `Set ${option.label}` : pending.opens_turn ? "Roll the die" : option.label);
     } else if (pending.power === "DuelistDuel") {
       wording = (option) => (option.label === "Pass" ? "Not now" : option.label);
     } else if (pending.power === "ShowOffGuysWatch") {
