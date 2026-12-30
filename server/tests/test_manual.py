@@ -17,5 +17,6 @@ def constant(name: str):
 def test_manual_matches_the_match_rules():
     assert constant("RACE_POINTS") == [list(pair) for pair in match.REWARDS]
     assert constant("HAND_SIZE") == match.HAND_SIZE
+    assert constant("DRAFT_PICKS") == match.DRAFT_PICKS
     assert constant("STALL_ROUNDS") == match.STALL_ROUNDS
     assert list(constant("TRACKS").values()) == [match.TRACK_TITLES[track] for track in match.TRACK_PLANS["both"]]

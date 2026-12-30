@@ -5,10 +5,11 @@ import { GAME_NAME, MIX_NAME, SECOND_SET_NAME } from "./config.js";
 
 const esc = (text) => String(text).replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch]));
 
-// Kept in step with server/src/derby/match.py (TRACK_TITLES, REWARDS, HAND_SIZE, STALL_ROUNDS) by server/tests/test_manual.py.
+// Kept in step with server/src/derby/match.py (TRACK_TITLES, REWARDS, HAND_SIZE, DRAFT_PICKS, STALL_ROUNDS) by server/tests/test_manual.py.
 const TRACKS = { sunny: "Sunny Sprint", tangle: "Tangle Trail", wildcard: "Wildcard Way", portal: "Portal Parade" };
 const RACE_POINTS = [[3, 1], [4, 2], [4, 2], [5, 3]];
-const HAND_SIZE = 5;
+const HAND_SIZE = 4;
+const DRAFT_PICKS = 2;
 const STALL_ROUNDS = 40;
 
 // Painted pages that have arrived. A page listed here shows web/assets/manual/<id>.webp in place of its stand-in picture.
@@ -42,9 +43,9 @@ function rules(id, title, body, side = "", wide = false) {
 function snakeDiagram() {
   const seats = ["You", "Player 2", "Player 3", "Player 4"];
   const row = (seat, pick, index) => `<li style="--c:${COLOURS[index % COLOURS.length]}"><b>${seat}</b><span>picks ${pick}</span></li>`;
-  return `<div class="manual-snake" role="img" aria-label="With four players, the first round goes from the first player to the fourth, and the second round comes back from the fourth to the first.">
+  return `<div class="manual-snake" role="img" aria-label="With four players, picks go from the first player to the fourth, then come back from the fourth to the first. A second line of racers is drafted the same way.">
     <ol>${seats.map((seat, index) => row(seat, ["1st", "2nd", "3rd", "4th"][index], index)).join("")}</ol>
-    <span class="manual-turn" aria-hidden="true">↓ then back up ↑</span>
+    <span class="manual-turn" aria-hidden="true">↓ then back up ↑ and again with a fresh line</span>
     <ol>${seats.map((seat, index) => row(seat, ["8th", "7th", "6th", "5th"][index], index)).join("")}</ol></div>`;
 }
 
@@ -76,15 +77,17 @@ function pages(cast, wildcards) {
         <dt>Computer opponents</dt><dd>One to five. More players means more powers on the track at once.</dd>
         <dt>Getting your racers</dt><dd><i>Draft them</i> to pick your own team, or <i>Quick deal</i> to be handed one.</dd>
         <dt>Racers</dt><dd>${esc(GAME_NAME)} for the first set, ${esc(SECOND_SET_NAME)} for the second, or ${esc(MIX_NAME)} for both shuffled together.</dd>
-        <dt>Tracks</dt><dd>The first two tracks, the two ${esc(SECOND_SET_NAME)} tracks, or one race on each of the four.</dd>
+        <dt>Tracks</dt><dd>The first two tracks, the two ${esc(SECOND_SET_NAME)} tracks, or one race on each of the four. A pair of tracks takes turns: one, the other, and round again.</dd>
+        <dt>Long races</dt><dd>How many rounds a race may run before it is called. ${STALL_ROUNDS} unless you change it.</dd>
       </dl>
       <p class="help-note">Speed and sound are on the main menu too, and in the Menu during a match.</p>`,
     scene("setup", "#ffc914", ["coach"], `<div class="manual-props">${die(6)}<img src="assets/chips/gold.webp" alt="" /></div>`)),
 
     rules("team", "Build your team", `
-      <p>Everyone starts with <b>${HAND_SIZE} racers</b>. Each one runs a single race, so four of your ${HAND_SIZE} will race and one stays on the bench.</p>
-      <p><b>Draft them.</b> ${HAND_SIZE} racers for every player are laid out face up. The game picks who goes first, and players take one racer at a time.</p>
-      <p>The order <b>snakes</b>: whoever picks last in one round picks first in the next, so nobody is stuck at the back of the queue.</p>
+      <p>Everyone gets <b>${HAND_SIZE} racers</b>, one for each race. Each runs once, so all ${HAND_SIZE} will race.</p>
+      <p><b>Draft them.</b> A line of racers is laid out face up, ${DRAFT_PICKS} for every player. Everyone takes one going around the table, then one more coming back the other way.</p>
+      <p>That is a <b>snake</b>: whoever picks last picks again straight away, so nobody is stuck at the back of the queue.</p>
+      <p>Then a fresh line is laid out and drafted the same way, starting one seat along.</p>
       <p><b>Quick deal.</b> ${HAND_SIZE} racers are dealt to each player and you go straight to the track.</p>
       <p class="help-note">Click any card to read the racer's power and its fine print before you choose.</p>`,
     snakeDiagram()),
@@ -94,7 +97,7 @@ function pages(cast, wildcards) {
       <p>Later races are worth more points, so think about saving your best racer.</p>
       <p>Players take turns around the table: roll, move, and watch the powers go off.</p>
       <p>The race ends <b>the moment a second racer reaches the Finish</b>. First and second place score. Everybody else was just there for the mischief.</p>
-      <p class="help-note">The first seat moves one place around the table each race.</p>`,
+      <p class="help-note">A roll-off decides who opens the first race. After that, the player whose racer was furthest behind, or knocked out first, opens the next one.</p>`,
     scene("race", "#19b5fe", ["hare", "skipper"], `<div class="manual-props"><img src="assets/tiles/finish.webp" alt="" /></div>`)),
 
     rules("turn", "Your turn", `
@@ -183,7 +186,7 @@ function pages(cast, wildcards) {
         <li><b>Nobody goes behind Start.</b> A move or warp that would end before Start ends on Start instead.</li>
         <li><b>Copied powers behave like the original.</b> ${name(cast, "copycat")}, ${name(cast, "egg")} and ${name(cast, "twin")} use the copied power exactly as its own card describes.</li>
         <li><b>Endless loops are cut off.</b> If powers keep setting each other off without the board changing, the game stops the loop and play moves on.</li>
-        <li><b>A race nobody can finish is called.</b> After ${STALL_ROUNDS} rounds, the racers furthest along take the open places.</li>
+        <li><b>A race that runs too long is called.</b> When it reaches the round limit set on the main menu, the racers furthest along take the open places. You are warned when 10, 5, 2 and 1 rounds are left.</li>
       </ul>
       <p class="help-note">During a race, click a racer in the list beside the track to read its power and its notes.</p>`,
     scene("odds", "#ff8a1f", ["stickler"])),

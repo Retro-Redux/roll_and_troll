@@ -129,7 +129,7 @@ async function check(browser) {
     const back = getComputedStyle(el, "::after");
     return { top: el.offsetTop, image: back.backgroundImage, hidden: back.visibility === "hidden" };
   }));
-  assert.equal(hand.length, 5);
+  assert.equal(hand.length, 4);
   const cast = require("../server/src/derby/cast.json");
   for (const card of await cards.all()) assert.equal(cast[await card.getAttribute("data-card")].set, "second");
   assert.ok(hand.every(card => card.top === hand[0].top && card.hidden && card.image.includes("cards/back.webp")));

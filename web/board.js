@@ -155,6 +155,8 @@ export function drawPieces(svg, racers, lineup, length, highlight, roll = null, 
   const placed = layoutPieces(racers, length, beast);
   for (const racer of racers) {
     let piece = layer.querySelector(`[data-idx="${racer.idx}"]`);
+    // Costume Change puts a different racer on the same piece: draw it afresh with the new face.
+    if (piece && piece.dataset.face !== racer.card) { piece.remove(); piece = null; }
     if (!piece) {
       const seat = lineup.find((entry) => entry.idx === racer.idx);
       const colour = PLAYER_COLORS[seat?.player ?? 0];
@@ -164,6 +166,7 @@ export function drawPieces(svg, racers, lineup, length, highlight, roll = null, 
       piece.setAttribute("tabindex", "0");
       piece.setAttribute("role", "button");
       piece.dataset.idx = racer.idx;
+      piece.dataset.face = racer.card;
       // The body is what tumbles and flies; the piece itself only travels from space to space.
       // A racer running as a beast wears the beast's face and a spiky ring in its own player colour.
       // Whoever has the steed rides it: the pig sits under the token, which moves up onto its back.
