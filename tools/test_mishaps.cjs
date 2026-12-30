@@ -1,5 +1,6 @@
 // Plays a race with the Loose Beast out and trip spaces everywhere, and checks the Beast piece, its die,
-// the trip tumble and the knock-out. Run against tools/scene_server.py started with BEAST=1 TRIPS=1.
+// the trip tumble, the knock-out and the steed's badge. Run against tools/scene_server.py started with
+// BEAST=1 TRIPS=1 FIRST=hog_knight.
 // Example: node tools/test_mishaps.cjs http://localhost:8001 firefox
 const { chromium, firefox } = require("playwright");
 const assert = require("node:assert/strict");
@@ -15,6 +16,8 @@ async function play(browser, reducedMotion) {
     new MutationObserver((changes) => {
       for (const change of changes) for (const node of change.addedNodes) {
         const word = node.querySelector?.(".shout")?.textContent;
+        // The steed's badge in mid-leap is a lone picture among the pieces.
+        if (node.parentNode?.classList?.contains("pieces") && !node.dataset?.idx && node.querySelector?.('image[href*="steed"]')) window.hops = (window.hops ?? 0) + 1;
         if (word) window.moments.push({ word, moving: [...document.querySelectorAll(".pieces .piece-body")].some((body) => body.getAnimations().length > 0) });
       }
     }).observe(document, { childList: true, subtree: true });
@@ -22,8 +25,18 @@ async function play(browser, reducedMotion) {
   await page.goto(process.argv[2]);
   await page.locator('[data-action="enter"]').press("Enter", { timeout: 120000 });
   await page.locator('[data-action="start"]').press("Enter");
-  await page.locator("button.card.pick").first().click();
+  // Play Jockey when the scene deals it, so the steed is in the race.
+  const jockey = page.locator('button.card.pick:has([data-racer="hog_knight"])');
+  const riding = await jockey.count() > 0;
+  await (riding ? jockey : page.locator("button.card.pick")).first().click();
   await page.waitForSelector(".board");
+  if (riding) {
+    // The steed's badge sits on exactly one token, and the old gold ring is gone.
+    await page.waitForSelector(".piece.steed");
+    const shown = await page.evaluate(() => [...document.querySelectorAll(".piece .steed-badge")].filter((badge) => getComputedStyle(badge).display !== "none").length);
+    assert.equal(shown, 1, "one token carries the steed badge");
+    assert.equal(await page.evaluate(() => document.querySelector(".steed-badge").href.baseVal), "assets/tiles/steed.webp");
+  }
 
   const seen = { beast: false, counted: false, tripped: false };
   const deadline = Date.now() + 120000;
@@ -51,14 +64,16 @@ async function play(browser, reducedMotion) {
   const caught = moments.filter((moment) => moment.word === "CHOMP!");
   if (reducedMotion === "reduce") assert.ok(moments.every((moment) => !moment.moving), "nothing tumbles or flies with reduced motion");
   else assert.ok(moments.some((moment) => moment.moving), "pieces tumble and fly");
+  const hops = await page.evaluate(() => window.hops ?? 0);
+  if (reducedMotion === "reduce") assert.equal(hops, 0, "the steed badge does not leap with reduced motion");
   await page.close();
-  return caught.length;
+  return [caught.length, hops];
 }
 
 (async () => {
   const name = process.argv[3] ?? "chromium";
   const browser = await (name === "firefox" ? firefox : chromium).launch();
-  const caught = await play(browser, "no-preference") + await play(browser, "reduce");
+  const moving = await play(browser, "no-preference"), still = await play(browser, "reduce");
   await browser.close();
-  console.log(`mishaps OK in ${name} (${caught} knock-outs by the Beast seen)`);
+  console.log(`mishaps OK in ${name} (${moving[0] + still[0]} knock-outs by the Beast and ${moving[1]} steed leaps seen)`);
 })().catch((error) => { console.error(error); process.exit(1); });

@@ -93,6 +93,9 @@ const beastArt = (radius) => {
   const scale = radius / 84;
   return `<image class="beast-art" href="assets/tiles/beast.webp" x="${(-140 * scale).toFixed(1)}" y="${(-144 * scale).toFixed(1)}" width="${(256 * scale).toFixed(1)}" height="${(256 * scale).toFixed(1)}"/>`;
 };
+// The steed's badge: the approved pig face (web/assets/tiles/steed.webp), on the lower right of its rider's ring.
+const STEED = { x: 32, y: 32, size: 58 };
+const steedArt = `<image class="steed-badge" href="assets/tiles/steed.webp" x="${STEED.x - STEED.size / 2}" y="${STEED.y - STEED.size / 2}" width="${STEED.size}" height="${STEED.size}"/>`;
 // A spiky outline, so a beast is never mistaken for an ordinary racer.
 const JAGGED = Array.from({ length: 28 }, (_, point) => {
   const reach = point % 2 ? 49 : 60, angle = (point / 28) * Math.PI * 2;
@@ -156,8 +159,8 @@ export function drawPieces(svg, racers, lineup, length, highlight, roll = null, 
       piece.dataset.idx = racer.idx;
       // The body is what tumbles and flies; the piece itself only travels from space to space.
       // A racer running as a beast wears the beast's face and a spiky ring in its own player colour.
-      // (The lower right of the ring is kept clear for the steed badge.)
-      piece.innerHTML = `<g class="piece-body"><polygon class="piece-jag" points="${JAGGED}" fill="${colour}"/><circle class="piece-ring" r="50" fill="${colour}"/><g class="piece-art" clip-path="url(#token-circle)">${portrait(racer.card, { token: true })}${beastArt(44)}</g><text class="piece-flag" y="-34"></text></g><text class="piece-roll" y="-64"></text>`;
+      // Whoever rides the steed carries its badge on the lower right of the ring.
+      piece.innerHTML = `<g class="piece-body"><polygon class="piece-jag" points="${JAGGED}" fill="${colour}"/><circle class="piece-ring" r="50" fill="${colour}"/><g class="piece-art" clip-path="url(#token-circle)">${portrait(racer.card, { token: true })}${beastArt(44)}</g><text class="piece-flag" y="-34"></text>${steedArt}</g><text class="piece-roll" y="-64"></text>`;
       layer.appendChild(piece);
     }
     const spot = placed.get(racer.idx);
@@ -291,6 +294,30 @@ export function flipFace(svg, who, pace = 1, swap = () => {}) {
     swap();
     return done(target.animate([{ transform: "translateY(-18px) scale(0, 1.25)" }, { transform: "scale(1.22)", offset: 0.6 }, { transform: "scale(1)" }], { duration: 340 * pace, easing: "ease-out" }));
   });
+}
+
+/** The steed changes rider: its badge leaps from one token to the other. Both tokens show no badge meanwhile. */
+export function hopSteed(svg, from, to, pace = 1) {
+  const layer = svg.querySelector(".pieces");
+  const spot = (who) => {
+    const [, x, y, scale] = /translate\(([-\d.]+)px, ([-\d.]+)px\) scale\(([\d.]+)\)/.exec(layer?.querySelector(`[data-idx="${who}"]`)?.style.transform ?? "") ?? [];
+    return x == null ? null : { x: Number(x) + STEED.x * scale, y: Number(y) + STEED.y * scale, scale: Number(scale) };
+  };
+  const start = spot(from), end = spot(to);
+  if (!start || !end || reduced.matches) return Promise.resolve();
+  const badge = document.createElementNS("http://www.w3.org/2000/svg", "g");
+  badge.setAttribute("pointer-events", "none");
+  badge.innerHTML = `<image href="assets/tiles/steed.webp" x="${-STEED.size / 2}" y="${-STEED.size / 2}" width="${STEED.size}" height="${STEED.size}"/>`;
+  layer.append(badge);
+  const at = (place, lift, grow, turn) => `translate(${place.x}px, ${place.y - lift}px) scale(${place.scale * grow}) rotate(${turn}deg)`;
+  const middle = { x: (start.x + end.x) / 2, y: (start.y + end.y) / 2, scale: (start.scale + end.scale) / 2 };
+  return done(badge.animate([
+    { transform: at(start, 0, 1, 0), easing: "ease-out" },
+    { transform: at(start, 14, 1.25, -14), offset: 0.15, easing: "ease-out" },
+    { transform: at(middle, 62, 1.9, 8), offset: 0.55, easing: "ease-in" },
+    { transform: at(end, 0, 1.3, 0), offset: 0.88, easing: "ease-out" },
+    { transform: at(end, 0, 1, 0) },
+  ], { duration: 620 * pace })).then(() => badge.remove());
 }
 
 /** Forget a finished moment, so a piece that comes back (a new race, a rescue) is shown whole again. */

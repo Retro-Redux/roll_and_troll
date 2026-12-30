@@ -41,6 +41,6 @@ jobs:
       - name: Start the game with the Beast out
         run: |
           cd server
-          BEAST=1 TRIPS=1 PYTHONPATH=../tools uv run uvicorn scene_server:app --port 8001 &
+          BEAST=1 TRIPS=1 FIRST=hog_knight PYTHONPATH=../tools uv run uvicorn scene_server:app --port 8001 &
           for i in $(seq 1 60); do curl -fs http://localhost:8001/api/cast > /dev/null && break; sleep 1; done
       - run: node tools/test_mishaps.cjs http://localhost:8001 ${{ matrix.browser }}
