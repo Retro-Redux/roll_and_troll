@@ -108,7 +108,8 @@ export function creditsHtml() {
     <p>Name, racers, card text, artwork, music, sounds and screens are original to this project, made by Retro Redux.</p></section>
   <section><h3>Rules engine</h3>
     <p>Races are run by <a href="https://github.com/pschonev/magsim" target="_blank" rel="noopener">magsim</a> by Philipp Schoneville, used under the MIT license. <a href="magsim-LICENSE.txt" target="_blank" rel="noopener">License text</a>.</p>
-    <p>The engine runs in your browser with <a href="https://pyodide.org" target="_blank" rel="noopener">Pyodide</a> (Mozilla Public License 2.0).</p></section>
+    <p>The engine runs in your browser with <a href="https://pyodide.org" target="_blank" rel="noopener">Pyodide</a> (Mozilla Public License 2.0).</p>
+    <p>Games with friends connect your devices with <a href="https://peerjs.com" target="_blank" rel="noopener">PeerJS</a> (MIT license). <a href="peerjs-LICENSE.txt" target="_blank" rel="noopener">License text</a>.</p></section>
   <section><h3>Fonts</h3>
     <p>The title screen's alternate fonts are used under the SIL Open Font License 1.1: Shrikhand, Monoton, Bungee Shade, Righteous, Lobster, Rye, Modak and Fascinate, by their respective designers.</p></section>
   <section><h3>Source</h3>

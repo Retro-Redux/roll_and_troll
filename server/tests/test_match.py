@@ -26,7 +26,8 @@ def play_to_end(match: Match, limit: float = 60.0) -> None:
             match.act("decision", pending["options"][0]["id"])
         else:
             match.act(pending["type"], None)
-        while match.pending is pending and match.status not in ("finished", "error"):
+        # Wait until the match has taken the answer.
+        while match._answer is not None and match.status not in ("finished", "error"):
             time.sleep(0.001)
 
 

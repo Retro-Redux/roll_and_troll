@@ -21,7 +21,8 @@ matches: dict[str, Match] = {}
 
 class NewMatch(BaseModel):
     name: str = Field(default="Player", max_length=24)
-    opponents: int = Field(default=3, ge=1, le=5)
+    opponents: int = Field(default=3, ge=0, le=5)
+    friends: list[str] = Field(default_factory=list, max_length=5)
     draft: bool = False
     racers: Literal["base", "second", "both"] = "base"
     tracks: Literal["base", "second", "both"] = "base"
@@ -30,6 +31,7 @@ class NewMatch(BaseModel):
 class Action(BaseModel):
     type: str
     value: Any = None
+    player: int = 0
 
 
 def _sweep() -> None:
@@ -62,22 +64,25 @@ def wildcards() -> list[dict[str, str]]:
 def new_match(body: NewMatch) -> dict[str, Any]:
     _sweep()
     match = Match(body.name.strip(), body.opponents, draft=body.draft, cpu_delay=0.7 if body.draft else 0.0,
-                  racers=body.racers, tracks=body.tracks)
+                  racers=body.racers, tracks=body.tracks, friends=[name.strip()[:24] for name in body.friends])
     matches[match.id] = match
     match.start()
     return match.view()
 
 
 @app.get("/api/match/{match_id}")
-def get_match(match_id: str, since: int = 0) -> dict[str, Any]:
-    return _match(match_id).view(max(0, since))
+def get_match(match_id: str, since: int = 0, viewer: int = 0) -> dict[str, Any]:
+    try:
+        return _match(match_id).view(max(0, since), viewer)
+    except ValueError as error:
+        raise HTTPException(status_code=409, detail=str(error)) from error
 
 
 @app.post("/api/match/{match_id}/act")
 def act(match_id: str, action: Action) -> dict[str, Any]:
     match = _match(match_id)
     try:
-        match.act(action.type, action.value)
+        match.act(action.type, action.value, action.player)
     except ValueError as error:
         raise HTTPException(status_code=409, detail=str(error)) from error
     return {"ok": True}

@@ -37,6 +37,13 @@ jobs:
           for i in $(seq 1 60); do curl -fs http://localhost:8000/api/cast > /dev/null && break; sleep 1; done
       - run: node tools/test_portraits.cjs http://localhost:8000 ${{ matrix.browser }}
       - run: node tools/test_dice.cjs http://localhost:8000 ${{ matrix.browser }}
+      # Friends on their own devices: three browser windows play one match through a room code.
+      - run: npm install --no-save peer
+      - name: Start the local server that introduces the windows to each other
+        run: |
+          node tools/signal_server.cjs 9000 &
+          for i in $(seq 1 30); do curl -fs http://127.0.0.1:9000/ > /dev/null && break; sleep 1; done
+      - run: node tools/test_friends.cjs http://localhost:8000 ${{ matrix.browser }} 9000
       # The Beast, trips and knock-outs need their scene set up: the Loose Beast card out and trip spaces to land on.
       - name: Start the game with the Beast out
         run: |

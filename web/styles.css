@@ -549,3 +549,38 @@ button.tray-die:disabled { cursor: default; opacity: .6; }
 .volume { display: flex; align-items: center; gap: 8px; font-size: .85rem; font-weight: 700; }
 .volume input { width: 130px; height: 24px; accent-color: var(--pink); cursor: pointer; }
 .volume output { min-width: 2.2em; text-align: right; font-variant-numeric: tabular-nums; opacity: .75; }
+
+/* Playing with friends: the menu's two doors, the lobby with its code, and joining by code. */
+.friends-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 28px; align-items: center; padding-top: 12px; border-top: 3px dashed #1b1b2f33; font-weight: 700; font-size: .85rem; }
+.stepper button:disabled { opacity: .35; cursor: default; }
+.lobby, .join { padding: 18px 16px; gap: 16px; }
+.lobby .menu-title p, .join .menu-title p { margin: 0 0 10px; }
+.join .menu-title p { margin: 12px 0 0; }
+.lobby-code { display: flex; gap: clamp(6px, 2vw, 14px); justify-content: center; font-size: clamp(3rem, 15vw, 5.5rem); -webkit-text-stroke: 0; text-shadow: none; }
+.lobby-code i { display: grid; width: 1.15em; height: 1.3em; place-items: center; border: 4px solid var(--ink); border-radius: .22em; background: var(--paper); color: var(--ink); font-style: normal; box-shadow: 0 7px 0 var(--ink); }
+.lobby-code i:nth-child(4n+1) { background: var(--yellow); rotate: -3deg; } .lobby-code i:nth-child(4n+2) { background: var(--pink); color: #fff; rotate: 2deg; }
+.lobby-code i:nth-child(4n+3) { background: var(--blue); color: #fff; rotate: -2deg; } .lobby-code i:nth-child(4n) { background: var(--green); rotate: 3deg; }
+.lobby .menu-panel { width: min(560px, 100%); padding: 20px; gap: 14px; }
+.lobby-how { font-size: .95rem; line-height: 1.4; overflow-wrap: anywhere; }
+.lobby-head { display: flex; justify-content: space-between; align-items: baseline; font-family: var(--display); font-size: 1.3rem; }
+.lobby-head small { font-family: inherit; font-size: .8rem; opacity: .7; }
+.lobby-players { display: grid; margin: 0; padding: 0; gap: 8px; list-style: none; }
+.lobby-players li { display: flex; min-height: 46px; padding: 6px 12px; gap: 10px; align-items: center; border: 3px solid var(--ink); border-radius: 14px; background: #fff; }
+.lobby-players i { flex: none; width: 22px; height: 22px; border: 3px solid var(--ink); border-radius: 50%; }
+.lobby-players strong { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.lobby-players small { font-weight: 700; opacity: .7; }
+.lobby-players .cpu { background: var(--cream); } .lobby-players .cpu strong { font-weight: 600; }
+.lobby-players .open { border-style: dashed; background: none; opacity: .6; } .lobby-players .open i { border-style: dashed; }
+.lobby-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 20px; align-items: start; }
+.lobby-warning { text-align: center; }
+.status.waiting { flex: none; text-align: center; }
+.join .menu-panel { width: min(420px, 100%); }
+.join-title { font-size: clamp(2.6rem, 11vw, 4.5rem) !important; }
+.join-fields { display: grid; gap: 16px; }
+.field .code-input { min-height: 64px; font-family: var(--display); font-size: 2.2rem; letter-spacing: .35em; text-align: center; text-transform: uppercase; padding-left: .35em; }
+.big-button:disabled { opacity: .6; cursor: default; }
+.pick-wait { margin: 6px 0; padding: 6px 14px; border-radius: 999px; background: var(--yellow); color: var(--ink); font-weight: 800; opacity: 1 !important; display: inline-block; }
+.card.chosen { outline: 6px solid var(--yellow); outline-offset: 4px; }
+#toast { position: fixed; z-index: 200; left: 50%; bottom: 18px; translate: -50% 0; max-width: min(520px, calc(100vw - 24px)); margin: 0; padding: 10px 18px; border: 3px solid var(--ink); border-radius: 16px; background: var(--yellow); color: var(--ink); font-weight: 800; text-align: center; box-shadow: 0 5px 0 var(--ink); }
+#toast[hidden] { display: none; }
+@media (max-width: 760px) { .friends-row, .lobby-fields { grid-template-columns: 1fr; } }

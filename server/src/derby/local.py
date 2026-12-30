@@ -21,8 +21,8 @@ class NeedInput(Exception):
 
 class LocalMatch(Match):
     def __init__(self, human_name: str, opponents: int, seed: int | None = None, *, draft: bool = False,
-                 racers: str = "base", tracks: str = "base") -> None:
-        super().__init__(human_name, opponents, seed, draft=draft, racers=racers, tracks=tracks)
+                 racers: str = "base", tracks: str = "base", friends: tuple[str, ...] | list[str] = ()) -> None:
+        super().__init__(human_name, opponents, seed, draft=draft, racers=racers, tracks=tracks, friends=friends)
         self.stage = "draft" if draft else "race"
         self._answers: list[Any] = []
         self._cursor = 0
@@ -42,6 +42,7 @@ class LocalMatch(Match):
     def _save(self) -> None:
         self._checkpoint = (self.rng.getstate(), copy.deepcopy(self.players), copy.deepcopy(self.history))
         self._answers = []
+        self._picks = {}
 
     def _restore(self) -> None:
         assert self._checkpoint is not None
@@ -65,7 +66,7 @@ class LocalMatch(Match):
                 except NeedInput:
                     return
                 self.stage = "after"
-                self.pending = {"type": "continue"}
+                self.pending = {"type": "continue", "player": 0}
         except Exception as error:  # noqa: BLE001 - show the failure instead of a frozen page
             self.error = f"{type(error).__name__}: {error}"
             self.status = "error"
@@ -78,7 +79,7 @@ class LocalMatch(Match):
             player = self.players[draft["order"][draft["turn"]]]
             if player.human:
                 if not self._answers:
-                    self.pending = {"type": "draft"}
+                    self.pending = {"type": "draft", "player": player.id}
                     return
                 card = self._answers.pop()
                 self.pending = None
@@ -89,15 +90,17 @@ class LocalMatch(Match):
             self.stage = "race"
             self._advance()
         elif self.players[draft["order"][draft["turn"]]].human:
-            self.pending = {"type": "draft"}
+            self.pending = {"type": "draft", "player": draft["order"][draft["turn"]]}
 
     def tick(self) -> None:
         """Called on each poll: CPU draft picks happen one per tick."""
         if self.stage == "draft" and self.pending is None:
             self._advance()
 
-    def act(self, kind: str, value: Any) -> None:
-        self._check(kind, value)
+    def act(self, kind: str, value: Any, player: int = 0) -> None:
+        answer = self._submit(kind, value, player)
+        if answer is None:
+            return  # still waiting for other players to pick
         if kind == "continue":
             self.pending = None
             self._checkpoint = None
@@ -109,7 +112,7 @@ class LocalMatch(Match):
                 self.stage = "done"
                 self.status = "finished"
             return
-        self._answers.append(value if value is not None else True)
+        self._answers.append(answer)
         self._advance()
 
 
@@ -131,7 +134,8 @@ def handle(method: str, path: str, body: str = "") -> str:
             _matches.clear()  # one game at a time in the browser
             match = LocalMatch(str(data.get("name") or "Player").strip()[:24], int(data.get("opponents", 3)),
                                data.get("seed"), draft=bool(data.get("draft")),
-                               racers=str(data.get("racers") or "base"), tracks=str(data.get("tracks") or "base"))
+                               racers=str(data.get("racers") or "base"), tracks=str(data.get("tracks") or "base"),
+                               friends=[str(name).strip()[:24] for name in data.get("friends") or []][:5])
             _matches[match.id] = match
             result = match.view()
         elif len(parts) >= 2 and parts[0] == "match":
@@ -142,12 +146,14 @@ def handle(method: str, path: str, body: str = "") -> str:
                 del _matches[parts[1]]
                 result = {"ok": True}
             elif len(parts) == 3 and parts[2] == "act":
-                match.act(str(data.get("type")), data.get("value"))
+                match.act(str(data.get("type")), data.get("value"), int(data.get("player") or 0))
                 result = {"ok": True}
             else:
-                since = int(dict(pair.split("=") for pair in query.split("&") if "=" in pair).get("since", 0))
-                match.tick()
-                result = match.view(max(0, since))
+                asked = dict(pair.split("=") for pair in query.split("&") if "=" in pair)
+                viewer = int(asked.get("viewer", 0))
+                if viewer == 0:
+                    match.tick()  # only the host's page moves the CPU draft along, so it keeps one pace
+                result = match.view(max(0, int(asked.get("since", 0))), viewer)
         else:
             return json.dumps({"status": 404, "body": {"detail": "Not found."}})
     except ValueError as error:

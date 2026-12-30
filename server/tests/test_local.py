@@ -155,3 +155,85 @@ def test_browser_and_server_agree_with_the_second_set():
     local_races, local_view = play_local(11, False, racers="both", tracks="both")
     assert local_races == server_races
     assert local_view["players"] == server_view["players"]
+
+
+def play_friends(seed, humans, cpus, draft):
+    """Several people in one match, each answering only what is theirs to answer."""
+    match = LocalMatch("Host", cpus, seed, draft=draft, friends=[f"Friend {n}" for n in range(1, humans)])
+    asked = set()
+    for _ in range(20000):
+        match.tick()
+        views = [match.view(0, seat) for seat in range(humans)]
+        if views[0]["status"] == "finished":
+            return match, asked
+        assert views[0]["status"] != "error", views[0]["error"]
+        mine = [view for view in views if view["pending"] and view["pending"]["mine"]]
+        if not mine:
+            continue
+        kind = mine[0]["pending"]["type"]
+        asked.add(kind)
+        if kind == "select":
+            assert all(view["pending"]["type"] == "select" for view in views)
+        else:
+            assert len(mine) == 1, "one person answers at a time"
+            for view in views:
+                if not view["pending"]["mine"]:
+                    assert "options" not in view["pending"] and "dice" not in view["pending"]
+        view = mine[-1]
+        you = view["you"]
+        if kind == "select":
+            value = next(card for card in view["hand"] if card not in view["players"][you]["used"])
+        else:
+            kind, value = answer_for(view)
+        # Nobody else may answer for them.
+        other = (you + 1) % humans
+        if humans > 1 and not views[other]["pending"]["mine"]:
+            try:
+                match.act(kind, value, other)
+            except ValueError:
+                pass
+            else:
+                raise AssertionError("another player answered")
+        match.act(kind, value, you)
+    raise AssertionError("match with friends did not finish")
+
+
+def test_friends_play_a_whole_match_together():
+    for seed, humans, cpus, draft in ((1, 2, 0, False), (2, 3, 2, True), (3, 6, 0, True), (4, 4, 1, False)):
+        match, asked = play_friends(seed, humans, cpus, draft)
+        assert [player.human for player in match.players] == [True] * humans + [False] * cpus
+        assert len(match.history) == 4
+        assert {"select", "roll", "continue"} <= asked
+        for player in match.players:
+            assert len(player.used) == 4
+
+
+def test_a_hand_is_only_shown_to_its_owner():
+    match = LocalMatch("Host", 1, 7, friends=["Friend"])
+    host, friend = match.view(0, 0), match.view(0, 1)
+    assert host["hand"] != friend["hand"] and host["you"] == 0 and friend["you"] == 1
+    assert isinstance(host["players"][1]["used"], int) and isinstance(friend["players"][1]["used"], list)
+    # Picks are secret and made at the same time: the first pick waits for the second.
+    match.act("select", friend["hand"][0], 1)
+    assert match.view(0, 1)["pending"] == {"type": "select", "waiting": [0], "mine": False, "picked": friend["hand"][0]}
+    assert match.view(0, 0)["pending"]["picked"] is None and match.view(0, 0)["status"] == "select"
+    match.act("select", host["hand"][0], 0)
+    assert match.view(0, 0)["status"] == "racing"
+    # A CPU seat has no view.
+    try:
+        match.view(0, 2)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("a CPU seat gave a view")
+
+
+def test_friends_reach_the_match_through_the_browser_requests():
+    made = json.loads(handle("POST", "/api/match", json.dumps({"name": "Host", "friends": ["Ann", "Bo"], "opponents": 0})))["body"]
+    assert [player["name"] for player in made["players"]] == ["Host", "Ann", "Bo"]
+    seen = json.loads(handle("GET", f"/api/match/{made['id']}?since=0&viewer=2"))["body"]
+    assert seen["you"] == 2 and seen["pending"]["mine"]
+    refused = json.loads(handle("POST", f"/api/match/{made['id']}/act", json.dumps({"type": "select", "value": seen["hand"][0], "player": 1})))
+    assert refused["status"] == 409
+    taken = json.loads(handle("POST", f"/api/match/{made['id']}/act", json.dumps({"type": "select", "value": seen["hand"][0], "player": 2})))
+    assert taken["status"] == 200

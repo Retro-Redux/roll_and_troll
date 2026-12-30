@@ -1,4 +1,4 @@
-"""A match: one person against CPU players over four races.
+"""A match: one person, or several friends, against CPU players over four races.
 
 The rules engine runs on its own thread. When the person has to act (pick a
 racer, roll, answer a power's question) the thread parks on `_ask` until the
@@ -91,6 +91,7 @@ HAND_SIZE = 5
 STATS = {entry["racer_name"]: entry for entry in json.loads(
     (Path(__file__).resolve().parents[1] / "magsim" / "data" / "racer_stats.json").read_text())}
 CPU_NAMES = ("Dot", "Fizz", "Moxie", "Pip", "Juno")
+MAX_PLAYERS = 6
 # Powers whose question must be answered with one of the options.
 MUST_CHOOSE = frozenset({"EggCopy", "TwinCopy", "CopyLead", "MastermindPredict", "SoulmateWarp",
                          "UnderstudyMethod", "MrDiceGuyMore"})
@@ -142,7 +143,8 @@ class HumanAgent(Agent):
 
 class Match:
     def __init__(self, human_name: str, opponents: int, seed: int | None = None, *, draft: bool = False,
-                 cpu_delay: float = 0.0, racers: str = "base", tracks: str = "base") -> None:
+                 cpu_delay: float = 0.0, racers: str = "base", tracks: str = "base",
+                 friends: tuple[str, ...] | list[str] = ()) -> None:
         self.racer_set = racers if racers in TRACK_PLANS else "base"
         self.track_set = tracks if tracks in TRACK_PLANS else "base"
         self.races = plan_races(self.track_set)
@@ -157,8 +159,12 @@ class Match:
         self._crossed = False  # the roll on show was thrown away and nothing has been rolled since
         self.id = uuid.uuid4().hex[:12]
         self.rng = random.Random(seed)
-        self.players = [Player(0, human_name or "Player", human=True)]
-        self.players += [Player(i + 1, CPU_NAMES[i], human=False) for i in range(max(1, min(5, opponents)))]
+        # The person who set the match up is player 0. Friends playing along take the next seats, then the CPU players.
+        people = [human_name or "Player", *(str(name) or "Player" for name in friends)][:MAX_PLAYERS]
+        self.players = [Player(seat, name, human=True) for seat, name in enumerate(people)]
+        cpus = max(1 if len(people) == 1 else 0, min(MAX_PLAYERS - len(people), opponents))
+        self.players += [Player(len(people) + i, CPU_NAMES[i], human=False) for i in range(cpus)]
+        self._picks: dict[int, str] = {}  # racers picked for the next race while others are still choosing
         self.lock = threading.Condition()
         self.frames: list[dict[str, Any]] = []
         self.status = "dealing"
@@ -196,24 +202,40 @@ class Match:
             answer, self._answer, self.pending = self._answer, None, None
             return answer
 
-    def _check(self, kind: str, value: Any) -> None:
+    def _submit(self, kind: str, value: Any, player: int = 0) -> Any:
+        """Checks an answer from one player. Returns what the match goes on with, or None while it still waits
+        for other players (everyone picks a racer at the same time, in secret)."""
         pending = self.pending
         if pending is None or pending["type"] != kind:
             raise ValueError("That action is not expected right now.")
         if kind == "select":
-            me = self.players[0]
+            if player not in pending["waiting"]:
+                raise ValueError("You have already picked a racer for this race.")
+            me = self.players[player]
             if value not in me.hand or value in me.used:
                 raise ValueError("Pick a racer from your hand that has not raced yet.")
+            self._picks[player] = value
+            pending["waiting"] = [seat for seat in pending["waiting"] if seat != player]
+            if pending["waiting"]:
+                return None
+            picks, self._picks = self._picks, {}
+            return picks
+        if pending.get("player", 0) != player:
+            raise ValueError("It is not your turn to answer.")
         if kind == "draft" and (self.draft is None or value not in self.draft["pool"]):
             raise ValueError("Pick a racer that is still in the pool.")
         if kind == "decision" and value not in {option["id"] for option in pending["options"]}:
             raise ValueError("Pick one of the offered options.")
+        return value if value is not None else True
 
-    def act(self, kind: str, value: Any) -> None:
+    def act(self, kind: str, value: Any, player: int = 0) -> None:
         with self.lock:
             self.touched = time.monotonic()
-            self._check(kind, value)
-            self._answer = value if value is not None else True
+            if self._answer is not None:  # an answer is already in and the match has not taken it yet
+                raise ValueError("That action is not expected right now.")
+            answer = self._submit(kind, value, player)
+            if answer is not None:
+                self._answer = answer
             self.lock.notify_all()
 
     def close(self) -> None:
@@ -274,6 +296,7 @@ class Match:
         thrown = self._flush_dice()
         return self._ask({
             "type": "decision",
+            "player": self.engine.teams[ctx.source_racer_idx] if self.engine else 0,
             "power": ctx.source.name,
             "racer": ctx.source_racer_idx,
             "card": ability_card(ctx.source.name),
@@ -311,7 +334,7 @@ class Match:
         while draft["turn"] < len(draft["order"]):
             player = self.players[draft["order"][draft["turn"]]]
             if player.human:
-                card = self._ask({"type": "draft"})
+                card = self._ask({"type": "draft", "player": player.id})
             else:
                 if self.cpu_delay:
                     time.sleep(self.cpu_delay)
@@ -350,7 +373,7 @@ class Match:
         for race_index in range(len(self.races)):
             self.race_index = race_index
             self._play_race(race_index)
-            self._ask({"type": "continue"})
+            self._ask({"type": "continue", "player": 0})
         with self.lock:
             self.status = "finished"
             self.lock.notify_all()
@@ -359,10 +382,11 @@ class Match:
         race = self.races[race_index]
         with self.lock:
             self.status = "select"
-        picked = self._ask({"type": "select"})
-        picks: dict[int, str] = {0: picked}
-        for player in self.players[1:]:
-            picks[player.id] = self.rng.choice([card for card in player.hand if card not in player.used])
+        self._picks = {}
+        picks: dict[int, str] = dict(self._ask({"type": "select", "waiting": [p.id for p in self.players if p.human]}))
+        for player in self.players:
+            if not player.human:
+                picks[player.id] = self.rng.choice([card for card in player.hand if card not in player.used])
         for player in self.players:
             player.used.append(picks[player.id])
 
@@ -440,7 +464,8 @@ class Match:
             turns += 1
             current = state.racers[state.current_racer_idx]
             if control[state.current_racer_idx].human and current.active:
-                self._ask({"type": "roll", "racer": state.current_racer_idx, "tripped": current.tripped})
+                self._ask({"type": "roll", "player": control[state.current_racer_idx].id,
+                           "racer": state.current_racer_idx, "tripped": current.tripped})
             engine.run_turn()
             engine.advance_turn()
             self._flush_dice()
@@ -723,15 +748,32 @@ class Match:
             self._frame("state")
 
     # --- what the client sees ---------------------------------------------
-    def view(self, since: int = 0) -> dict[str, Any]:
+    def _pending_view(self, viewer: int) -> dict[str, Any] | None:
+        """What a player is told about the open question. Only the player it is for gets its details:
+        the options and the dice can be secret."""
+        pending = self.pending
+        if pending is None:
+            return None
+        if pending["type"] == "select":
+            return {**pending, "mine": viewer in pending["waiting"], "picked": self._picks.get(viewer)}
+        owner = pending.get("player", 0)
+        if owner == viewer:
+            return {**pending, "player": owner, "mine": True}
+        return {key: pending[key] for key in ("type", "racer", "power", "card", "tripped") if key in pending} | {
+            "player": owner, "mine": False}
+
+    def view(self, since: int = 0, viewer: int = 0) -> dict[str, Any]:
         with self.lock:
+            if not 0 <= viewer < len(self.players) or not self.players[viewer].human:
+                raise ValueError("That seat is not a person's.")
             self.touched = time.monotonic()
             race = self.races[min(self.race_index, len(self.races) - 1)]
             board = BOARD_DEFINITIONS[race["track"]]()
             tiles = self._tiles(board)
-            me = self.players[0]
+            me = self.players[viewer]
             return {
                 "id": self.id,
+                "you": viewer,
                 "status": self.status,
                 "error": self.error,
                 "race": {"number": self.race_index + 1, "of": len(self.races), "title": race["title"],
@@ -740,7 +782,7 @@ class Match:
                          "secondCorner": board.second_turn, "wildcardAfter": board.twist_after_tile},
                 "sets": {"racers": self.racer_set, "tracks": self.track_set},
                 "players": [{"id": p.id, "name": p.name, "human": p.human, "score": p.score,
-                             "used": p.used if p.human else len(p.used), "lapDog": p.lap_dog} for p in self.players],
+                             "used": p.used if p.id == viewer else len(p.used), "lapDog": p.lap_dog} for p in self.players],
                 "hand": me.hand,
                 "draft": self.draft and {
                     "pool": list(self.draft["pool"]),
@@ -752,7 +794,7 @@ class Match:
                 },
                 "history": self.history,
                 "lineup": self.lineup,
-                "pending": self.pending,
+                "pending": self._pending_view(viewer),
                 "frames": self.frames[since:],
                 "frameCount": len(self.frames),
             }
