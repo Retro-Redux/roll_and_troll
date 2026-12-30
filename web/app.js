@@ -1,7 +1,7 @@
 import { enablePortraits, portrait } from "./portraits.js";
 import { GAME_NAME, MIX_NAME, SECOND_SET_NAME, TAGLINE } from "./config.js";
 import { BEAST, boardSvg, chomp, clearMishaps, drawPieces, drawTiles, flipFace, getUp, grind, hopSteed, knockOut, markSpace, PLAYER_COLORS, shout, squash, tumble } from "./board.js";
-import { setMusic, setSound, sounds, unlockAudio } from "./audio.js";
+import { setMusic, setMusicVolume, setSound, setSoundVolume, sounds, unlockAudio } from "./audio.js";
 import { dieHtml, diceFaces, repaintDice, setDie, setDiceFaces, throwDice } from "./dice.js";
 import { api } from "./backend.js";
 import { creditsHtml, helpHtml, wireHelp } from "./help.js";
@@ -50,6 +50,11 @@ const state = {
 setDiceFaces(store.get("rollandtroll-dice", "pips"));
 setSound(state.sound);
 setMusic(state.music);
+// Volume sliders, 0 to 100, remembered between visits.
+const volume = { music: Number(store.get("rollandtroll-music-volume", "100")), sound: Number(store.get("rollandtroll-sound-volume", "100")) };
+for (const kind of ["music", "sound"]) if (!(volume[kind] >= 0 && volume[kind] <= 100)) volume[kind] = 100;
+setMusicVolume(volume.music / 100);
+setSoundVolume(volume.sound / 100);
 const pace = () => (state.fast ? 0.4 : 1);
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 // Animations hold still while the pause menu or a page opened from it is showing.
@@ -87,7 +92,7 @@ function drawLayer() {
   const back = `<button class="chip-button" data-action="layer-back">${layerStack.length > 1 ? "Back" : "Close"}</button>`;
   if (kind === "pause") {
     layer.innerHTML = `<div class="sheet small" role="dialog" aria-modal="true" aria-label="Game menu"><h2>Paused</h2>
-      <div class="sheet-buttons">${speedButton()}<button class="chip-button" data-action="faces" aria-label="Dice faces: ${diceFaces()}">Dice faces: ${diceFaces()}</button></div>
+      <div class="sheet-buttons">${speedButton()}<button class="chip-button" data-action="faces" aria-label="Dice faces: ${diceFaces()}">Dice faces: ${diceFaces()}</button></div>${volumeSliders()}
       <button class="big-button" data-action="layer-back">Resume</button>
       <div class="sheet-buttons"><button class="chip-button" data-action="help">How to play</button><button class="chip-button" data-action="credits">Credits</button><button class="chip-button" data-action="quit">Quit to main menu</button></div></div>`;
   } else if (kind.startsWith("card:") || kind.startsWith("space:")) {
@@ -164,6 +169,24 @@ window.addEventListener("keydown", (event) => {
   if (layerStack.length) closeLayer();
   else if (state.view && state.screen !== "final" && state.screen !== "title") openLayer("pause");
 });
+
+function volumeSliders() {
+  const slider = (kind, label) => `<label class="volume"><span>${label}</span><input type="range" min="0" max="100" step="5" value="${volume[kind]}" data-volume="${kind}" aria-label="${label}" /><output>${volume[kind]}</output></label>`;
+  return `<div class="volumes">${slider("music", "Music volume")}${slider("sound", "Effects volume")}</div>`;
+}
+
+function onVolume(event) {
+  const kind = event.target.dataset?.volume;
+  if (!kind) return;
+  volume[kind] = Number(event.target.value);
+  (kind === "music" ? setMusicVolume : setSoundVolume)(volume[kind] / 100);
+  store.set(`rollandtroll-${kind}-volume`, String(volume[kind]));
+  for (const input of document.querySelectorAll(`[data-volume="${kind}"]`)) { input.value = volume[kind]; input.nextElementSibling.textContent = volume[kind]; }
+  // Letting go of the effects slider plays a sample so the level can be judged.
+  if (event.type === "change" && kind === "sound") sounds.point();
+}
+document.addEventListener("input", onVolume);
+document.addEventListener("change", onVolume);
 
 function speedButton() {
   return `<button class="chip-button" data-action="music" aria-pressed="${state.music}">Music: ${state.music ? "on" : "off"}</button><button class="chip-button" data-action="sound" aria-pressed="${state.sound}">Sound: ${state.sound ? "on" : "off"}</button><button class="chip-button" data-action="speed" aria-pressed="${state.fast}">Speed: ${state.fast ? "fast" : "normal"}</button>`;
@@ -296,7 +319,7 @@ function renderMenu() {
       </div>
       <button class="big-button" data-action="start">Play</button>
       </div>
-      <div class="menu-row"><button class="chip-button" data-action="help">How to play</button><button class="chip-button" data-action="gallery">Meet the racers</button>${speedButton()}<button class="link-button" data-action="credits">Credits</button></div>
+      <div class="menu-row"><button class="chip-button" data-action="help">How to play</button><button class="chip-button" data-action="gallery">Meet the racers</button>${speedButton()}<button class="link-button" data-action="credits">Credits</button></div>${volumeSliders()}
       ${state.error ? `<p class="error" role="alert">${esc(state.error)}</p>` : ""}
     </section>
   </main>`;
