@@ -282,7 +282,7 @@ function renderTitle() {
   app.innerHTML = `<main class="menu title-screen">
     <h1><button class="title-word" data-action="title" aria-label="${esc(GAME_NAME)}"><img class="title-logo" src="assets/logo.png" alt="" width="1500" height="500" /><span class="title-letters">${titleLetters()}</span></button></h1>
     <p class="title-tag">${esc(TAGLINE)}</p>
-    <button class="title-prompt" data-action="enter">${lettered("Click to start")}</button></main>`;
+    <button class="title-prompt" data-action="enter">${lettered("Start")}</button></main>`;
   app.querySelector(".title-logo").addEventListener("error", () => { logoMissing = true; applyTitleLook(); });
   applyTitleLook();
   app.querySelector(".title-prompt").focus();
@@ -295,7 +295,7 @@ const SET_NAMES = { base: GAME_NAME, second: SECOND_SET_NAME, both: MIX_NAME };
 // Eight buttons wear groovier lettering than the game's text font. Each is a picture of the word (width / height
 // beside it), tinted with the button's own text color; the word itself stays in the page for screen readers.
 const LETTERING = { "Roll": ["roll", 3.63], "Main menu": ["main-menu", 7.77], "Play again": ["play-again", 7.13], "Next race": ["next-race", 7.695],
-  "Get up": ["get-up", 4.995], "Play": ["play", 3.49], "Click to start": ["click-to-start", 10.995], "Final scores": ["final-scores", 8.42] };
+  "Get up": ["get-up", 4.995], "Play": ["play", 3.49], "Start": ["start", 4.49], "Final scores": ["final-scores", 8.42] };
 const lettered = (word) => { const [file, ratio] = LETTERING[word];
   return `<span class="lettering" aria-hidden="true" style="--word: url('assets/lettering/${file}.webp'); --ratio: ${ratio}"></span><span class="spoken">${word}</span>`; };
 const BAR_LOGOS = { base: "logo-square-192.webp", second: "logo-second-spin-square-192.webp", both: "logo-full-troll-square-192.webp" };
