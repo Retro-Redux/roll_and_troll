@@ -128,8 +128,13 @@ function publish() {
   room.alone = alone();
   room.moved = takeover > 0 && !seats[self]?.first;        // a guest host is running the game
   room.canPass = Boolean(standby?.online && hadStandby);   // another device is ready to carry the game on
+  // Who wants a rematch: everyone gets the numbers, only the host's device gets the names.
+  const voters = seats.filter((seat) => !seat.kicked && !seat.left);
+  room.tally = { yes: voters.filter((seat) => seat.vote === true).length, no: voters.filter((seat) => seat.vote === false).length, of: voters.length };
   seats.forEach((seat, index) => {
-    if (index !== self) send(seat.conn, { t: "room", code: room.code, phase: room.phase, players: room.players, settings: room.settings, you: index, matchId: room.matchId, pause, peers: seats.map((each, at) => at === self ? null : each.conn?.peer ?? null), gen: takeover, key: standby && seat !== standby ? copyKey?.text ?? null : null, standby: Boolean(standby && standby !== seat) });
+    if (index === self) return;
+    const players = room.players.map((player, other) => other === index ? player : { ...player, vote: null });
+    send(seat.conn, { t: "room", code: room.code, phase: room.phase, players, tally: room.tally, settings: room.settings, you: index, matchId: room.matchId, pause, peers: seats.map((each, at) => at === self ? null : each.conn?.peer ?? null), gen: takeover, key: standby && seat !== standby ? copyKey?.text ?? null : null, standby: Boolean(standby && standby !== seat) });
   });
   dirty = true;
   tell();
@@ -200,8 +205,8 @@ const banned = new Set();   // the secret words of devices the host removed
 /** The host takes a friend out of the game. Their device cannot come back with this code. */
 export function removePlayer(index) {
   const seat = seats[index];
-  // The game is the first host's: a guest host who carries it on cannot take them out of it.
-  if (room.role !== "host" || index === self || !seat || seat.kicked || seat.first) return;
+  // Removing players is for the host who started the game: a guest host who carries it on removes nobody.
+  if (room.role !== "host" || index === self || !seat || seat.kicked || seat.first || room.moved) return;
   if (seat.token) banned.add(seat.token);
   const conn = seat.conn;
   seat.conn = null;
@@ -476,6 +481,7 @@ const RETURN_GRACE_MS = 12000;   // how long friends get to reconnect to a retur
 let dirty = false;
 let saving = false;
 let canSave = true;
+let saveMisses = 0;
 let returnedAt = 0;
 
 /** Something about the match changed: keep the copy on this device up to date. */
@@ -495,7 +501,13 @@ async function persist() {
   try {
     let match = null;
     if (room.phase === "playing" && room.matchId && !over && canSave) {
-      try { match = await api(`/api/match/${room.matchId}/save`); } catch { canSave = false; }
+      // One failed attempt says little: a request cut off by a closing page fails too, and must not
+      // replace the good copy on this device with an empty one.
+      try { match = await api(`/api/match/${room.matchId}/save`); saveMisses = 0; } catch {
+        if (++saveMisses >= 3) canSave = false;
+        dirty = true;
+        return;
+      }
     }
     if (room.role !== "host") return;
     const record = recordOf(match);
@@ -1084,7 +1096,7 @@ function dialAt(at, name, first, claim) {
       if (wait) { wait = null; closeMesh(); }
       room.wait = null;
       const pause = message.pause && { people: message.pause.people, until: Date.now() + message.pause.left };
-      Object.assign(room, { seated: true, phase: message.phase, players: message.players, settings: message.settings, you: message.you, matchId: message.matchId, link: "open", pause, lostAt: 0 });
+      Object.assign(room, { seated: true, phase: message.phase, players: message.players, tally: message.tally ?? null, settings: message.settings, you: message.you, matchId: message.matchId, link: "open", pause, lostAt: 0 });
       keepSeat(message.players[message.you]?.name ?? name);
       if (document.visibilityState === "hidden") send(conn, { t: "hidden" });
       first?.resolve();
