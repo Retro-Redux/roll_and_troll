@@ -119,7 +119,7 @@ function drawLayer() {
   } else if (kind === "players") {
     // The host can take someone out of the game. They cannot come back with this code.
     layer.innerHTML = `<div class="sheet small" role="dialog" aria-modal="true" aria-label="Players"><h2>Players</h2>
-      <ul class="player-list">${room.players.map((player, seat) => `<li><i style="background:${PLAYER_COLORS[seat]}"></i><strong>${esc(player.name)}</strong>${player.host ? "<small>host, you</small>" : player.gone ? "<small>no longer playing</small>" : `<small>${player.online ? (player.auto ? "auto-play" : "") : "not connected"}</small><button class="chip-button" data-action="remove-ask" data-seat="${seat}">Remove</button>`}</li>`).join("")}</ul>
+      <ul class="player-list">${room.players.map((player, seat) => `<li><i style="background:${PLAYER_COLORS[seat]}"></i><strong>${esc(player.name)}</strong>${player.host ? "<small>host, you</small>" : player.gone ? "<small>no longer playing</small>" : `<small>${player.online ? (player.auto ? "auto-play" : "") : "not connected"}</small>${player.first ? "<small>started this game</small>" : `<button class="chip-button" data-action="remove-ask" data-seat="${seat}">Remove</button>`}`}</li>`).join("")}</ul>
       ${back}</div>`;
   } else if (kind.startsWith("remove:")) {
     const name = room.players[Number(kind.slice(7))]?.name ?? "this player";
@@ -1626,6 +1626,8 @@ function stirred() {
   if (state.call && !state.idleOut) { state.call.at = Date.now(); state.call.stirred = true; }
   if (state.still) { state.still = null; renderNotice(); }
 }
+// Pictures and links are not dragged out of the game (Firefox needs this said in script).
+addEventListener("dragstart", (event) => { if (!event.target.closest?.("input, textarea")) event.preventDefault(); });
 addEventListener("pointerdown", stirred, true);
 addEventListener("keydown", stirred, true);
 const inviteLink = () => `${location.origin}${location.pathname}?join=${room.code}`;
