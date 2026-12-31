@@ -40,6 +40,7 @@ jobs:
       - run: node tools/test_manual.cjs http://localhost:8000 ${{ matrix.browser }}
       - run: node tools/test_small_screens.cjs http://localhost:8000 ${{ matrix.browser }}
       - run: node tools/test_fonts.cjs http://localhost:8000 ${{ matrix.browser }}
+      - run: node tools/test_stage.cjs http://localhost:8000 ${{ matrix.browser }}
       # The Beast, trips and knock-outs need their scene set up: the Loose Beast card out and trip spaces to land on.
       - name: Start the game with the Beast out
         run: |
@@ -47,3 +48,4 @@ jobs:
           BEAST=1 TRIPS=1 FIRST=hog_knight PYTHONPATH=../tools uv run uvicorn scene_server:app --port 8001 &
           for i in $(seq 1 60); do curl -fs http://localhost:8001/api/cast > /dev/null && break; sleep 1; done
       - run: node tools/test_mishaps.cjs http://localhost:8001 ${{ matrix.browser }}
+      - run: node tools/test_stage.cjs http://localhost:8001 ${{ matrix.browser }} beast
