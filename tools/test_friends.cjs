@@ -77,6 +77,19 @@ async function step(page) {
   await shot(host, "menu");
   await host.click('[data-action="host"]');
   await host.waitForSelector(".lobby-code", { timeout: 30000 });
+  // Nothing is highlighted or dragged by accident; the boxes people type in still work.
+  const grab = await host.evaluate(() => {
+    const picture = document.querySelector(".lobby-code");
+    const drag = new DragEvent("dragstart", { bubbles: true, cancelable: true });
+    picture.dispatchEvent(drag);
+    const range = document.createRange();
+    range.selectNodeContents(document.querySelector("main"));
+    getSelection().removeAllRanges(); getSelection().addRange(range);
+    const chosen = String(getSelection()).length;
+    getSelection().removeAllRanges();
+    return { text: getComputedStyle(document.querySelector(".lobby-code")).userSelect, dragged: !drag.defaultPrevented, chosen };
+  });
+  assert.deepEqual(grab, { text: "none", dragged: false, chosen: 0 });
   const code = await host.locator(".lobby-code").getAttribute("aria-label").then((label) => label.replaceAll(" ", ""));
   assert.match(code, /^[BCDFGHJKMNPQRSTVWXZ2-9]{4}$/, "the code is four letters or digits, none that look alike");
 

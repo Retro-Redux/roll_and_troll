@@ -1606,6 +1606,8 @@ function stirred() {
   if (state.call && !state.idleOut) { state.call.at = Date.now(); state.call.stirred = true; }
   if (state.still) { state.still = null; renderNotice(); }
 }
+// Pictures and links are not dragged out of the game (Firefox needs this said in script).
+addEventListener("dragstart", (event) => { if (!event.target.closest?.("input, textarea")) event.preventDefault(); });
 addEventListener("pointerdown", stirred, true);
 addEventListener("keydown", stirred, true);
 const inviteLink = () => `${location.origin}${location.pathname}?join=${room.code}`;
