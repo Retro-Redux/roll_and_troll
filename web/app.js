@@ -302,7 +302,7 @@ const lettered = (word) => { const [file, ratio] = LETTERING[word];
   return `<span class="lettering" aria-hidden="true" style="--word: url('assets/lettering/${file}.webp'); --ratio: ${ratio}"></span><span class="spoken">${word}</span>`; };
 const BAR_LOGOS = { base: "logo-square-192.webp", second: "logo-second-spin-square-192.webp", both: "logo-full-troll-square-192.webp" };
 // Computers and tablets have room in the top bar for the wide logo; phones keep the square one.
-const BAR_WIDE_LOGOS = { base: ["logo-bar.webp", 444], second: ["logo-second-spin-bar.webp", 471], both: ["logo-full-troll-bar.webp", 446] };
+const BAR_WIDE_LOGOS = { base: ["logo-bar.webp", 596], second: ["logo-second-spin-bar.webp", 596], both: ["logo-full-troll-bar.webp", 596] };
 const BAR_WIDE_MEDIA = "(min-width: 601px) and (min-height: 521px)";
 const pickSet = (value) => (SET_CHOICES.includes(value) ? value : "base");
 function setCount(set) { return Object.values(state.cast).filter((racer) => set === "both" || racer.set === set).length; }
