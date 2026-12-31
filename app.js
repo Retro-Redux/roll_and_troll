@@ -350,6 +350,9 @@ const LETTERING = { "Roll": ["roll", 3.63], "Main menu": ["main-menu", 7.77], "P
 const lettered = (word) => { const [file, ratio] = LETTERING[word];
   return `<span class="lettering" aria-hidden="true" style="--word: url('assets/lettering/${file}.webp'); --ratio: ${ratio}"></span><span class="spoken">${word}</span>`; };
 const BAR_LOGOS = { base: "logo-square-192.webp", second: "logo-second-spin-square-192.webp", both: "logo-full-troll-square-192.webp" };
+// Computers and tablets have room in the top bar for the wide logo; phones keep the square one.
+const BAR_WIDE_LOGOS = { base: ["logo-bar.webp", 596], second: ["logo-second-spin-bar.webp", 596], both: ["logo-full-troll-bar.webp", 596] };
+const BAR_WIDE_MEDIA = "(min-width: 601px) and (min-height: 521px)";
 const pickSet = (value) => (SET_CHOICES.includes(value) ? value : "base");
 function setCount(set) { return Object.values(state.cast).filter((racer) => set === "both" || racer.set === set).length; }
 
@@ -441,9 +444,9 @@ function scoreboard(view) {
 function topbar(view) {
   // The logo of the game being played: the first set, Second Spin, or both together.
   const set = pickSet(state.racers);
-  return `<header class="topbar"><strong class="wordmark"><img src="assets/${BAR_LOGOS[set]}" alt="${esc(SET_NAMES[set])}" width="192" height="192" /></strong>
+  return `<header class="topbar"><strong class="wordmark"><picture><source media="${BAR_WIDE_MEDIA}" srcset="assets/${BAR_WIDE_LOGOS[set][0]}" width="${BAR_WIDE_LOGOS[set][1]}" height="144" /><img src="assets/${BAR_LOGOS[set]}" alt="${esc(SET_NAMES[set])}" width="192" height="192" /></picture></strong>
     <span class="race-pips">${Array.from({ length: view.race.of }, (_, index) => `<i class="${index + 1 === view.race.number ? "now" : index + 1 < view.race.number ? "done" : ""}">${index + 1}</i>`).join("")}</span>
-    <span class="topbar-actions"><button class="chip-button music-button" data-action="music" data-icon aria-pressed="${state.music}" aria-label="Music" title="Music on or off"><svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22"><path d="M9 4.5v10.2a3.2 3.2 0 1 0 2 3V8.6l7-1.6v5.7a3.2 3.2 0 1 0 2 3V3L9 4.5z" fill="currentColor"/><path class="off" d="M4 3l16 18" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></button><button class="chip-button help-button" data-action="help" aria-label="How to play"><span>How to play</span><b aria-hidden="true">?</b></button><button class="chip-button" data-action="pause">Menu</button></span></header>`;
+    <span class="topbar-actions"><button class="chip-button music-button" data-action="mute" aria-pressed="${state.music || state.sound}" aria-label="${state.music || state.sound ? "Mute music and sound" : "Turn sound back on"}" title="Music and sound on or off"><svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22"><path d="M3 9.2h3.6L12 4.6v14.8l-5.4-4.6H3z" fill="currentColor"/><path class="on" d="M15.2 8.6a4.8 4.8 0 0 1 0 6.8M17.9 5.9a8.6 8.6 0 0 1 0 12.2" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path class="off" d="M15.5 9.2l5.6 5.6M21.1 9.2l-5.6 5.6" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button><button class="chip-button help-button" data-action="help" aria-label="How to play"><span>How to play</span><b aria-hidden="true">?</b></button><button class="chip-button" data-action="pause">Menu</button></span></header>`;
 }
 
 function renderDraft(view) {
@@ -2042,6 +2045,17 @@ async function hostLeaves() {
   renderMenu();
 }
 
+/** Music and sound effects on or off, kept for next time; every switch on the screen follows. */
+function setAudio(music, sound) {
+  state.music = music; state.sound = sound;
+  setMusic(music); setSound(sound);
+  store.set("rollandtroll-music", music ? "on" : "off");
+  store.set("rollandtroll-sound", sound ? "on" : "off");
+  for (const button of document.querySelectorAll('[data-action="music"]')) { button.setAttribute("aria-pressed", String(music)); if (!("icon" in button.dataset)) button.textContent = `Music: ${music ? "on" : "off"}`; }
+  for (const button of document.querySelectorAll('[data-action="sound"]')) { button.setAttribute("aria-pressed", String(sound)); if (!("icon" in button.dataset)) button.textContent = `Sound: ${sound ? "on" : "off"}`; }
+  for (const button of document.querySelectorAll('[data-action="mute"]')) { button.setAttribute("aria-pressed", String(music || sound)); button.setAttribute("aria-label", music || sound ? "Mute music and sound" : "Turn sound back on"); }
+}
+
 function quit() {
   skipReveal = null;
   document.querySelector(".rainbow-wipe")?.remove();
@@ -2201,21 +2215,17 @@ document.addEventListener("click", (event) => {
   else if (action === "gallery") renderGallery();
   else if (action === "menu") quit();
   else if (action === "quit") quit();
-  else if (action === "sound") {
-    state.sound = !state.sound;
-    setSound(state.sound);
-    store.set("rollandtroll-sound", state.sound ? "on" : "off");
-    for (const button of document.querySelectorAll('[data-action="sound"]')) {
-      button.setAttribute("aria-pressed", String(state.sound));
-      if (!("icon" in button.dataset)) button.textContent = `Sound: ${state.sound ? "on" : "off"}`;
-    }
-  } else if (action === "music") {
-    state.music = !state.music;
-    setMusic(state.music);
-    store.set("rollandtroll-music", state.music ? "on" : "off");
-    for (const button of document.querySelectorAll('[data-action="music"]')) {
-      button.setAttribute("aria-pressed", String(state.music));
-      if (!("icon" in button.dataset)) button.textContent = `Music: ${state.music ? "on" : "off"}`;
+  else if (action === "sound") setAudio(state.music, !state.sound);
+  else if (action === "music") setAudio(!state.music, state.sound);
+  else if (action === "mute") {
+    // One press for quiet. The next press brings back what was on before, or both if nothing was.
+    if (state.music || state.sound) {
+      store.set("rollandtroll-unmute", `${state.music ? "music" : ""} ${state.sound ? "sound" : ""}`);
+      setAudio(false, false);
+    } else {
+      const before = store.get("rollandtroll-unmute", "");
+      const music = before.includes("music"), sound = before.includes("sound");
+      setAudio(music || !sound, sound || !music);
     }
   } else if (action === "speed") {
     state.fast = !state.fast;

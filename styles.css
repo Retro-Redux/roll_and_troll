@@ -43,6 +43,7 @@ h1, h2, p { margin: 0; }
 /* Top bar and pages */
 .topbar { display: flex; min-height: 58px; padding: 8px 18px; gap: 16px; align-items: center; justify-content: space-between; color: #fff; background: var(--ink); }
 .wordmark { display: flex; flex: none; font-family: var(--display); font-size: 1.25rem; color: var(--yellow); }
+.wordmark picture { display: contents; }
 .wordmark img { display: block; height: 48px; width: auto; margin: -3px 0; }
 .help-button b { display: none; }
 .race-pips { display: flex; gap: 6px; }
@@ -939,6 +940,7 @@ button.onstage-art:hover, button.onstage-art:focus-visible { rotate: 1deg; scale
 .music-button .off { display: none; }
 .music-button[aria-pressed="false"] svg { opacity: .55; }
 .music-button[aria-pressed="false"] .off { display: inline; }
+.music-button[aria-pressed="false"] .on { display: none; }
 @media (max-width: 420px) { .topbar { padding: 6px 8px; gap: 5px; } .topbar-actions { gap: 4px; } .topbar .chip-button { padding: 0 9px; } }
 .player-list { display: grid; gap: 8px; width: 100%; margin: 0; padding: 0; list-style: none; text-align: left; }
 .player-list li { display: flex; gap: 10px; align-items: center; font-weight: 800; }
