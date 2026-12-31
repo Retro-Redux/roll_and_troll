@@ -15,8 +15,8 @@ function curtainCall() {
 
 export function creditsHtml(back) {
   return `<div class="sheet credits" role="dialog" aria-modal="true" aria-label="Credits">
+    <h2 class="manual-heading">${rainbow("Credits")}</h2>
     <div class="credits-words">
-      <h2 class="manual-heading">${rainbow("Credits")}</h2>
       <dl>
         <dt>${esc(GAME_NAME)}</dt>
         <dd>Made by Retro Redux. The racers, art, words, music and sounds are our own.</dd>
