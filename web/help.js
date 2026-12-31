@@ -11,6 +11,7 @@ export function creditsHtml() {
     <p>Races are run by <a href="https://github.com/pschonev/magsim" target="_blank" rel="noopener">magsim</a> by Philipp Schoneville, used under the MIT license. <a href="magsim-LICENSE.txt" target="_blank" rel="noopener">License text</a>.</p>
     <p>The engine runs in your browser with <a href="https://pyodide.org" target="_blank" rel="noopener">Pyodide</a> (Mozilla Public License 2.0).</p></section>
   <section><h3>Fonts</h3>
+    <p>Headings and buttons are set in Fredoka and the rest in Nunito, both under the SIL Open Font License 1.1. The words on the start, Play, Roll, Get up, Next race, Final scores, Play again and Main menu buttons are pictures drawn with Super Sense and Super Feel by All Super Font.</p>
     <p>The title screen's alternate fonts are used under the SIL Open Font License 1.1: Shrikhand, Monoton, Bungee Shade, Righteous, Lobster, Rye, Modak and Fascinate, by their respective designers.</p></section>
   <section><h3>Source</h3>
     <p><a href="https://github.com/Retro-Redux/roll_and_troll" target="_blank" rel="noopener">github.com/Retro-Redux/roll_and_troll</a></p></section>`;

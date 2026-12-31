@@ -1,6 +1,6 @@
 import { enablePortraits, portrait } from "./portraits.js";
 import { GAME_NAME, MIX_NAME, SECOND_SET_NAME, TAGLINE } from "./config.js";
-import { BEAST, boardSvg, chomp, clearMishaps, drawPieces, drawTiles, flipFace, getUp, grind, hopSteed, knockOut, markSpace, PLAYER_COLORS, shout, squash, tumble } from "./board.js";
+import { BEAST, boardSvg, chomp, clearMishaps, drawPieces, drawTiles, flipFace, getUp, grind, hopSteed, knockOut, markSpace, PLAYER_COLORS, setBoardShape, shout, squash, tumble } from "./board.js";
 import { setMusic, setMusicVolume, setSound, setSoundVolume, sounds, unlockAudio } from "./audio.js";
 import { dieHtml, diceFaces, repaintDice, setDie, setDiceFaces, throwDice } from "./dice.js";
 import { api } from "./backend.js";
@@ -282,7 +282,7 @@ function renderTitle() {
   app.innerHTML = `<main class="menu title-screen">
     <h1><button class="title-word" data-action="title" aria-label="${esc(GAME_NAME)}"><img class="title-logo" src="assets/logo.png" alt="" width="1500" height="500" /><span class="title-letters">${titleLetters()}</span></button></h1>
     <p class="title-tag">${esc(TAGLINE)}</p>
-    <button class="title-prompt" data-action="enter">Click to start</button></main>`;
+    <button class="title-prompt" data-action="enter">${lettered("Start")}</button></main>`;
   app.querySelector(".title-logo").addEventListener("error", () => { logoMissing = true; applyTitleLook(); });
   applyTitleLook();
   app.querySelector(".title-prompt").focus();
@@ -290,6 +290,15 @@ function renderTitle() {
 
 // The three choices for which racers are dealt and which tracks are raced on.
 const SET_CHOICES = ["base", "second", "both"];
+const SET_NAMES = { base: GAME_NAME, second: SECOND_SET_NAME, both: MIX_NAME };
+// The square logos for the top bar, scaled down from the 1024 pixel art beside them.
+// Eight buttons wear groovier lettering than the game's text font. Each is a picture of the word (width / height
+// beside it), tinted with the button's own text color; the word itself stays in the page for screen readers.
+const LETTERING = { "Roll": ["roll", 3.63], "Main menu": ["main-menu", 7.77], "Play again": ["play-again", 7.13], "Next race": ["next-race", 7.695],
+  "Get up": ["get-up", 4.995], "Play": ["play", 3.49], "Start": ["start", 4.49], "Final scores": ["final-scores", 8.42] };
+const lettered = (word) => { const [file, ratio] = LETTERING[word];
+  return `<span class="lettering" aria-hidden="true" style="--word: url('assets/lettering/${file}.webp'); --ratio: ${ratio}"></span><span class="spoken">${word}</span>`; };
+const BAR_LOGOS = { base: "logo-square-192.webp", second: "logo-second-spin-square-192.webp", both: "logo-full-troll-square-192.webp" };
 const pickSet = (value) => (SET_CHOICES.includes(value) ? value : "base");
 function setCount(set) { return Object.values(state.cast).filter((racer) => set === "both" || racer.set === set).length; }
 
@@ -300,12 +309,14 @@ function renderMenu() {
   // The title follows the racer choice: the first set, the second set, or both under one roof.
   const setNames = { base: GAME_NAME, second: SECOND_SET_NAME, both: MIX_NAME };
   const logos = { base: "logo.png", second: "logo-second-spin.png", both: "logo-full-troll.png" };
+  // Two halves, so narrow screens can break the line in the middle instead of leaving one word alone.
+  const tagline = () => { const words = TAGLINE.split(" "), half = Math.ceil(words.length / 2); return `<span>${esc(words.slice(0, half).join(" "))}</span> <span>${esc(words.slice(half).join(" "))}</span>`; };
   const heading = `<h1 class="menu-logo"><img src="assets/${logos[state.racers]}" alt="${esc(setNames[state.racers])}" width="1500" height="500" /></h1>`;
   const racerLabels = { base: GAME_NAME, second: SECOND_SET_NAME, both: MIX_NAME };
   const trackLabels = { base: "First two", second: SECOND_SET_NAME, both: "All four" };
   const trackNotes = { base: "Sunny Sprint, then Tangle Trail, then both again.", second: "Wildcard Way, then Portal Parade, then both again.", both: "One race on each of the four tracks." };
   app.innerHTML = `<main class="menu main-menu">
-    <header class="menu-title">${heading}<p>${esc(TAGLINE)}</p></header>
+    <header class="menu-title">${heading}<p class="tagline">${tagline()}</p></header>
     <section class="menu-panel">
       <div class="menu-fields">
       <label class="field"><span>Your name</span><input id="name" maxlength="24" placeholder="Player" value="${esc(state.name)}" /></label>
@@ -327,7 +338,7 @@ function renderMenu() {
         <div class="stepper" role="group" aria-label="Longest race, in rounds">${ROUND_CHOICES.map((count) => `<button data-rounds="${count}" aria-pressed="${count === state.rounds}">${count}</button>`).join("")}</div>
         <small class="field-note">A race still going after ${state.rounds} rounds is called, and the racers furthest along take the open places. You are warned as it gets close.</small>
       </div>
-      <button class="big-button" data-action="start">Play</button>
+      <button class="big-button" data-action="start">${lettered("Play")}</button>
       </div>
       <div class="menu-row"><button class="chip-button" data-action="help">How to play</button><button class="chip-button" data-action="gallery">Meet the racers</button>${speedButton()}<button class="link-button" data-action="credits">Credits</button></div>${volumeSliders()}
       ${state.error ? `<p class="error" role="alert">${esc(state.error)}</p>` : ""}
@@ -342,7 +353,7 @@ function renderMenu() {
 function fitCards() {
   let labels = [...document.querySelectorAll("#app .card-name, #app .card-power, #app .card-text, #layer .card-name, #layer .card-power, #layer .card-text")];
   for (const label of labels) label.style.removeProperty("font-size");
-  for (let step = 1; labels.length && step <= 12; step++) {
+  for (let step = 1; labels.length && step <= 20; step++) {
     labels = labels.filter(el => el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight);
     const sizes = labels.map(el => parseFloat(getComputedStyle(el).fontSize) * 0.96);
     labels.forEach((el, i) => { el.style.fontSize = sizes[i] + "px"; });
@@ -364,9 +375,11 @@ function scoreboard(view) {
 }
 
 function topbar(view) {
-  return `<header class="topbar"><strong class="wordmark">${esc(GAME_NAME)}</strong>
+  // The logo of the game being played: the first set, Second Spin, or both together.
+  const set = pickSet(state.racers);
+  return `<header class="topbar"><strong class="wordmark"><img src="assets/${BAR_LOGOS[set]}" alt="${esc(SET_NAMES[set])}" width="192" height="192" /></strong>
     <span class="race-pips">${Array.from({ length: view.race.of }, (_, index) => `<i class="${index + 1 === view.race.number ? "now" : index + 1 < view.race.number ? "done" : ""}">${index + 1}</i>`).join("")}</span>
-    <span class="topbar-actions"><button class="chip-button" data-action="help">How to play</button><button class="chip-button" data-action="pause">Menu</button></span></header>`;
+    <span class="topbar-actions"><button class="chip-button help-button" data-action="help" aria-label="How to play"><span>How to play</span><b aria-hidden="true">?</b></button><button class="chip-button" data-action="pause">Menu</button></span></header>`;
 }
 
 function renderDraft(view) {
@@ -449,11 +462,25 @@ async function showWildcard(frame) {
   say(`<div class="wildcard-card">${art ? `<img src="${art}" alt="" />` : ""}<div><small>Surprise card</small><b>${esc(frame.title)}</b><span>${esc(frame.rule)}</span></div></div>`);
 }
 
+// An upright phone gets the tall track, so the spaces are big enough to read and tap. Everything else keeps the wide one.
+const uprightPhone = matchMedia("(orientation: portrait) and (max-width: 600px)");
+uprightPhone.addEventListener("change", () => {
+  // Turning the phone mid-race redraws the track in its other shape, with every piece where it stood.
+  if (!state.view || !state.screen.startsWith("race-") || !app.querySelector(".board")) return;
+  const view = state.view;
+  setBoardShape(uprightPhone.matches ? "tall" : "wide");
+  app.querySelector(".board-wrap").classList.toggle("tall", uprightPhone.matches);
+  app.querySelector(".board").outerHTML = boardSvg(view.race);
+  if (state.board || !state.wildcardWaiting) drawTiles(app.querySelector(".board"), view.race, state.board, state.wildcardWaiting);
+  draw(view, state.shown, state.turn);
+});
+
 function renderRace(view) {
   state.screen = `race-${view.race.number}`;
+  setBoardShape(uprightPhone.matches ? "tall" : "wide");
   app.innerHTML = `${topbar(view)}<main class="race" style="background-image:url('assets/boards/${BACKDROPS[view.race.track] ?? "standard"}.webp')">
     <section class="table">
-      <div class="board-wrap">${boardSvg(view.race)}
+      <div class="board-wrap${uprightPhone.matches ? " tall" : ""}">${boardSvg(view.race)}
         <div class="infield-ui">
           <div class="infield-head"><h2>Race ${view.race.number}: ${esc(view.race.title)}</h2>
             <span class="rewards">${chip("gold", view.race.rewards[0], `1st place: ${view.race.rewards[0]} points`)}${chip("silver", view.race.rewards[1], `2nd place: ${view.race.rewards[1]} points`)}</span></div>
@@ -530,7 +557,7 @@ function finalMarkup(view) {
   const names = winners.map((player) => (player.human ? "You" : player.name));
   const cell = (player, race) => {
     // Usually one racer each. Lap Dog gives its player a second one, and a trade can leave someone with another's.
-    return `<td>${race.results.filter((result) => result.player === player.id).map((row) => {
+    return `<td data-race="Race ${race.race}">${race.results.filter((result) => result.player === player.id).map((row) => {
       const parts = [];
       if (row.placing) parts.push(`${row.place === 1 ? "1st" : "2nd"} +${row.placing}`);
       if (row.bonus) parts.push(`bonus ${row.bonus > 0 ? "+" : "−"}${Math.abs(row.bonus)}`);
@@ -548,7 +575,7 @@ function finalMarkup(view) {
     <section class="menu-panel wide"><table class="breakdown"><thead><tr><th>Player</th>${view.history.map((race) => `<th>Race ${race.race}</th>`).join("")}<th>Total</th></tr></thead>
       <tbody>${ranked.map((player) => `<tr class="${winners.includes(player) ? "winner" : ""}"><th><i style="background:${PLAYER_COLORS[player.id]}"></i>${esc(player.name)}${player.human ? " (you)" : ""}${shared && winners.includes(player) ? ' <b class="winner-tag">Winner</b>' : ""}</th>${view.history.map((race) => cell(player, race)).join("")}<td class="total">${player.score}</td></tr>`).join("")}</tbody></table>
     <p class="hint">Bonus points come from star spaces and racer powers.</p>
-    <div class="menu-row"><button class="big-button" data-action="again">Play again</button><button class="chip-button" data-action="menu">Main menu</button></div></section></main>`;
+    <div class="menu-row"><button class="big-button" data-action="again">${lettered("Play again")}</button><button class="chip-button" data-action="menu">${lettered("Main menu")}</button></div></section></main>`;
 }
 
 /** Draw the final standings. `instant` shows everything at once; otherwise the rows count up from last place. */
@@ -1074,7 +1101,7 @@ function showPending(view) {
   const pending = view.pending;
   if (!pending) return;
   if (pending.type === "roll") {
-    say(`<p class="status">Your turn${pending.tripped ? ". You tripped, so you get back up instead of moving" : ""}.</p><button class="big-button" data-action="roll">${pending.tripped ? "Get up" : "Roll"}</button>`);
+    say(`<p class="status">Your turn${pending.tripped ? ". You tripped, so you get back up instead of moving" : ""}.</p><button class="big-button" data-action="roll">${lettered(pending.tripped ? "Get up" : "Roll")}</button>`);
   } else if (pending.type === "decision") {
     // A poll can return the same unanswered choice. Preserve its focus and animation.
     if (app.querySelector("#prompt .choices")) return;
@@ -1163,7 +1190,7 @@ function showPodium(view) {
         <strong>${esc(state.cast[row.card].name)}</strong><small>${esc(player.name)}${player.human ? " (you)" : ""}${where}</small>
         <span class="podium-points">${awards(row)}</span></div>`;
     }).join("")}</div>
-    <button class="big-button" data-action="continue" hidden>${view.race.number < view.race.of ? "Next race" : "Final scores"}</button></div>`;
+    <button class="big-button" data-action="continue" hidden>${view.race.number < view.race.of ? lettered("Next race") : lettered("Final scores")}</button></div>`;
   document.querySelector("main.race").appendChild(overlay);
   say("");
   presentRace(overlay);

@@ -1,8 +1,11 @@
 :root {
   --ink: #1b1b2f; --cream: #fff7e0; --paper: #fffdf5; --purple: #2b1a55; --pink: #ff3d7f; --orange: #ff8a1f;
   --yellow: #ffc914; --green: #3ecf6e; --blue: #19b5fe;
-  --display: "Cooper Black", "Bookman Old Style", "Rockwell Extra Bold", Georgia, serif;
-  font-family: "Trebuchet MS", "Segoe UI", system-ui, sans-serif; color: var(--ink);
+  /* Every font ships with the game (assets/fonts); nothing is taken from the device, so every screen shows the same
+     lettering. The generic name at the end is only what shows if a font file fails to arrive. server/tests/test_fonts.py keeps it so. */
+  --display: "Troll Display", sans-serif;
+  --body: "Troll Text", sans-serif;
+  font-family: var(--body); color: var(--ink);
 }
 * { box-sizing: border-box; }
 body { margin: 0; min-height: 100vh; background: var(--purple); }
@@ -11,7 +14,7 @@ button { cursor: pointer; }
 h1, h2, p { margin: 0; }
 
 /* Shared pieces */
-.big-button { min-height: 56px; padding: 0 34px; border: 4px solid var(--ink); border-radius: 999px; background: var(--pink); color: #fff; font-family: var(--display); font-size: 1.35rem; box-shadow: 0 6px 0 var(--ink); transition: transform .08s, box-shadow .08s; }
+.big-button { min-height: 56px; padding: 0 34px; border: 4px solid var(--ink); border-radius: 999px; background: var(--pink); color: #fff; font-family: var(--display); font-size: 1.8rem; line-height: 1; box-shadow: 0 6px 0 var(--ink); transition: transform .08s, box-shadow .08s; }
 .big-button:hover { background: #ff5b93; }
 .big-button:active { transform: translateY(5px); box-shadow: 0 1px 0 var(--ink); }
 .chip-button { color: var(--ink); min-height: 36px; padding: 0 14px; border: 3px solid var(--ink); border-radius: 999px; background: var(--cream); font-weight: 700; font-size: .85rem; }
@@ -39,7 +42,9 @@ h1, h2, p { margin: 0; }
 
 /* Top bar and pages */
 .topbar { display: flex; min-height: 58px; padding: 8px 18px; gap: 16px; align-items: center; justify-content: space-between; color: #fff; background: var(--ink); }
-.wordmark { font-family: var(--display); font-size: 1.25rem; color: var(--yellow); }
+.wordmark { display: flex; flex: none; font-family: var(--display); font-size: 1.25rem; color: var(--yellow); }
+.wordmark img { display: block; height: 48px; width: auto; margin: -3px 0; }
+.help-button b { display: none; }
 .race-pips { display: flex; gap: 6px; }
 .race-pips i { display: grid; width: 30px; height: 30px; place-items: center; border: 2px solid #fff6; border-radius: 50%; font-style: normal; font-weight: 800; font-size: .8rem; }
 .race-pips .now { background: var(--yellow); color: var(--ink); border-color: var(--yellow); }
@@ -74,7 +79,7 @@ h1, h2, p { margin: 0; }
 .card-name, .card-power { font: 6cqw/1 Shrikhand, var(--display); white-space: nowrap; }
 .card-name { left: 13%; width: 74%; top: 59.7%; height: 9.3%; font-size: 10cqw; padding-top: 1%; }
 .card-power { top: 72.6%; height: 5%; color: #782041; font-size: 6.4cqw; }
-.card-text { left: 8.5%; width: 83%; top: 77.6%; height: 16.4%; font: bold 6cqw/1.1 Arial, sans-serif; text-wrap: balance; }
+.card-text { left: 8.5%; width: 83%; top: 77.6%; height: 16.4%; font: 700 6cqw/1.1 var(--body); text-wrap: balance; }
 .card-badge { z-index: 1; position: absolute; top: 34%; left: 50%; padding: 4px 12px; border: 3px solid var(--ink); border-radius: 8px; background: var(--ink); color: #fff; font-size: .72rem; font-weight: 800; white-space: nowrap; transform: translate(-50%, -50%) rotate(-8deg); }
 .card.spent { filter: grayscale(1); opacity: .6; }
 button.card { transition: transform .15s, box-shadow .15s; }
@@ -87,13 +92,13 @@ button.card:hover, button.card:focus-visible { transform: translateY(-10px) rota
 .board-base { fill: var(--ink); }
 .infield { fill: var(--cream); }
 .space { stroke: var(--ink); stroke-width: 4; }
-.space-num { fill: #1b1b2f99; font: 800 16px "Trebuchet MS", sans-serif; }
-.tile-mark { fill: #fff; stroke: var(--ink); stroke-width: 5; paint-order: stroke fill; text-anchor: middle; font: 900 24px "Trebuchet MS", sans-serif; }
+.space-num { fill: #1b1b2f99; font: 800 16px var(--body); }
+.tile-mark { fill: #fff; stroke: var(--ink); stroke-width: 5; paint-order: stroke fill; text-anchor: middle; font: 900 24px var(--body); }
 .tile-mark.start { fill: var(--ink); stroke: none; font-size: 19px; }
 .tile-mark.finish { stroke: none; fill: var(--yellow); font-size: 17px; }
-.tile-sub { fill: var(--ink); text-anchor: middle; font: 800 13px "Trebuchet MS", sans-serif; }
+.tile-sub { fill: var(--ink); text-anchor: middle; font: 800 13px var(--body); }
 .tile-star { fill: var(--yellow); stroke: var(--ink); stroke-width: 4; }
-.tile-num { fill: var(--ink); text-anchor: middle; font: 900 20px "Trebuchet MS", sans-serif; }
+.tile-num { fill: var(--ink); text-anchor: middle; font: 900 20px var(--body); }
 .piece, .beast-piece { transition: transform .15s linear; }
 .piece.gone { display: none; }
 .piece-ring { stroke: var(--ink); stroke-width: 5; }
@@ -106,7 +111,7 @@ button.card:hover, button.card:focus-visible { transform: translateY(-10px) rota
 .piece.tripped .piece-x { display: inline; }
 .piece-x path { fill: none; stroke-linecap: round; stroke: var(--ink); stroke-width: 24; }
 .piece-x path + path { stroke: #ff2d3d; stroke-width: 14; }
-.piece-flag { fill: #fff; stroke: var(--ink); stroke-width: 5; paint-order: stroke fill; text-anchor: middle; font: 900 26px "Trebuchet MS", sans-serif; }
+.piece-flag { fill: #fff; stroke: var(--ink); stroke-width: 5; paint-order: stroke fill; text-anchor: middle; font: 900 26px var(--body); }
 .infield-ui { position: absolute; left: 9%; right: 9%; top: 23%; bottom: 23%; display: grid; grid-template-rows: auto 1fr; gap: 6px; }
 .infield-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .infield-head h2 { font-family: var(--display); font-size: clamp(1rem, 2vw, 1.6rem); }
@@ -123,7 +128,7 @@ button.card:hover, button.card:focus-visible { transform: translateY(-10px) rota
 .status { flex: 1 1 220px; font-size: clamp(.8rem, 1.3vw, 1.05rem); font-weight: 700; line-height: 1.35; }
 .status.countdown { color: #b3123f; font-weight: 800; } .status.power { color: #7a1fd1; } .status.trip { color: #b3123f; } .status.finish { color: #0a7d3c; }
 .choices { display: flex; gap: 8px; flex-wrap: wrap; }
-.choice { display: inline-flex; min-height: 42px; padding: 4px 14px; gap: 8px; align-items: center; border: 3px solid var(--ink); border-radius: 999px; background: var(--yellow); font-weight: 800; }
+.choice { display: inline-flex; min-width: 5.4em; min-height: 46px; padding: 4px 18px; gap: 8px; align-items: center; justify-content: center; border: 3px solid var(--ink); border-radius: 999px; background: var(--yellow); font-weight: 800; }
 .choice .portrait { width: 30px; height: 30px; }
 .choice:hover { background: #ffe066; }
 .results { display: grid; flex: 1 1 100%; margin: 0; padding: 0; gap: 2px 18px; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); list-style: none; font-size: .85rem; }
@@ -148,7 +153,7 @@ button.card:hover, button.card:focus-visible { transform: translateY(-10px) rota
 
 /* Turn feedback: the landing space, the number above the racer, the acting card */
 .space.target { stroke: #fff; stroke-width: 8; filter: brightness(1.25); }
-.piece-roll { fill: var(--yellow); stroke: var(--ink); stroke-width: 7; paint-order: stroke fill; text-anchor: middle; font: 900 40px "Trebuchet MS", sans-serif; }
+.piece-roll { fill: var(--yellow); stroke: var(--ink); stroke-width: 7; paint-order: stroke fill; text-anchor: middle; font: 900 40px var(--body); }
 .seat.active { background: var(--yellow); box-shadow: 0 4px 0 var(--ink); }
 .seat.pulse { animation: pulse .5s ease-out; }
 @keyframes pulse { 30% { transform: scale(1.06); background: #e9d5ff; } }
@@ -215,14 +220,17 @@ button.card:hover, button.card:focus-visible { transform: translateY(-10px) rota
 @keyframes loading-pulse { 50% { opacity: 0.35; } }
 
 /* Title screen */
-@font-face { font-family: "Shrikhand"; src: url("assets/fonts/shrikhand.woff2") format("woff2"); font-display: swap; }
-@font-face { font-family: "Monoton"; src: url("assets/fonts/monoton.woff2") format("woff2"); font-display: swap; }
-@font-face { font-family: "Bungee Shade"; src: url("assets/fonts/bungee-shade.woff2") format("woff2"); font-display: swap; }
-@font-face { font-family: "Righteous"; src: url("assets/fonts/righteous.woff2") format("woff2"); font-display: swap; }
-@font-face { font-family: "Lobster"; src: url("assets/fonts/lobster.woff2") format("woff2"); font-display: swap; }
-@font-face { font-family: "Rye"; src: url("assets/fonts/rye.woff2") format("woff2"); font-display: swap; }
-@font-face { font-family: "Modak"; src: url("assets/fonts/modak.woff2") format("woff2"); font-display: swap; }
-@font-face { font-family: "Fascinate"; src: url("assets/fonts/fascinate.woff2") format("woff2"); font-display: swap; }
+/* Fredoka Bold for headings and buttons at every weight asked for; Nunito for everything else. Both SIL OFL 1.1. */
+@font-face { font-family: "Troll Display"; src: url("assets/fonts/fredoka-bold.woff2") format("woff2"); font-weight: 1 1000; font-display: block; }
+@font-face { font-family: "Troll Text"; src: url("assets/fonts/nunito.woff2") format("woff2"); font-weight: 200 1000; font-display: block; }
+@font-face { font-family: "Shrikhand"; src: url("assets/fonts/shrikhand.woff2") format("woff2"); font-display: block; }
+@font-face { font-family: "Monoton"; src: url("assets/fonts/monoton.woff2") format("woff2"); font-display: block; }
+@font-face { font-family: "Bungee Shade"; src: url("assets/fonts/bungee-shade.woff2") format("woff2"); font-display: block; }
+@font-face { font-family: "Righteous"; src: url("assets/fonts/righteous.woff2") format("woff2"); font-display: block; }
+@font-face { font-family: "Lobster"; src: url("assets/fonts/lobster.woff2") format("woff2"); font-display: block; }
+@font-face { font-family: "Rye"; src: url("assets/fonts/rye.woff2") format("woff2"); font-display: block; }
+@font-face { font-family: "Modak"; src: url("assets/fonts/modak.woff2") format("woff2"); font-display: block; }
+@font-face { font-family: "Fascinate"; src: url("assets/fonts/fascinate.woff2") format("woff2"); font-display: block; }
 .title-screen { place-items: center; gap: 18px; color: #fff; text-align: center; }
 .title-screen h1 { margin: 0; }
 .title-word { padding: 0 .1em; border: 0; background: none; color: #fff; cursor: pointer; font-family: var(--display); font-size: clamp(3.5rem, 13vw, 9rem); font-weight: 400; line-height: 1.1; -webkit-text-stroke: 4px var(--ink); paint-order: stroke fill; text-shadow: 0 9px 0 var(--ink); white-space: nowrap; }
@@ -311,7 +319,7 @@ button.card:hover, button.card:focus-visible { transform: translateY(-10px) rota
 .tile-portal.inner { fill: #a45cff; stroke: var(--ink); stroke-width: 3; }
 .tile-num.portal { fill: #fff; }
 .wildcard-mark rect { fill: var(--ink); stroke: #fff; stroke-width: 3; }
-.wildcard-mark text { fill: var(--yellow); text-anchor: middle; font: 900 13px "Trebuchet MS", sans-serif; letter-spacing: .5px; }
+.wildcard-mark text { fill: var(--yellow); text-anchor: middle; font: 900 13px var(--body); letter-spacing: .5px; }
 /* Beasts. The loose beast is a piece of its own with a spiky black ring; a racer running as a beast shows the
    beast's face inside a spiky ring of its own player colour. */
 .beast-piece { pointer-events: none; }
@@ -326,7 +334,7 @@ button.card:hover, button.card:focus-visible { transform: translateY(-10px) rota
 .piece.beast .portrait { display: none; }
 .piece.beast.active .piece-jag { stroke: #fff; stroke-width: 7; }
 .board .piece.beast:focus-visible .piece-jag { stroke: #fff; stroke-width: 9; }
-.shout { fill: var(--yellow); stroke: var(--ink); stroke-width: 9; paint-order: stroke fill; stroke-linejoin: round; text-anchor: middle; font: 900 46px "Trebuchet MS", sans-serif; letter-spacing: 1px; }
+.shout { fill: var(--yellow); stroke: var(--ink); stroke-width: 9; paint-order: stroke fill; stroke-linejoin: round; text-anchor: middle; font: 900 46px var(--body); letter-spacing: 1px; }
 @media (prefers-reduced-motion: reduce) { .beast-piece .piece-body { animation: none; } }
 /* The steed's rider sits up on the pig's back and bobs along. */
 .piece .steed-badge { display: none; pointer-events: none; }
@@ -348,7 +356,7 @@ button.card:hover, button.card:focus-visible { transform: translateY(-10px) rota
 .menu-logo img { display: block; width: min(600px, 86vw); height: auto; margin: 0 auto; filter: drop-shadow(0 8px 0 #0005); }
 .chip { position: relative; display: inline-grid; place-items: center; width: clamp(38px, 4.6vw, 62px); aspect-ratio: 1; container-type: inline-size; vertical-align: middle; }
 .chip img { width: 100%; height: 100%; }
-.chip b { position: absolute; left: 0; right: 0; top: 41%; translate: 0 -50%; text-align: center; color: var(--ink); font: 900 34cqw/1 "Trebuchet MS", sans-serif; }
+.chip b { position: absolute; left: 0; right: 0; top: 41%; translate: 0 -50%; text-align: center; color: var(--ink); font: 900 34cqw/1 var(--body); }
 .chip-silver b { top: 44%; }
 .chip-bonus b { top: 53%; color: #fff; -webkit-text-stroke: 1px var(--ink); paint-order: stroke fill; }
 .rewards { display: flex; gap: 6px; }
@@ -371,7 +379,7 @@ button.card:hover, button.card:focus-visible { transform: translateY(-10px) rota
 .wild-frame { position: absolute; inset: 0; width: 100%; height: 100%; }
 .wild-title, .wild-rule { position: absolute; display: grid; place-items: center; overflow: hidden; color: #120c0a; text-align: center; }
 .wild-title { left: 71.4%; width: 18.6%; top: 11%; height: 10.8%; font: 2.7cqw/1 Shrikhand, var(--display); white-space: nowrap; }
-.wild-rule { left: 69.2%; width: 23%; top: 30%; height: 55.5%; font: bold 2.35cqw/1.22 Arial, sans-serif; text-wrap: balance; }
+.wild-rule { left: 69.2%; width: 23%; top: 30%; height: 55.5%; font: 800 2.35cqw/1.22 var(--body); text-wrap: balance; }
 @keyframes wild-flip { from { transform: rotateY(180deg) scale(.55); } 45% { transform: rotateY(180deg) scale(1); } to { transform: rotateY(0) scale(1); } }
 @keyframes wild-dim { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .wild-card, .wildcard-show { animation: none; } }
@@ -513,8 +521,8 @@ button.tray-die:disabled { cursor: default; opacity: .6; }
 .final .breakdown .total { padding: .2em; font-size: 1.85em; }
 .final .breakdown tbody th i { width: .85em; height: .85em; margin-right: .4em; }
 .final .menu-panel .hint { font-size: .85em; }
-.final .menu-panel .big-button { min-height: 2.55em; padding: 0 1.8em; font-size: 1.36em; }
-.final .menu-panel .chip-button { padding: 0 1.15em; font-size: 1em; }
+.final .menu-panel .big-button { min-height: 2.1em; padding: 0 1.3em; font-size: 1.75em; }
+.final .menu-panel .chip-button { min-height: 2.6em; padding: 0 1.3em; font-size: 1.25em; }
 .final .menu-panel .menu-row { gap: 1em; }
 @media (max-width: 1240px) { .final .menu-panel.wide { width: 95vw; padding: 1em; } .final .breakdown td .portrait { width: 2.5em; height: 2.5em; } }
 @media (min-width: 951px) and (max-height: 785px) {
@@ -530,12 +538,19 @@ button.tray-die:disabled { cursor: default; opacity: .6; }
   .final .menu-title { gap: 5px; }
   .final .menu-title p { font-size: 12px; }
   .final .menu-title h1.title-word { font-size: clamp(28px, 9vw, 58px); }
-  .final .menu-panel.wide { width: 96vw; padding: 12px; overflow: visible; }
-  .final .breakdown { display: block; min-width: 0; overflow: auto; }
-  .final .breakdown thead, .final .breakdown tbody { display: table; table-layout: fixed; width: 980px; }
-  .final .breakdown :is(th, td):first-child { width: 135px; }
-  .final .breakdown :is(th, td):last-child { width: 76px; }
-  .final .menu-panel .menu-row { font-size: 12px; }
+  .final .menu-panel.wide { width: min(96vw, 760px); padding: 12px; overflow: visible; }
+  /* One block per player instead of a table wider than the screen: name and total on top, the races beneath. */
+  .final .breakdown, .final .breakdown tbody { display: block; width: auto; }
+  .final .breakdown thead { display: none; }
+  .final .breakdown tbody tr { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px 10px; align-items: start; padding: 10px 8px; border-bottom: 2px solid #1b1b2f22; }
+  .final .breakdown tbody :is(th, td) { padding: 0; border: 0; }
+  .final .breakdown tbody th { grid-column: 1 / 4; align-self: center; max-width: none; padding-left: 1.6em; font-size: 1.25em; }
+  .final .breakdown tbody td.total { grid-column: 4; grid-row: 1; padding: 0 .2em; }
+  .final .breakdown td:not(.total) { display: block; min-width: 0; }
+  .final .breakdown td:not(.total)::before { content: attr(data-race); display: block; margin-bottom: 3px; font-size: .78em; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; opacity: .7; }
+  .final .breakdown td span, .final .breakdown td small { white-space: normal; overflow-wrap: anywhere; }
+  .final .menu-panel .menu-row { font-size: 15px; gap: 12px; }
+  .final .menu-panel .menu-row > * { flex: 1 1 auto; max-width: 20em; }
 }
 /* A shared win: every tied winner's row is marked, and the longer heading is set smaller so it fits. */
 .final .breakdown tr.winner { background: #ffc91433; }
@@ -551,7 +566,7 @@ button.tray-die:disabled { cursor: default; opacity: .6; }
 .volume output { min-width: 2.2em; text-align: right; font-variant-numeric: tabular-nums; opacity: .75; }
 
 /* A surprise card that asks a question: the card stays up, with the racers to choose between as full cards. */
-.wild-choice { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; padding: 16px; overflow: auto; background: #1b1b2fcc; animation: wild-dim .3s ease-out; }
+.wild-choice { position: fixed; inset: 0; z-index: 40; display: grid; place-items: safe center; padding: 16px; overflow: auto; background: #1b1b2fcc; animation: wild-dim .3s ease-out; }
 .wild-choice-box { display: grid; gap: clamp(10px, 2vh, 20px); width: min(820px, 96vw); padding: clamp(14px, 2.4vw, 26px); border: 4px solid #fff7e0; border-radius: 26px; background: var(--ink); color: #fff; box-shadow: 0 10px 0 #0008; }
 .wild-choice header { display: flex; gap: 16px; align-items: center; }
 .wild-choice header img { flex: none; width: clamp(72px, 12vw, 128px); aspect-ratio: 1; border: 3px solid #fff7e0; border-radius: 14px; }
@@ -565,3 +580,132 @@ button.tray-die:disabled { cursor: default; opacity: .6; }
 .wild-option .big-button { width: 100%; padding-inline: .6em; font-size: clamp(.85rem, 1.6vw, 1.1rem); }
 .wild-or { font: clamp(1.1rem, 2.4vw, 1.8rem) Shrikhand, var(--display); color: var(--yellow); }
 @media (prefers-reduced-motion: reduce) { .wild-choice { animation: none; } .wild-option .card { transition: none; } }
+
+/* --- Phones, tablets and small laptops ---------------------------------------------------------
+   Everything below is inside a size or touch query, so a computer screen looks exactly as before. */
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+/* A second tap right after the first is another tap, never a zoom. */
+button, summary, input, .card, .board .space, .board .piece { touch-action: manipulation; }
+@supports (min-height: 100dvh) { body, .menu { min-height: 100dvh; } .race { min-height: calc(100dvh - 58px); } }
+
+/* Fingers need bigger targets than a mouse pointer does. */
+@media (pointer: coarse) {
+  .chip-button { min-height: 44px; padding: 0 16px; }
+  .link-button { min-height: 44px; padding: 0 10px; }
+  .volume input[type="range"] { min-height: 44px; }
+  .sheet-body a { display: inline-block; padding: 4px 0; }
+  /* A card lifts while it is pressed, and does not stay lifted after the finger has gone. */
+  button.card:hover:not(:active):not(:focus-visible) { transform: none; }
+}
+
+@media (max-width: 600px) {
+  .topbar { padding: 6px 10px; gap: 8px; }
+  .topbar .chip-button { padding: 0 12px; white-space: nowrap; }
+  .wordmark img { height: 46px; margin: 0; }
+  /* How to play becomes a round question mark, which leaves room for the logo. */
+  .help-button { width: 44px; padding: 0 !important; }
+  .help-button span { display: none; }
+  .help-button b { display: inline; font-size: 1.2rem; }
+  .race-pips { gap: 4px; }
+  .race-pips i { width: 28px; height: 28px; }
+  .menu { padding: 20px 10px; gap: 18px; }
+  .menu-panel { padding: 18px 14px; }
+  .page { padding: 16px 10px 48px; }
+  .page-head { margin-bottom: 14px; gap: 12px; }
+  .page-head h2 { font-size: 1.5rem; }
+  /* Two cards across: big enough to read, and a whole hand fits on about one screen. */
+  .card-grid, .card-grid.hand, .card-grid.pool { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .race { padding: 10px 8px 18px !important; gap: 12px; }
+  .console { margin-top: 10px; min-height: 84px; padding: 10px 14px; border-radius: 18px; }
+  #layer { padding: 10px; }
+  .sheet-body { padding: 0 16px 20px; }
+  .sheet.small { padding: 20px 14px; max-height: 100%; overflow-y: auto; }
+  .final .breakdown tbody tr { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .final .breakdown tbody th { grid-column: 1; }
+  .final .breakdown tbody td.total { grid-column: 2; }
+  /* Both buttons share one row and fill it. */
+  .final .menu-panel .menu-row { flex-wrap: nowrap; gap: 10px; }
+  .final .menu-panel .menu-row > * { flex: 1 1 0; white-space: nowrap; }
+  .final .menu-panel .big-button { padding: 0 .5em; font-size: 1.55em; min-height: 2.3em; }
+  .final .menu-panel .chip-button { padding: 0 .5em; font-size: 1.15em; min-height: 3.1em; flex-grow: .8; }
+}
+/* The name gives way before the buttons do. */
+@media (max-width: 380px) { .wordmark img { height: 44px; } }
+
+/* The tall track of an upright phone: the infield is narrow and high, so the title sits over a bigger die. */
+.board-wrap.tall .infield-ui { left: 15.5%; right: 15.5%; top: 12%; bottom: 12%; gap: 10px; container-type: inline-size; }
+.board-wrap.tall .infield-head { flex-direction: column; justify-content: flex-start; gap: 8px; text-align: center; }
+.board-wrap.tall .infield-head { align-items: stretch; }
+.board-wrap.tall .infield-head h2 { font-size: 9.6cqw; line-height: 1.05; white-space: nowrap; }
+.board-wrap.tall .rewards { justify-content: center; }
+.board-wrap.tall .infield-body { justify-content: center; }
+.board-wrap.tall .infield-body .die { width: min(48%, 150px); height: auto; }
+
+/* A phone on its side: the track and the question stay on one screen, with the racers beside them. */
+@media (orientation: landscape) and (max-height: 520px) and (min-width: 600px) {
+  .topbar { min-height: 44px; padding: 4px 14px; }
+  .wordmark img { height: 40px; margin: -2px 0; }
+  .topbar .chip-button { min-height: 36px; }
+  .race-pips i { width: 26px; height: 26px; }
+  .race { min-height: calc(100vh - 44px); grid-template-columns: minmax(0, 1fr) clamp(190px, 27vw, 250px); padding: 8px 10px 12px !important; gap: 10px; }
+  .console { margin-top: 8px; min-height: 64px; padding: 8px 14px; border-radius: 16px; }
+  .console .choice { min-height: 44px; }
+  .side { gap: 8px; }
+  .log { max-height: 120px; }
+  /* The podium keeps its side-by-side layout, sized to the short screen, so Next race is in reach without scrolling. */
+  .wild-choice { padding: 8px; }
+  .podium { inset: 44px 0 0; padding: 6px 0 10px; }
+  .podium-card { width: min(98%, 860px); grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 4px 18px; padding: 8px 14px 14px; }
+  .podium-card h2 { font-size: 26px; }
+  .podium-card .artwork { grid-column: 1; grid-row: 2 / 4; justify-self: center; width: min(100%, 290px); }
+  .podium-card .podium-steps { grid-column: 2; grid-row: 2; }
+  .podium-card button { grid-column: 2; grid-row: 3; }
+  .podium-card .big-button { min-height: 48px; }
+  .stage { max-width: none; margin: 0; }
+  .seat summary { grid-template-columns: 10px 32px minmax(0, 1fr) auto; gap: 6px; padding: 4px 8px; }
+  .seat summary .portrait { width: 32px; height: 32px; }
+  .seat summary span > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #layer { padding: 8px; }
+  .sheet.small { width: min(620px, 100%); max-height: 100%; padding: 12px 18px; gap: 10px; overflow-y: auto; }
+  .sheet.small h2 { font-size: 1.4rem; }
+  .sheet.small .big-button { min-height: 46px; }
+  .page { padding: 12px 14px 40px; }
+  .page-head { margin-bottom: 12px; }
+  .page-head h2 { font-size: 1.4rem; }
+}
+
+/* The confetti frame is drawn wide. On an upright screen it is turned on its side and pinned to the screen, so the
+   pieces keep their shape instead of being squeezed; the gap for the winner's name moves to the new top. */
+@media (max-aspect-ratio: 4/5) {
+  .final::before { position: fixed; inset: auto; left: 50%; top: 50%; width: 100vh; height: 100vw; transform: translate(-50%, -50%) rotate(90deg);
+    clip-path: polygon(0 0, 0 16%, 27% 16%, 27% 84%, 0 84%, 0 100%, 100% 100%, 100% 0); }
+  @supports (width: 100dvh) { .final::before { width: 100dvh; } }
+}
+
+/* --- Groovy lettering on eight buttons ----------------------------------------------------------
+   Start, Play, Roll, Get up, Next race, Final scores, Play again and Main menu are pictures of the words (assets/lettering), tinted with the
+   button's text color. The height is set in em, so each still follows its button's font size. */
+.lettering { display: inline-block; flex: none; width: calc(var(--tall, 1.18em) * var(--ratio)); max-width: 100%; height: auto; aspect-ratio: var(--ratio); vertical-align: middle; background: currentColor;
+  -webkit-mask: var(--word) center / contain no-repeat; mask: var(--word) center / contain no-repeat; }
+.spoken { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+button:has(> .lettering) { position: relative; }
+[data-action="roll"] .lettering { --tall: 1.3em; }
+[data-action="continue"] .lettering { --tall: 1.3em; }
+[data-action="start"] .lettering { --tall: 1.3em; }
+.title-prompt .lettering { --tall: 1.5em; }
+.title-prompt:has(> .lettering) { box-sizing: border-box; max-width: calc(100vw - 24px); }
+.final .menu-row button:has(> .lettering) { display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; min-width: 0; }
+.final .menu-panel .chip-button .lettering { --tall: 1.5em; }
+@media (max-width: 600px) {
+  .final .menu-row { flex-wrap: nowrap; }
+  .final .menu-row button:has(> .lettering) { flex: 1 1 0; padding-inline: .45em; }
+  .final .menu-row .big-button:has(> .lettering) { flex-grow: 1.15; }
+}
+
+/* The menu's subtitle breaks in the middle on upright phones, and the logo sits higher with a smaller gap below. */
+@media (orientation: portrait) and (max-width: 600px) {
+  .main-menu { padding-top: 28px; }
+  .main-menu .menu-logo img { width: min(560px, 86vw); height: auto; }
+  .main-menu .menu-title p { margin-top: 14px; padding: 7px 20px; border-radius: 28px; line-height: 1.25; }
+  .tagline span { display: block; }
+}

@@ -46,6 +46,8 @@ jobs:
       - run: node tools/test_portraits.cjs http://localhost:8000 ${{ matrix.browser }}
       - run: node tools/test_dice.cjs http://localhost:8000 ${{ matrix.browser }}
       - run: node tools/test_manual.cjs http://localhost:8000 ${{ matrix.browser }}
+      - run: node tools/test_small_screens.cjs http://localhost:8000 ${{ matrix.browser }}
+      - run: node tools/test_fonts.cjs http://localhost:8000 ${{ matrix.browser }}
       # The Beast, trips and knock-outs need their scene set up: the Loose Beast card out and trip spaces to land on.
       - name: Start the game with the Beast out
         run: |

@@ -15,6 +15,9 @@ async function play(browser, reducedMotion) {
     window.moments = [];
     new MutationObserver((changes) => {
       for (const change of changes) for (const node of change.addedNodes) {
+        // The number above the Beast shows for a fraction of a second at fast speed, so it is noted as it is written
+        // instead of hoping a later look at the page lands on it.
+        if (node.nodeType === 3 && /^[0-6]$/.test(node.data) && node.parentNode?.matches?.(".beast-piece .piece-roll")) window.beastCounted = true;
         const word = node.querySelector?.(".shout")?.textContent;
         // The steed's badge in mid-leap is a lone picture among the pieces.
         if (node.parentNode?.classList?.contains("pieces") && !node.dataset?.idx && node.querySelector?.('image[href*="steed"]')) window.hops = (window.hops ?? 0) + 1;
@@ -43,7 +46,7 @@ async function play(browser, reducedMotion) {
   while (Date.now() < deadline) {
     const now = await page.evaluate(() => ({
       beast: !!document.querySelector(".beast-piece .beast-art"),
-      counted: /^[0-6]$/.test(document.querySelector(".beast-piece .piece-roll")?.textContent ?? ""),
+      counted: !!window.beastCounted || /^[0-6]$/.test(document.querySelector(".beast-piece .piece-roll")?.textContent ?? ""),
       tripped: !!document.querySelector(".piece.tripped"),
       words: window.moments.map((moment) => moment.word),
       over: !!document.querySelector(".podium"),
