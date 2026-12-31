@@ -55,7 +55,10 @@ class NullVoid(Ability, LifecycleManagedMixin, PositionAuraMixin):
 
     @override
     def on_gain(self, engine: GameEngine, owner_idx: int) -> None:
-        return
+        # Gained in the middle of a race (drawn, copied or swapped in): it takes hold at once,
+        # not only after the next move. At the start of a race the engine does this for everyone.
+        if engine.state.race_active:
+            engine.resync_position_auras()
 
     @override
     def on_loss(self, engine: GameEngine, owner_idx: int) -> None:
@@ -86,22 +89,44 @@ class NullVoid(Ability, LifecycleManagedMixin, PositionAuraMixin):
         if (owner := engine.get_active_racer(owner_idx)) is None:
             return False
 
+        # A racer that only mirrors the leader's power never turns it on the racer it mirrors:
+        # where the two clash, the original's power wins.
+        mirrors_lead = "CopyLead" in owner.abilities
+
         changed = False
         for racer in engine.state.racers:
             if racer.idx == owner_idx:
                 continue
+            # Handing a power back can cost the owner this very power (a second racer with it
+            # takes hold again). Then nothing of this one may stay behind.
+            if not any(ability is self for ability in owner.active_abilities):
+                for other in engine.state.racers:
+                    _ = self._release(engine, owner_idx, other.idx)
+                return True
 
-            if is_active(racer) and racer.position > owner.position:
+            if (
+                is_active(racer)
+                and racer.position > owner.position
+                and not (mirrors_lead and "NullVoid" in racer.abilities)
+            ):
                 add_racer_modifier(
                     engine,
                     racer.idx,
                     NullVoidPenalty(owner_idx=owner_idx),
                 )
-                if racer.idx not in self.stash:
-                    engine.log_info(f"{racer.repr} is stripped of their powers.")
-                    self.stash[racer.idx] = list(racer.active_abilities)
+                # Also when already stripped: a power handed back or gained since (by a second
+                # racer with this power letting go, say) is taken away again.
+                if racer.active_abilities:
+                    if racer.idx not in self.stash:
+                        engine.log_info(f"{racer.repr} is stripped of their powers.")
+                    self.stash[racer.idx] = [
+                        *self.stash.get(racer.idx, []),
+                        *racer.active_abilities,
+                    ]
                     engine.clear_all_abilities(racer.idx)
                     changed = True
+                else:
+                    _ = self.stash.setdefault(racer.idx, [])
             elif self._release(engine, owner_idx, racer.idx):
                 changed = True
 

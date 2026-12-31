@@ -115,8 +115,20 @@ def mark_finished(
             ),
         )
 
+    # A power may have something to say about its own racer finishing (a winner who predicted itself).
+    ends_race = False
+    if old_rank is None:
+        for ability in list(racer.active_abilities):
+            hook = getattr(ability, "on_owner_finished", None)
+            if hook is not None and hook(engine, racer, rank):
+                ends_race = True
+
     # Strip abilities
     engine.clear_all_abilities(racer.idx)
+
+    if ends_race:
+        end_race(engine)
+        return
 
     # Auto-check for race end
     check_race_over_condition(engine)

@@ -63,6 +63,9 @@ class EggCopyAbility(Ability, SetupPhaseMixin, SelectionDecisionMixin[RacerStat]
         agent: Agent,
     ) -> None:
         racer_options = engine.draw_racers(k=3)
+        if not racer_options:
+            engine.log_info(f"{owner.repr} finds no racer card left to draw.")
+            return
         engine.log_info(
             f"{owner.repr} drew {', '.join(f'{r.racer_name} ({r.avg_vp:.2f} ØVP)' for r in racer_options)}.",
         )

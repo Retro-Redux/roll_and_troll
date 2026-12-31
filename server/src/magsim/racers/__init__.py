@@ -50,7 +50,14 @@ def get_all_racer_stats(
         data = json.loads(json_content)
 
         # Convert list of dicts to Dict[Name, RacerStat]
-        return {d["racer_name"]: RacerStat(**d) for d in data}
+        stats: dict[RacerName, RacerStat] = {
+            d["racer_name"]: RacerStat(**d) for d in data
+        }
+        # A racer without a record still has to be weighed by the computer players that share a
+        # track with it, so it gets an empty record instead of being left out.
+        for racer_name in RACER_ABILITIES:
+            stats.setdefault(racer_name, RacerStat(racer_name))
+        return stats
 
     except (FileNotFoundError, json.JSONDecodeError) as e:
         log_fn(f"⚠️  Could not load internal racer stats: {e}")
