@@ -55,6 +55,8 @@ jobs:
           node tools/signal_server.cjs 9000 &
           for i in $(seq 1 30); do curl -fs http://127.0.0.1:9000/ > /dev/null && break; sleep 1; done
       - run: node tools/test_friends.cjs http://localhost:8000 ${{ matrix.browser }} 9000
+      - run: node tools/test_host_returns.cjs http://localhost:8000 ${{ matrix.browser }} 9000
+      - run: node tools/test_guest_host.cjs http://localhost:8000 ${{ matrix.browser }} 9000
       # The Beast, trips and knock-outs need their scene set up: the Loose Beast card out and trip spaces to land on.
       - name: Start the game with the Beast out
         run: |
