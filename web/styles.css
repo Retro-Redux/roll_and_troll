@@ -929,3 +929,10 @@ button.onstage-art:hover, button.onstage-art:focus-visible { rotate: 1deg; scale
 .piece.auto .piece-ring { stroke: #fff; stroke-width: 7; stroke-dasharray: 13 9; fill-opacity: .55; }
 .piece.auto .piece-jag { opacity: .45; }
 .piece.auto .piece-art { filter: saturate(.5); }
+/* Friends screens: a card's columns never grow past the card, whatever width a browser gives an empty field. */
+.lobby .menu-panel, .join .menu-panel, .join-fields, .join-fields .field, .lobby-fields, .who-list { grid-template-columns: minmax(0, 1fr); }
+.join-fields input, .join-fields .big-button, .who-list .big-button { box-sizing: border-box; width: 100%; min-width: 0; max-width: 100%; }
+.join .menu-title { display: grid; justify-items: center; gap: clamp(14px, 2.4vh, 26px); }
+.join .menu-title h1 { margin: 0; line-height: 1.05; padding-bottom: .12em; }
+.join .menu-title p { margin: 0; }
+.notice, .notice * { min-width: 0; overflow-wrap: break-word; }

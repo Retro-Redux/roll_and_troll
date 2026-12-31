@@ -33,6 +33,27 @@ async function open(browser, viewport) {
   return page;
 }
 const shot = (page, name) => (shots ? page.screenshot({ path: `${shots}/${name}.png` }) : null);
+/** Nothing sticks out of its card, and a screen's title does not touch the line under it. */
+async function tidy(page, where) {
+  const wrong = await page.evaluate(() => {
+    const found = [];
+    for (const card of document.querySelectorAll(".menu-panel, .notice, .sheet")) {
+      const box = card.getBoundingClientRect();
+      if (!box.width) continue;
+      for (const part of card.querySelectorAll("*")) {
+        const at = part.getBoundingClientRect();
+        if (!at.width || !at.height || getComputedStyle(part).position === "fixed") continue;
+        if (at.left < box.left - 1 || at.right > box.right + 1) found.push(`${part.tagName.toLowerCase()}.${part.className} is ${Math.round(Math.max(box.left - at.left, at.right - box.right))}px outside its card`);
+      }
+      if (box.left < -1 || box.right > innerWidth + 1) found.push("a card is wider than the screen");
+    }
+    const title = document.querySelector(".join .menu-title h1");
+    const under = document.querySelector(".join .menu-title p");
+    if (title && under && under.getBoundingClientRect().top - title.getBoundingClientRect().bottom < 6) found.push("the title touches the line under it");
+    return found.slice(0, 5);
+  });
+  assert.deepEqual(wrong, [], `${where}: ${wrong.join("; ")}`);
+}
 const has = (page, selector) => page.locator(selector).first().isVisible().catch(() => false);
 
 /** Do whatever this person is being asked to do right now. Returns the screen they are on. */
@@ -64,6 +85,7 @@ async function step(page) {
   assert.equal(await phone.inputValue("#code"), code);
   await phone.fill("#name", "Pho");
   await shot(phone, "join-phone");
+  await tidy(phone, "join screen on a phone");
   await phone.click("#join-form button");
   await phone.waitForSelector(".lobby-players", { timeout: 30000 });
 
@@ -72,6 +94,10 @@ async function step(page) {
   await laptop.goto(base);
   await laptop.locator('[data-action="enter"]').press("Enter", { timeout: 120000 });
   await laptop.click('[data-action="join"]');
+  await tidy(laptop, "join screen on a laptop");
+  await laptop.setViewportSize({ width: 1818, height: 1266 });
+  await tidy(laptop, "join screen in a large window");
+  await laptop.setViewportSize({ width: 1100, height: 800 });
   await laptop.fill("#name", "Hattie");   // same name as the host: not allowed
   await laptop.fill("#code", code === "ZZZZ" ? "BBBB" : "zzzz");
   await laptop.click("#join-form button");
@@ -92,6 +118,7 @@ async function step(page) {
   await phone.waitForFunction(() => document.querySelectorAll(".lobby-players li.cpu").length === 1);
   assert.equal(await phone.locator('[data-action="start"]').count(), 0);
   assert.equal(await phone.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, "the lobby fits a phone");
+  await tidy(host, "host lobby"); await tidy(phone, "lobby on a phone"); await tidy(laptop, "lobby on a laptop");
   await shot(host, "lobby-host");
   await shot(phone, "lobby-phone");
 
@@ -123,11 +150,14 @@ async function step(page) {
     await noticed(host, `Game paused.*Zed lost the connection.*You can turn on auto-play in`);
     await noticed(phone, `Game paused.*Zed lost the connection.*Hattie can turn on auto-play in`);
     assert.equal(await host.evaluate(() => document.getElementById("app").inert), true, "the paused game takes no input");
+    await tidy(host, "pause notice on a computer"); await tidy(phone, "pause notice on a phone");
     await shot(host, `${name}-host`);
     await shot(phone, `${name}-phone`);
     await noticed(phone, "Waiting for Zed, or for Hattie to turn on auto-play");
     assert.equal(await phone.locator('[data-action="auto-play"]').count(), 0);
     await shot(phone, `${name}-phone-after-wait`);
+    await host.waitForSelector('[data-action="auto-play"]', { timeout: 30000 });
+    await tidy(host, "auto-play notice on a computer"); await tidy(phone, "waiting notice on a phone");
     await host.click('[data-action="auto-play"]', { timeout: 30000 });
     await shot(host, `${name}-host-after-wait`).catch(() => {});
     await told(phone, "The game plays for Zed until they are back");
@@ -188,6 +218,7 @@ async function step(page) {
       await back.locator('[data-action="enter"]').press("Enter", { timeout: 120000 });
       await back.click("#join-form button");
       await noticed(back, "Welcome back, Zed");
+      await tidy(back, "welcome back notice");
       await shot(back, "welcome-back");
       await back.click('#notice-layer [data-action="rejoin-saved"]');
       await back.waitForSelector(".board, .hand, main.final", { timeout: 30000 });
@@ -210,6 +241,7 @@ async function step(page) {
       const back = people[2];
       await back.evaluate(() => window.cutConnections());
       await noticed(back, "You lost the connection.*Rejoin.*Leave game");
+      await tidy(back, "lost connection notice");
       await shot(back, "you-dropped");
       await back.context().close();   // and then the device is gone for good
       await pauseThenAutoPlay("paused-again");
@@ -224,9 +256,11 @@ async function step(page) {
       await other.click("#join-form button");
       await other.waitForSelector('[data-action="who"]', { timeout: 30000 });
       assert.deepEqual(await other.locator('[data-action="who"]').allTextContents(), ["Zed"], "only the missing player's seat is offered");
+      await tidy(other, "Who are you on a tablet");
       await shot(other, "who-are-you");
       await other.click('[data-action="who"]');
       await noticed(host, "Let Zed back in");
+      await tidy(host, "let back in notice");
       await shot(host, "let-back-in");
       assert.equal(await other.locator(".board").count(), 0, "no seat before the host says yes");
       await host.click('[data-action="claim-yes"]');
@@ -241,11 +275,13 @@ async function step(page) {
       const other = people[2];
       await host.click('[data-action="pause"]');
       await host.click('[data-action="players"]');
+      await tidy(host, "players menu");
       await shot(host, "players-menu");
       await host.click('.player-list li:has-text("Zed") [data-action="remove-ask"]');
       await host.click('[data-action="remove-yes"]');
       await noticed(host, "Game paused.*Hattie removed Zed from the game.*Continue.*End game");
       await noticed(phone, "Hattie removed Zed from the game.*Waiting for Hattie to continue or end the game");
+      await tidy(host, "removed notice on a computer"); await tidy(phone, "removed notice on a phone");
       await shot(host, "removed-host");
       await other.waitForSelector(".main-menu .error", { timeout: 20000 });
       assert.match(await other.textContent(".main-menu .error"), /The host removed you from this game. This code won't let you back in/);
@@ -283,6 +319,7 @@ async function step(page) {
   await phone.waitForFunction(() => [...document.querySelectorAll(".votes li.no")].some((item) => item.textContent.includes("Hattie")), null, { timeout: 15000 });
   assert.equal(await phone.locator('[data-action="again"]').count(), 0);
   assert.equal(await phone.locator(".votes li").count(), 2, "the removed player has no vote");
+  await tidy(phone, "final scores with votes on a phone"); await tidy(host, "final scores with votes on a computer");
   await shot(phone, "rematch-votes");
   // The host takes everyone back to the lobby for another game.
   await host.click('[data-action="again"]');
@@ -294,6 +331,7 @@ async function step(page) {
   for (const page of [host, phone]) await page.waitForSelector("button.card.pick", { timeout: 60000 });
   await phone.click('[data-action="pause"]');
   await phone.click('[data-action="leave-ask"]');
+  await tidy(phone, "leave question on a phone");
   await shot(phone, "leave-ask");
   await phone.click('.sheet [data-action="quit"]');
   await phone.waitForSelector(".main-menu", { timeout: 20000 });
