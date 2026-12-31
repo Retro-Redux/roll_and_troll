@@ -2,17 +2,22 @@ import { portrait } from "./portraits.js";
 
 // The flat board: every space the same size, seen from straight above, with pieces drawn to scale.
 const CELL = 100;
-export const COLS = 13;
-export const ROWS = 5;
+// The track is the rim of a grid, 32 spaces around. Wide for most screens; an upright phone gets a
+// tall grid with the same number of spaces, so each space is big enough to read and to tap.
+const SHAPES = { wide: [13, 5], tall: [8, 10] };
+export let COLS = 13;
+export let ROWS = 5;
+export function setBoardShape(name) { [COLS, ROWS] = SHAPES[name] ?? SHAPES.wide; }
 export const PLAYER_COLORS = ["#ff3d7f", "#19b5fe", "#ffc914", "#3ecf6e", "#a45cff", "#ff8a1f"];
 const SPACE_COLORS = ["#ff5fa2", "#ffd23f", "#4cd187", "#4aa8ff", "#ff9140"];
 
-/** Grid cell for a track position. 0 is Start, `length` is the finish. */
+/** Grid cell for a track position. 0 is Start, `length` is the finish. Clockwise from the top left corner. */
 export function cellOf(position) {
-  if (position <= 12) return [position, 0];
-  if (position <= 15) return [12, position - 12];
-  if (position <= 28) return [12 - (position - 16), 4];
-  return [0, 4 - (position - 28)];
+  const right = COLS - 1, bottom = ROWS - 1;
+  if (position <= right) return [position, 0];
+  if (position < right + bottom) return [right, position - right];
+  if (position <= 2 * right + bottom) return [right - (position - right - bottom), bottom];
+  return [0, bottom - (position - 2 * right - bottom)];
 }
 
 function centre(position) {
@@ -46,7 +51,7 @@ export function boardSvg(race) {
         <text class="tile-mark ${name}" x="${x + 50}" y="${y + 92}">${name.toUpperCase()}</text>`;
     }
   }
-  return `<svg class="board" viewBox="0 0 ${COLS * CELL} ${ROWS * CELL}" role="group" aria-label="Race track. Choose a racer to read its card.">
+  return `<svg class="board${ROWS > COLS ? " tall" : ""}" viewBox="0 0 ${COLS * CELL} ${ROWS * CELL}" role="group" aria-label="Race track. Choose a racer to read its card.">
     <defs><clipPath id="token-circle"><circle r="44"/></clipPath><clipPath id="space-art"><rect width="90" height="90" rx="11"/></clipPath></defs>
     <rect class="board-base" x="0" y="0" width="${COLS * CELL}" height="${ROWS * CELL}" rx="26"/>
     <rect class="infield" x="${CELL + 6}" y="${CELL + 6}" width="${(COLS - 2) * CELL - 12}" height="${(ROWS - 2) * CELL - 12}" rx="20"/>
@@ -74,7 +79,7 @@ function tileLayer(race, tiles, wildcardWaiting) {
     // The first racer to move past this space turns over the surprise card.
     const [cx, cy] = centre(race.wildcardAfter);
     const free = !tiles[race.wildcardAfter];
-    marks += `${free ? icon("wildcard", cx, cy + 2, 78) : icon("wildcard", cx + 26, cy - 24, 44)}<g class="wildcard-mark" transform="translate(${cx} ${cy + 50})"><rect x="-46" y="-13" width="92" height="26" rx="13"/><text y="6">WILDCARD</text></g>`;
+    marks += `${free ? icon("wildcard", cx, cy + 2, 78) : icon("wildcard", cx + 26, cy - 24, 44)}<g class="wildcard-mark" transform="translate(${cx} ${cy + 50})"><rect x="-46" y="-13" width="92" height="26" rx="13"/><text y="6">SURPRISE</text></g>`;
   }
   return marks;
 }
@@ -155,6 +160,8 @@ export function drawPieces(svg, racers, lineup, length, highlight, roll = null, 
   const placed = layoutPieces(racers, length, beast);
   for (const racer of racers) {
     let piece = layer.querySelector(`[data-idx="${racer.idx}"]`);
+    // Costume Change puts a different racer on the same piece: draw it afresh with the new face.
+    if (piece && piece.dataset.face !== racer.card) { piece.remove(); piece = null; }
     if (!piece) {
       const seat = lineup.find((entry) => entry.idx === racer.idx);
       const colour = PLAYER_COLORS[seat?.player ?? 0];
@@ -164,6 +171,7 @@ export function drawPieces(svg, racers, lineup, length, highlight, roll = null, 
       piece.setAttribute("tabindex", "0");
       piece.setAttribute("role", "button");
       piece.dataset.idx = racer.idx;
+      piece.dataset.face = racer.card;
       // The body is what tumbles and flies; the piece itself only travels from space to space.
       // A racer running as a beast wears the beast's face and a spiky ring in its own player colour.
       // Whoever has the steed rides it: the pig sits under the token, which moves up onto its back.

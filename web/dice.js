@@ -11,6 +11,7 @@ const LAYOUTS = [[], [[50, 50]], [[28, 28], [72, 72]], [[28, 28], [50, 50], [72,
 const TINTS = ["#ff8fb3", "#75cbff", "#ffdc55", "#7ae29d", "#cca1ff", "#ffae63"];
 const RINGS = ["#ff1881", "#ff8211", "#ffdf20", "#70da3b", "#00d6ed", "#ac5bfa", "#ff1881"];
 const INK = "#1b1b2f";
+const NUMERALS = '"Troll Display", sans-serif';
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 
 let numbers = false;
@@ -74,7 +75,7 @@ function paintAssets(shell, art) {
       const ctx = face.getContext("2d");
       ctx.drawImage(blank, 0, 0);
       if (asNumber) {
-        ctx.font = "900 274px Georgia, serif";
+        ctx.font = `900 274px ${NUMERALS}`;
         ctx.lineWidth = 10;
         ctx.lineJoin = "round";
         ctx.strokeStyle = "#171327";
@@ -97,6 +98,8 @@ function paintAssets(shell, art) {
 
 /** Resolves once the dice art is ready to draw. A failed download leaves dice blank but never blocks play. */
 export const diceReady = Promise.all(["shell", "pip", 1, 2, 3, 4, 5, 6].map((name) => load(`assets/dice/${typeof name === "number" ? `die-${name}` : name}.webp`)))
+  // The numerals use the game's own heading font, so it has to be loaded before the faces are painted.
+  .then((images) => document.fonts.load(`900 40px ${NUMERALS}`).then(() => images, () => images))
   .then(([shell, pipArt, ...art]) => { pip = pipArt; paintAssets(shell, art); repaintDice(); return true; })
   .catch(() => false);
 
@@ -121,7 +124,7 @@ function drawDie(canvas, style, t, value, landing, sequence, beats) {
     ctx.save(); ctx.beginPath(); ctx.arc(x, y, width * 0.467, 0, tau); ctx.clip();
     ctx.drawImage(pip, x - width / 2, y - width / 2, width, width); ctx.restore();
   };
-  const numeral = (shown, x, y, size) => { ctx.fillStyle = INK; ctx.font = `bold ${size}px Georgia`; centreNumber(ctx, shown, x, y); };
+  const numeral = (shown, x, y, size) => { ctx.fillStyle = INK; ctx.font = `bold ${size}px ${NUMERALS}`; centreNumber(ctx, shown, x, y); };
   if (value == null) blank();
   else if (t >= 1) {
     centre(0, 1 + [0.3, 0.14, 0.08, 0.04, 0.08, 0.2][style] * (1 - landing) ** 2);

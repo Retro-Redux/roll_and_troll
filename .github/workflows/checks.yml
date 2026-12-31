@@ -15,6 +15,14 @@ jobs:
       - uses: astral-sh/setup-uv@v5
       - run: cd server && uv run --extra dev pytest -q
 
+  # The rule tests of the engine we started from, fetched at a fixed commit and run against our copy.
+  upstream-rules:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: tools/upstream_rule_tests.sh
+
   # Cards, portraits and hover loops in real browsers, against the running game.
   portraits:
     runs-on: ubuntu-latest
@@ -37,6 +45,10 @@ jobs:
           for i in $(seq 1 60); do curl -fs http://localhost:8000/api/cast > /dev/null && break; sleep 1; done
       - run: node tools/test_portraits.cjs http://localhost:8000 ${{ matrix.browser }}
       - run: node tools/test_dice.cjs http://localhost:8000 ${{ matrix.browser }}
+      - run: node tools/test_manual.cjs http://localhost:8000 ${{ matrix.browser }}
+      - run: node tools/test_small_screens.cjs http://localhost:8000 ${{ matrix.browser }}
+      - run: node tools/test_fonts.cjs http://localhost:8000 ${{ matrix.browser }}
+      - run: node tools/test_stage.cjs http://localhost:8000 ${{ matrix.browser }}
       # Friends on their own devices: three browser windows play one match through a room code.
       - run: npm install --no-save peer
       - name: Start the local server that introduces the windows to each other
@@ -51,3 +63,4 @@ jobs:
           BEAST=1 TRIPS=1 FIRST=hog_knight PYTHONPATH=../tools uv run uvicorn scene_server:app --port 8001 &
           for i in $(seq 1 60); do curl -fs http://localhost:8001/api/cast > /dev/null && break; sleep 1; done
       - run: node tools/test_mishaps.cjs http://localhost:8001 ${{ matrix.browser }}
+      - run: node tools/test_stage.cjs http://localhost:8001 ${{ matrix.browser }} beast

@@ -54,7 +54,12 @@ class MushGlobsterMashAbility(Ability):
         ):
             return "skip_trigger"
 
+        if not engine.state.has_racers_to_draw():
+            engine.log_info(f"{owner.repr} has no racer card left to draw.")
+            return "skip_trigger"
         (drawn,) = engine.draw_racers(k=1)
+        # The card stays with Mush, so it is never drawn a second time.
+        engine.state.remove_racers([drawn.racer_name])
         granted = engine.instantiate_racer_abilities(drawn.racer_name)
         self.copied_racers.append(drawn.racer_name)
         engine.log_info(

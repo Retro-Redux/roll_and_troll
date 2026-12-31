@@ -10,7 +10,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from derby.cast import CAST
-from derby.match import Match, wildcard_list
+from derby.match import STALL_ROUNDS, STALL_ROUNDS_RANGE, Match, wildcard_list
 
 WEB_ROOT = Path(__file__).resolve().parents[3] / "web"
 IDLE_SECONDS = 2 * 60 * 60
@@ -26,6 +26,7 @@ class NewMatch(BaseModel):
     draft: bool = False
     racers: Literal["base", "second", "both"] = "base"
     tracks: Literal["base", "second", "both"] = "base"
+    rounds: int = Field(default=STALL_ROUNDS, ge=STALL_ROUNDS_RANGE[0], le=STALL_ROUNDS_RANGE[1])
 
 
 class Action(BaseModel):
@@ -64,7 +65,8 @@ def wildcards() -> list[dict[str, str]]:
 def new_match(body: NewMatch) -> dict[str, Any]:
     _sweep()
     match = Match(body.name.strip(), body.opponents, draft=body.draft, cpu_delay=0.7 if body.draft else 0.0,
-                  racers=body.racers, tracks=body.tracks, friends=[name.strip()[:24] for name in body.friends])
+                  racers=body.racers, tracks=body.tracks, stall_rounds=body.rounds,
+                  friends=[name.strip()[:24] for name in body.friends])
     matches[match.id] = match
     match.start()
     return match.view()

@@ -133,8 +133,8 @@ def test_racer_choice_decides_who_is_dealt():
 def test_track_choice_decides_where_races_run():
     titles = {tracks: [race["title"] for race in LocalMatch("Tester", 2, 1, tracks=tracks).races]
               for tracks in ("base", "second", "both")}
-    assert titles["base"] == ["Sunny Sprint", "Sunny Sprint", "Tangle Trail", "Tangle Trail"]
-    assert titles["second"] == ["Wildcard Way", "Wildcard Way", "Portal Parade", "Portal Parade"]
+    assert titles["base"] == ["Sunny Sprint", "Tangle Trail", "Sunny Sprint", "Tangle Trail"]
+    assert titles["second"] == ["Wildcard Way", "Portal Parade", "Wildcard Way", "Portal Parade"]
     assert titles["both"] == ["Sunny Sprint", "Tangle Trail", "Wildcard Way", "Portal Parade"]
 
 

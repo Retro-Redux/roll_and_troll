@@ -1,8 +1,11 @@
 :root {
   --ink: #1b1b2f; --cream: #fff7e0; --paper: #fffdf5; --purple: #2b1a55; --pink: #ff3d7f; --orange: #ff8a1f;
   --yellow: #ffc914; --green: #3ecf6e; --blue: #19b5fe;
-  --display: "Cooper Black", "Bookman Old Style", "Rockwell Extra Bold", Georgia, serif;
-  font-family: "Trebuchet MS", "Segoe UI", system-ui, sans-serif; color: var(--ink);
+  /* Every font ships with the game (assets/fonts); nothing is taken from the device, so every screen shows the same
+     lettering. The generic name at the end is only what shows if a font file fails to arrive. server/tests/test_fonts.py keeps it so. */
+  --display: "Troll Display", sans-serif;
+  --body: "Troll Text", sans-serif;
+  font-family: var(--body); color: var(--ink);
 }
 * { box-sizing: border-box; }
 body { margin: 0; min-height: 100vh; background: var(--purple); }
@@ -11,7 +14,7 @@ button { cursor: pointer; }
 h1, h2, p { margin: 0; }
 
 /* Shared pieces */
-.big-button { min-height: 56px; padding: 0 34px; border: 4px solid var(--ink); border-radius: 999px; background: var(--pink); color: #fff; font-family: var(--display); font-size: 1.35rem; box-shadow: 0 6px 0 var(--ink); transition: transform .08s, box-shadow .08s; }
+.big-button { min-height: 56px; padding: 0 34px; border: 4px solid var(--ink); border-radius: 999px; background: var(--pink); color: #fff; font-family: var(--display); font-size: 1.8rem; line-height: 1; box-shadow: 0 6px 0 var(--ink); transition: transform .08s, box-shadow .08s; }
 .big-button:hover { background: #ff5b93; }
 .big-button:active { transform: translateY(5px); box-shadow: 0 1px 0 var(--ink); }
 .chip-button { color: var(--ink); min-height: 36px; padding: 0 14px; border: 3px solid var(--ink); border-radius: 999px; background: var(--cream); font-weight: 700; font-size: .85rem; }
@@ -39,7 +42,9 @@ h1, h2, p { margin: 0; }
 
 /* Top bar and pages */
 .topbar { display: flex; min-height: 58px; padding: 8px 18px; gap: 16px; align-items: center; justify-content: space-between; color: #fff; background: var(--ink); }
-.wordmark { font-family: var(--display); font-size: 1.25rem; color: var(--yellow); }
+.wordmark { display: flex; flex: none; font-family: var(--display); font-size: 1.25rem; color: var(--yellow); }
+.wordmark img { display: block; height: 48px; width: auto; margin: -3px 0; }
+.help-button b { display: none; }
 .race-pips { display: flex; gap: 6px; }
 .race-pips i { display: grid; width: 30px; height: 30px; place-items: center; border: 2px solid #fff6; border-radius: 50%; font-style: normal; font-weight: 800; font-size: .8rem; }
 .race-pips .now { background: var(--yellow); color: var(--ink); border-color: var(--yellow); }
@@ -74,7 +79,7 @@ h1, h2, p { margin: 0; }
 .card-name, .card-power { font: 6cqw/1 Shrikhand, var(--display); white-space: nowrap; }
 .card-name { left: 13%; width: 74%; top: 59.7%; height: 9.3%; font-size: 10cqw; padding-top: 1%; }
 .card-power { top: 72.6%; height: 5%; color: #782041; font-size: 6.4cqw; }
-.card-text { left: 8.5%; width: 83%; top: 77.6%; height: 16.4%; font: bold 6cqw/1.1 Arial, sans-serif; text-wrap: balance; }
+.card-text { left: 8.5%; width: 83%; top: 77.6%; height: 16.4%; font: 700 6cqw/1.1 var(--body); text-wrap: balance; }
 .card-badge { z-index: 1; position: absolute; top: 34%; left: 50%; padding: 4px 12px; border: 3px solid var(--ink); border-radius: 8px; background: var(--ink); color: #fff; font-size: .72rem; font-weight: 800; white-space: nowrap; transform: translate(-50%, -50%) rotate(-8deg); }
 .card.spent { filter: grayscale(1); opacity: .6; }
 button.card { transition: transform .15s, box-shadow .15s; }
@@ -87,13 +92,13 @@ button.card:hover, button.card:focus-visible { transform: translateY(-10px) rota
 .board-base { fill: var(--ink); }
 .infield { fill: var(--cream); }
 .space { stroke: var(--ink); stroke-width: 4; }
-.space-num { fill: #1b1b2f99; font: 800 16px "Trebuchet MS", sans-serif; }
-.tile-mark { fill: #fff; stroke: var(--ink); stroke-width: 5; paint-order: stroke fill; text-anchor: middle; font: 900 24px "Trebuchet MS", sans-serif; }
+.space-num { fill: #1b1b2f99; font: 800 16px var(--body); }
+.tile-mark { fill: #fff; stroke: var(--ink); stroke-width: 5; paint-order: stroke fill; text-anchor: middle; font: 900 24px var(--body); }
 .tile-mark.start { fill: var(--ink); stroke: none; font-size: 19px; }
 .tile-mark.finish { stroke: none; fill: var(--yellow); font-size: 17px; }
-.tile-sub { fill: var(--ink); text-anchor: middle; font: 800 13px "Trebuchet MS", sans-serif; }
+.tile-sub { fill: var(--ink); text-anchor: middle; font: 800 13px var(--body); }
 .tile-star { fill: var(--yellow); stroke: var(--ink); stroke-width: 4; }
-.tile-num { fill: var(--ink); text-anchor: middle; font: 900 20px "Trebuchet MS", sans-serif; }
+.tile-num { fill: var(--ink); text-anchor: middle; font: 900 20px var(--body); }
 .piece, .beast-piece { transition: transform .15s linear; }
 .piece.gone { display: none; }
 .piece-ring { stroke: var(--ink); stroke-width: 5; }
@@ -106,7 +111,7 @@ button.card:hover, button.card:focus-visible { transform: translateY(-10px) rota
 .piece.tripped .piece-x { display: inline; }
 .piece-x path { fill: none; stroke-linecap: round; stroke: var(--ink); stroke-width: 24; }
 .piece-x path + path { stroke: #ff2d3d; stroke-width: 14; }
-.piece-flag { fill: #fff; stroke: var(--ink); stroke-width: 5; paint-order: stroke fill; text-anchor: middle; font: 900 26px "Trebuchet MS", sans-serif; }
+.piece-flag { fill: #fff; stroke: var(--ink); stroke-width: 5; paint-order: stroke fill; text-anchor: middle; font: 900 26px var(--body); }
 .infield-ui { position: absolute; left: 9%; right: 9%; top: 23%; bottom: 23%; display: grid; grid-template-rows: auto 1fr; gap: 6px; }
 .infield-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .infield-head h2 { font-family: var(--display); font-size: clamp(1rem, 2vw, 1.6rem); }
@@ -121,9 +126,9 @@ button.card:hover, button.card:focus-visible { transform: translateY(-10px) rota
 @keyframes land { 0% { transform: scale(1.3); } }
 .prompt { display: flex; flex: 1; min-width: 0; max-height: 100%; overflow-y: auto; flex-wrap: wrap; gap: 10px 16px; align-items: center; }
 .status { flex: 1 1 220px; font-size: clamp(.8rem, 1.3vw, 1.05rem); font-weight: 700; line-height: 1.35; }
-.status.power { color: #7a1fd1; } .status.trip { color: #b3123f; } .status.finish { color: #0a7d3c; }
+.status.countdown { color: #b3123f; font-weight: 800; } .status.power { color: #7a1fd1; } .status.trip { color: #b3123f; } .status.finish { color: #0a7d3c; }
 .choices { display: flex; gap: 8px; flex-wrap: wrap; }
-.choice { display: inline-flex; min-height: 42px; padding: 4px 14px; gap: 8px; align-items: center; border: 3px solid var(--ink); border-radius: 999px; background: var(--yellow); font-weight: 800; }
+.choice { display: inline-flex; min-width: 5.4em; min-height: 46px; padding: 4px 18px; gap: 8px; align-items: center; justify-content: center; border: 3px solid var(--ink); border-radius: 999px; background: var(--yellow); font-weight: 800; }
 .choice .portrait { width: 30px; height: 30px; }
 .choice:hover { background: #ffe066; }
 .results { display: grid; flex: 1 1 100%; margin: 0; padding: 0; gap: 2px 18px; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); list-style: none; font-size: .85rem; }
@@ -148,7 +153,7 @@ button.card:hover, button.card:focus-visible { transform: translateY(-10px) rota
 
 /* Turn feedback: the landing space, the number above the racer, the acting card */
 .space.target { stroke: #fff; stroke-width: 8; filter: brightness(1.25); }
-.piece-roll { fill: var(--yellow); stroke: var(--ink); stroke-width: 7; paint-order: stroke fill; text-anchor: middle; font: 900 40px "Trebuchet MS", sans-serif; }
+.piece-roll { fill: var(--yellow); stroke: var(--ink); stroke-width: 7; paint-order: stroke fill; text-anchor: middle; font: 900 40px var(--body); }
 .seat.active { background: var(--yellow); box-shadow: 0 4px 0 var(--ink); }
 .seat.pulse { animation: pulse .5s ease-out; }
 @keyframes pulse { 30% { transform: scale(1.06); background: #e9d5ff; } }
@@ -215,14 +220,17 @@ button.card:hover, button.card:focus-visible { transform: translateY(-10px) rota
 @keyframes loading-pulse { 50% { opacity: 0.35; } }
 
 /* Title screen */
-@font-face { font-family: "Shrikhand"; src: url("assets/fonts/shrikhand.woff2") format("woff2"); font-display: swap; }
-@font-face { font-family: "Monoton"; src: url("assets/fonts/monoton.woff2") format("woff2"); font-display: swap; }
-@font-face { font-family: "Bungee Shade"; src: url("assets/fonts/bungee-shade.woff2") format("woff2"); font-display: swap; }
-@font-face { font-family: "Righteous"; src: url("assets/fonts/righteous.woff2") format("woff2"); font-display: swap; }
-@font-face { font-family: "Lobster"; src: url("assets/fonts/lobster.woff2") format("woff2"); font-display: swap; }
-@font-face { font-family: "Rye"; src: url("assets/fonts/rye.woff2") format("woff2"); font-display: swap; }
-@font-face { font-family: "Modak"; src: url("assets/fonts/modak.woff2") format("woff2"); font-display: swap; }
-@font-face { font-family: "Fascinate"; src: url("assets/fonts/fascinate.woff2") format("woff2"); font-display: swap; }
+/* Fredoka Bold for headings and buttons at every weight asked for; Nunito for everything else. Both SIL OFL 1.1. */
+@font-face { font-family: "Troll Display"; src: url("assets/fonts/fredoka-bold.woff2") format("woff2"); font-weight: 1 1000; font-display: block; }
+@font-face { font-family: "Troll Text"; src: url("assets/fonts/nunito.woff2") format("woff2"); font-weight: 200 1000; font-display: block; }
+@font-face { font-family: "Shrikhand"; src: url("assets/fonts/shrikhand.woff2") format("woff2"); font-display: block; }
+@font-face { font-family: "Monoton"; src: url("assets/fonts/monoton.woff2") format("woff2"); font-display: block; }
+@font-face { font-family: "Bungee Shade"; src: url("assets/fonts/bungee-shade.woff2") format("woff2"); font-display: block; }
+@font-face { font-family: "Righteous"; src: url("assets/fonts/righteous.woff2") format("woff2"); font-display: block; }
+@font-face { font-family: "Lobster"; src: url("assets/fonts/lobster.woff2") format("woff2"); font-display: block; }
+@font-face { font-family: "Rye"; src: url("assets/fonts/rye.woff2") format("woff2"); font-display: block; }
+@font-face { font-family: "Modak"; src: url("assets/fonts/modak.woff2") format("woff2"); font-display: block; }
+@font-face { font-family: "Fascinate"; src: url("assets/fonts/fascinate.woff2") format("woff2"); font-display: block; }
 .title-screen { place-items: center; gap: 18px; color: #fff; text-align: center; }
 .title-screen h1 { margin: 0; }
 .title-word { padding: 0 .1em; border: 0; background: none; color: #fff; cursor: pointer; font-family: var(--display); font-size: clamp(3.5rem, 13vw, 9rem); font-weight: 400; line-height: 1.1; -webkit-text-stroke: 4px var(--ink); paint-order: stroke fill; text-shadow: 0 9px 0 var(--ink); white-space: nowrap; }
@@ -311,7 +319,7 @@ button.card:hover, button.card:focus-visible { transform: translateY(-10px) rota
 .tile-portal.inner { fill: #a45cff; stroke: var(--ink); stroke-width: 3; }
 .tile-num.portal { fill: #fff; }
 .wildcard-mark rect { fill: var(--ink); stroke: #fff; stroke-width: 3; }
-.wildcard-mark text { fill: var(--yellow); text-anchor: middle; font: 900 13px "Trebuchet MS", sans-serif; letter-spacing: .5px; }
+.wildcard-mark text { fill: var(--yellow); text-anchor: middle; font: 900 13px var(--body); letter-spacing: .5px; }
 /* Beasts. The loose beast is a piece of its own with a spiky black ring; a racer running as a beast shows the
    beast's face inside a spiky ring of its own player colour. */
 .beast-piece { pointer-events: none; }
@@ -326,7 +334,7 @@ button.card:hover, button.card:focus-visible { transform: translateY(-10px) rota
 .piece.beast .portrait { display: none; }
 .piece.beast.active .piece-jag { stroke: #fff; stroke-width: 7; }
 .board .piece.beast:focus-visible .piece-jag { stroke: #fff; stroke-width: 9; }
-.shout { fill: var(--yellow); stroke: var(--ink); stroke-width: 9; paint-order: stroke fill; stroke-linejoin: round; text-anchor: middle; font: 900 46px "Trebuchet MS", sans-serif; letter-spacing: 1px; }
+.shout { fill: var(--yellow); stroke: var(--ink); stroke-width: 9; paint-order: stroke fill; stroke-linejoin: round; text-anchor: middle; font: 900 46px var(--body); letter-spacing: 1px; }
 @media (prefers-reduced-motion: reduce) { .beast-piece .piece-body { animation: none; } }
 /* The steed's rider sits up on the pig's back and bobs along. */
 .piece .steed-badge { display: none; pointer-events: none; }
@@ -348,7 +356,7 @@ button.card:hover, button.card:focus-visible { transform: translateY(-10px) rota
 .menu-logo img { display: block; width: min(600px, 86vw); height: auto; margin: 0 auto; filter: drop-shadow(0 8px 0 #0005); }
 .chip { position: relative; display: inline-grid; place-items: center; width: clamp(38px, 4.6vw, 62px); aspect-ratio: 1; container-type: inline-size; vertical-align: middle; }
 .chip img { width: 100%; height: 100%; }
-.chip b { position: absolute; left: 0; right: 0; top: 41%; translate: 0 -50%; text-align: center; color: var(--ink); font: 900 34cqw/1 "Trebuchet MS", sans-serif; }
+.chip b { position: absolute; left: 0; right: 0; top: 41%; translate: 0 -50%; text-align: center; color: var(--ink); font: 900 34cqw/1 var(--body); }
 .chip-silver b { top: 44%; }
 .chip-bonus b { top: 53%; color: #fff; -webkit-text-stroke: 1px var(--ink); paint-order: stroke fill; }
 .rewards { display: flex; gap: 6px; }
@@ -363,15 +371,17 @@ button.card:hover, button.card:focus-visible { transform: translateY(-10px) rota
 /* The scenery is painted along the bottom of each backdrop; the top stays dark so the board reads clearly. */
 .race { min-height: calc(100vh - 58px); background: var(--purple) center bottom / cover no-repeat; }
 .wildcard-show { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; padding: 16px; background: #1b1b2fcc; perspective: 1600px; animation: wild-dim .3s ease-out; }
-.wild-card { position: relative; width: min(900px, 94vw, 125vh); aspect-ratio: 7 / 5; container-type: inline-size; transform-style: preserve-3d; animation: wild-flip 1.1s cubic-bezier(.3, 1.2, .5, 1) both; filter: drop-shadow(0 14px 0 #0007); }
-.wild-face { position: absolute; inset: 0; border-radius: 3.2cqw; overflow: hidden; backface-visibility: hidden; }
+.wild-card { position: relative; width: min(900px, 94vw, 125vh); aspect-ratio: 7 / 5; container-type: inline-size; transform-style: preserve-3d; animation: wild-flip 1.1s cubic-bezier(.3, 1.2, .5, 1) both; }
+/* The shadow sits on the faces: a filter on the card would flatten it, and the back would never show. */
+.wild-face { position: absolute; inset: 0; border-radius: 3.2cqw; overflow: hidden; backface-visibility: hidden; box-shadow: 0 14px 0 #0007; }
 .wild-back { background: url("assets/cards/wildcard-back.webp") center / cover; transform: rotateY(180deg); }
 .wild-front { background: var(--ink); }
 .wild-art { position: absolute; left: 7.14%; top: 10%; width: 57.2%; aspect-ratio: 1; }
+.wild-frame-box { display: contents; }
 .wild-frame { position: absolute; inset: 0; width: 100%; height: 100%; }
 .wild-title, .wild-rule { position: absolute; display: grid; place-items: center; overflow: hidden; color: #120c0a; text-align: center; }
 .wild-title { left: 71.4%; width: 18.6%; top: 11%; height: 10.8%; font: 2.7cqw/1 Shrikhand, var(--display); white-space: nowrap; }
-.wild-rule { left: 69.2%; width: 23%; top: 30%; height: 55.5%; font: bold 2.35cqw/1.22 Arial, sans-serif; text-wrap: balance; }
+.wild-rule { left: 69.2%; width: 23%; top: 30%; height: 55.5%; font: 800 2.35cqw/1.22 var(--body); text-wrap: balance; }
 @keyframes wild-flip { from { transform: rotateY(180deg) scale(.55); } 45% { transform: rotateY(180deg) scale(1); } to { transform: rotateY(0) scale(1); } }
 @keyframes wild-dim { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .wild-card, .wildcard-show { animation: none; } }
@@ -424,7 +434,7 @@ button.tray-die:disabled { cursor: default; opacity: .6; }
 .tray-name { display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: .8rem; font-weight: 800; line-height: 1.1; text-align: center; }
 .tray-name .portrait { width: 30px; height: 30px; border-radius: 50%; }
 .tray-tag { padding: 1px 8px; border-radius: 999px; background: var(--ink); color: #fff; font-size: .72rem; font-weight: 800; letter-spacing: .03em; text-transform: uppercase; }
-.tray[data-kind="showdown"] .tray-die, .tray[data-kind="each"] .tray-die { width: clamp(64px, 11vw, 104px); }
+.tray[data-kind="showdown"] .tray-die, .tray[data-kind="each"] .tray-die, .tray[data-kind="guess"] .tray-die { width: clamp(64px, 11vw, 104px); }
 
 /* A racer's card, opened from the board. */
 .board .space, .board .piece { cursor: pointer; }
@@ -513,8 +523,8 @@ button.tray-die:disabled { cursor: default; opacity: .6; }
 .final .breakdown .total { padding: .2em; font-size: 1.85em; }
 .final .breakdown tbody th i { width: .85em; height: .85em; margin-right: .4em; }
 .final .menu-panel .hint { font-size: .85em; }
-.final .menu-panel .big-button { min-height: 2.55em; padding: 0 1.8em; font-size: 1.36em; }
-.final .menu-panel .chip-button { padding: 0 1.15em; font-size: 1em; }
+.final .menu-panel .big-button { min-height: 2.1em; padding: 0 1.3em; font-size: 1.75em; }
+.final .menu-panel .chip-button { min-height: 2.6em; padding: 0 1.3em; font-size: 1.25em; }
 .final .menu-panel .menu-row { gap: 1em; }
 @media (max-width: 1240px) { .final .menu-panel.wide { width: 95vw; padding: 1em; } .final .breakdown td .portrait { width: 2.5em; height: 2.5em; } }
 @media (min-width: 951px) and (max-height: 785px) {
@@ -530,12 +540,19 @@ button.tray-die:disabled { cursor: default; opacity: .6; }
   .final .menu-title { gap: 5px; }
   .final .menu-title p { font-size: 12px; }
   .final .menu-title h1.title-word { font-size: clamp(28px, 9vw, 58px); }
-  .final .menu-panel.wide { width: 96vw; padding: 12px; overflow: visible; }
-  .final .breakdown { display: block; min-width: 0; overflow: auto; }
-  .final .breakdown thead, .final .breakdown tbody { display: table; table-layout: fixed; width: 980px; }
-  .final .breakdown :is(th, td):first-child { width: 135px; }
-  .final .breakdown :is(th, td):last-child { width: 76px; }
-  .final .menu-panel .menu-row { font-size: 12px; }
+  .final .menu-panel.wide { width: min(96vw, 760px); padding: 12px; overflow: visible; }
+  /* One block per player instead of a table wider than the screen: name and total on top, the races beneath. */
+  .final .breakdown, .final .breakdown tbody { display: block; width: auto; }
+  .final .breakdown thead { display: none; }
+  .final .breakdown tbody tr { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px 10px; align-items: start; padding: 10px 8px; border-bottom: 2px solid #1b1b2f22; }
+  .final .breakdown tbody :is(th, td) { padding: 0; border: 0; }
+  .final .breakdown tbody th { grid-column: 1 / 4; align-self: center; max-width: none; padding-left: 1.6em; font-size: 1.25em; }
+  .final .breakdown tbody td.total { grid-column: 4; grid-row: 1; padding: 0 .2em; }
+  .final .breakdown td:not(.total) { display: block; min-width: 0; }
+  .final .breakdown td:not(.total)::before { content: attr(data-race); display: block; margin-bottom: 3px; font-size: .78em; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; opacity: .7; }
+  .final .breakdown td span, .final .breakdown td small { white-space: normal; overflow-wrap: anywhere; }
+  .final .menu-panel .menu-row { font-size: 15px; gap: 12px; }
+  .final .menu-panel .menu-row > * { flex: 1 1 auto; max-width: 20em; }
 }
 /* A shared win: every tied winner's row is marked, and the longer heading is set smaller so it fits. */
 .final .breakdown tr.winner { background: #ffc91433; }
@@ -549,6 +566,289 @@ button.tray-die:disabled { cursor: default; opacity: .6; }
 .volume { display: flex; align-items: center; gap: 8px; font-size: .85rem; font-weight: 700; }
 .volume input { width: 130px; height: 24px; accent-color: var(--pink); cursor: pointer; }
 .volume output { min-width: 2.2em; text-align: right; font-variant-numeric: tabular-nums; opacity: .75; }
+
+/* A surprise card that asks a question: the card stays up, with the racers to choose between as full cards. */
+.wild-choice { position: fixed; inset: 0; z-index: 40; display: grid; place-items: safe center; padding: 16px; overflow: auto; background: #1b1b2fcc; animation: wild-dim .3s ease-out; }
+.wild-choice-box { display: grid; gap: clamp(10px, 2vh, 20px); width: min(820px, 96vw); padding: clamp(14px, 2.4vw, 26px); border: 4px solid #fff7e0; border-radius: 26px; background: var(--ink); color: #fff; box-shadow: 0 10px 0 #0008; }
+.wild-choice header { display: flex; gap: 16px; align-items: center; }
+.wild-choice header img { flex: none; width: clamp(72px, 12vw, 128px); aspect-ratio: 1; border: 3px solid #fff7e0; border-radius: 14px; }
+.wild-choice header small, .wild-option small { color: var(--yellow); font-weight: 800; text-transform: uppercase; letter-spacing: 1.5px; font-size: .75rem; }
+.wild-choice h2 { margin: 2px 0 6px; font: clamp(1.5rem, 3.4vw, 2.4rem)/1 Shrikhand, var(--display); }
+.wild-choice header p { margin: 0; font-size: clamp(.85rem, 1.5vw, 1.05rem); line-height: 1.35; }
+.wild-options { display: grid; grid-template-columns: 1fr auto 1fr; gap: clamp(8px, 2vw, 22px); align-items: center; justify-items: center; }
+.wild-option { display: grid; gap: 8px; justify-items: center; width: min(100%, 250px, 34vh); }
+.wild-option .card { cursor: pointer; transition: transform .15s; }
+.wild-option .card:hover, .wild-option .card:focus-visible { transform: translateY(-6px) rotate(-1deg); }
+.wild-option .big-button { width: 100%; padding-inline: .6em; font-size: clamp(.85rem, 1.6vw, 1.1rem); }
+.wild-or { font: clamp(1.1rem, 2.4vw, 1.8rem) Shrikhand, var(--display); color: var(--yellow); }
+@media (prefers-reduced-motion: reduce) { .wild-choice { animation: none; } .wild-option .card { transition: none; } }
+
+/* --- Phones, tablets and small laptops ---------------------------------------------------------
+   Everything below is inside a size or touch query, so a computer screen looks exactly as before. */
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+/* A second tap right after the first is another tap, never a zoom. */
+button, summary, input, .card, .board .space, .board .piece { touch-action: manipulation; }
+@supports (min-height: 100dvh) { body, .menu { min-height: 100dvh; } .race { min-height: calc(100dvh - 58px); } }
+
+/* Fingers need bigger targets than a mouse pointer does. */
+@media (pointer: coarse) {
+  .chip-button { min-height: 44px; padding: 0 16px; }
+  .link-button { min-height: 44px; padding: 0 10px; }
+  .volume input[type="range"] { min-height: 44px; }
+  .sheet-body a { display: inline-block; padding: 4px 0; }
+  /* A card lifts while it is pressed, and does not stay lifted after the finger has gone. */
+  button.card:hover:not(:active):not(:focus-visible) { transform: none; }
+}
+
+@media (max-width: 600px) {
+  .topbar { padding: 6px 10px; gap: 8px; }
+  .topbar .chip-button { padding: 0 12px; white-space: nowrap; }
+  .wordmark img { height: 46px; margin: 0; }
+  /* How to play becomes a round question mark, which leaves room for the logo. */
+  .help-button { width: 44px; padding: 0 !important; }
+  .help-button span { display: none; }
+  .help-button b { display: inline; font-size: 1.2rem; }
+  .race-pips { gap: 4px; }
+  .race-pips i { width: 28px; height: 28px; }
+  .menu { padding: 20px 10px; gap: 18px; }
+  .menu-panel { padding: 18px 14px; }
+  .page { padding: 16px 10px 48px; }
+  .page-head { margin-bottom: 14px; gap: 12px; }
+  .page-head h2 { font-size: 1.5rem; }
+  /* Two cards across: big enough to read, and a whole hand fits on about one screen. */
+  .card-grid, .card-grid.hand, .card-grid.pool { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .race { padding: 10px 8px 18px !important; gap: 12px; }
+  .console { margin-top: 10px; min-height: 84px; padding: 10px 14px; border-radius: 18px; }
+  #layer { padding: 10px; }
+  .sheet-body { padding: 0 16px 20px; }
+  .sheet.small { padding: 20px 14px; max-height: 100%; overflow-y: auto; }
+  .final .breakdown tbody tr { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .final .breakdown tbody th { grid-column: 1; }
+  .final .breakdown tbody td.total { grid-column: 2; }
+  /* Both buttons share one row and fill it. */
+  .final .menu-panel .menu-row { flex-wrap: nowrap; gap: 10px; }
+  .final .menu-panel .menu-row > * { flex: 1 1 0; white-space: nowrap; }
+  .final .menu-panel .big-button { padding: 0 .5em; font-size: 1.55em; min-height: 2.3em; }
+  .final .menu-panel .chip-button { padding: 0 .5em; font-size: 1.15em; min-height: 3.1em; flex-grow: .8; }
+}
+/* The name gives way before the buttons do. */
+@media (max-width: 380px) { .wordmark img { height: 44px; } }
+
+/* The tall track of an upright phone: the infield is narrow and high, so the title sits over a bigger die. */
+.board-wrap.tall .infield-ui { left: 15.5%; right: 15.5%; top: 12%; bottom: 12%; gap: 10px; container-type: inline-size; }
+.board-wrap.tall .infield-head { flex-direction: column; justify-content: flex-start; gap: 8px; text-align: center; }
+.board-wrap.tall .infield-head { align-items: stretch; }
+.board-wrap.tall .infield-head h2 { font-size: 9.6cqw; line-height: 1.05; white-space: nowrap; }
+.board-wrap.tall .rewards { justify-content: center; }
+.board-wrap.tall .infield-body { justify-content: center; }
+.board-wrap.tall .infield-body .die { width: min(48%, 150px); height: auto; }
+
+/* A phone on its side: the track and the question stay on one screen, with the racers beside them. */
+@media (orientation: landscape) and (max-height: 520px) and (min-width: 600px) {
+  .topbar { min-height: 44px; padding: 4px 14px; }
+  .wordmark img { height: 40px; margin: -2px 0; }
+  .topbar .chip-button { min-height: 36px; }
+  .race-pips i { width: 26px; height: 26px; }
+  .race { min-height: calc(100vh - 44px); grid-template-columns: minmax(0, 1fr) clamp(190px, 27vw, 250px); padding: 8px 10px 12px !important; gap: 10px; }
+  .console { margin-top: 8px; min-height: 64px; padding: 8px 14px; border-radius: 16px; }
+  .console .choice { min-height: 44px; }
+  .side { gap: 8px; }
+  .log { max-height: 120px; }
+  /* The podium keeps its side-by-side layout, sized to the short screen, so Next race is in reach without scrolling. */
+  .wild-choice { padding: 8px; }
+  .podium { inset: 44px 0 0; padding: 6px 0 10px; }
+  .podium-card { width: min(98%, 860px); grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 4px 18px; padding: 8px 14px 14px; }
+  .podium-card h2 { font-size: 26px; }
+  .podium-card .artwork { grid-column: 1; grid-row: 2 / 4; justify-self: center; width: min(100%, 290px); }
+  .podium-card .podium-steps { grid-column: 2; grid-row: 2; }
+  .podium-card button { grid-column: 2; grid-row: 3; }
+  .podium-card .big-button { min-height: 48px; }
+  .stage { max-width: none; margin: 0; }
+  .seat summary { grid-template-columns: 10px 32px minmax(0, 1fr) auto; gap: 6px; padding: 4px 8px; }
+  .seat summary .portrait { width: 32px; height: 32px; }
+  .seat summary span > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #layer { padding: 8px; }
+  .sheet.small { width: min(620px, 100%); max-height: 100%; padding: 12px 18px; gap: 10px; overflow-y: auto; }
+  .sheet.small h2 { font-size: 1.4rem; }
+  .sheet.small .big-button { min-height: 46px; }
+  .page { padding: 12px 14px 40px; }
+  .page-head { margin-bottom: 12px; }
+  .page-head h2 { font-size: 1.4rem; }
+}
+
+/* Upright screens get the tall confetti frame, pinned to the screen and never stretched. Where the screen is not
+   as tall as the frame (tablets), the whole frame is shown at full height. */
+@media (max-aspect-ratio: 4/5) {
+  .final { isolation: isolate; }
+  .final::before { position: fixed; inset: 0; background: url("assets/ui/confetti-tall.webp") center / contain no-repeat; clip-path: none; }
+}
+/* A phone is taller than the frame. The frame is as wide as the screen, its top part hangs from the top edge and its
+   bottom part stands on the bottom edge. They part at a row of the picture that no piece of confetti crosses (905 of 1920). */
+@media (max-aspect-ratio: 9/16) {
+  .final::before, .final::after { content: ""; position: fixed; left: 0; right: 0; inset-block: auto; width: 100%; height: auto; aspect-ratio: 9 / 16;
+    background: url("assets/ui/confetti-tall.webp") center / 100% 100% no-repeat; pointer-events: none; }
+  .final::before { top: 0; clip-path: inset(0 0 52.86% 0); }
+  .final::after { bottom: 0; z-index: -1; clip-path: inset(47.14% 0 0 0); }
+}
+
+/* An upright phone turns over a tall surprise card, as large as the screen allows. One 700 by 980 grid places the
+   picture window, the title ribbon and the rule panel of assets/cards/wildcard-frame-tall.webp. */
+@media (orientation: portrait) and (max-width: 600px) {
+  .wildcard-show { padding: 12px; }
+  .wild-card { width: min(100vw - 24px, (100vh - 24px) * 5 / 7); aspect-ratio: 5 / 7; }
+  @supports (height: 100dvh) { .wild-card { width: min(100vw - 24px, (100dvh - 24px) * 5 / 7); } }
+  .wild-face { border-radius: 4.6cqw; }
+  .wild-back { background-image: url("assets/cards/wildcard-back-tall.webp"); }
+  /* A hair larger than the 424 pixel window, so no seam shows at its edge. */
+  .wild-art { left: 19.43%; top: 10.72%; width: 61.14%; }
+  .wild-title { left: 17%; width: 66%; top: 58.1%; height: 7.3%; font-size: 7cqw; }
+  .wild-rule { left: 11.5%; width: 77%; top: 72%; height: 20.6%; font-size: 5.6cqw; line-height: 1.2; }
+}
+
+/* --- Groovy lettering on eight buttons ----------------------------------------------------------
+   Start, Play, Roll, Get up, Next race, Final scores, Play again and Main menu are pictures of the words (assets/lettering), tinted with the
+   button's text color. The height is set in em, so each still follows its button's font size. */
+.lettering { display: inline-block; flex: none; width: calc(var(--tall, 1.18em) * var(--ratio)); max-width: 100%; height: auto; aspect-ratio: var(--ratio); vertical-align: middle; background: currentColor;
+  -webkit-mask: var(--word) center / contain no-repeat; mask: var(--word) center / contain no-repeat; }
+.spoken { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+button:has(> .lettering) { position: relative; }
+[data-action="roll"] .lettering { --tall: 1.3em; }
+[data-action="continue"] .lettering { --tall: 1.3em; }
+[data-action="start"] .lettering { --tall: 1.3em; }
+.title-prompt .lettering { --tall: 1.5em; }
+.title-prompt:has(> .lettering) { box-sizing: border-box; max-width: calc(100vw - 24px); }
+.final .menu-row button:has(> .lettering) { display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; min-width: 0; }
+.final .menu-panel .chip-button .lettering { --tall: 1.5em; }
+@media (max-width: 600px) {
+  .final .menu-row { flex-wrap: nowrap; }
+  .final .menu-row button:has(> .lettering) { flex: 1 1 0; padding-inline: .45em; }
+  .final .menu-row .big-button:has(> .lettering) { flex-grow: 1.15; }
+}
+
+/* The menu's subtitle breaks in the middle on upright phones, and the logo sits higher with a smaller gap below. */
+@media (orientation: portrait) and (max-width: 600px) {
+  .main-menu { padding-top: 28px; }
+  .main-menu .menu-logo img { width: min(560px, 86vw); height: auto; }
+  .main-menu .menu-title p { margin-top: 14px; padding: 7px 20px; border-radius: 28px; line-height: 1.25; }
+  .tagline span { display: block; }
+}
+
+/* --- The stage: the racer whose turn it is fills the middle of the board ------------------------------------------
+   Every size is a share of the infield (--u is one hundredth of the stage's height), so the stage grows and shrinks
+   with the track. Small lettering never goes below a size that can be read. */
+.onstage { --u: 1cqh; position: relative; min-width: 0; min-height: 0; }
+.race-no i { font-style: normal; }
+.board-wrap:not(.tall) .infield-ui { container-type: size; grid-template-columns: 15.2% minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); gap: 4px 1.6%; }
+.board-wrap:not(.tall) .infield-head { display: contents; }
+.board-wrap:not(.tall) .infield-head h2 { grid-area: 1 / 1; font-size: max(9.4cqh, 12px); line-height: 1.02; }
+.board-wrap:not(.tall) .race-no { display: block; margin-bottom: .2em; color: #7a1fd1; font: 800 max(5.6cqh, 9px)/1 var(--body); letter-spacing: .1em; text-transform: uppercase; }
+.board-wrap:not(.tall) .race-no i { display: none; }
+.board-wrap:not(.tall) .infield-body { grid-area: 2 / 1; justify-content: center; }
+.board-wrap:not(.tall) .onstage { grid-area: 1 / 2 / 3 / 3; }
+
+.onstage-star { height: 100%; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: calc(var(--u) * 8); }
+.onstage-glow { position: absolute; inset: calc(var(--u) * -3); overflow: hidden; border-radius: 12px; pointer-events: none; }
+.onstage-rays { position: absolute; left: calc(var(--u) * 58); top: 50%; width: calc(var(--u) * 460); aspect-ratio: 1; margin: calc(var(--u) * -230) 0 0 calc(var(--u) * -230); border-radius: 50%;
+  background: repeating-conic-gradient(color-mix(in srgb, var(--seat) 30%, transparent) 0 9deg, transparent 9deg 18deg);
+  -webkit-mask-image: radial-gradient(circle, #000 18%, transparent 66%); mask-image: radial-gradient(circle, #000 18%, transparent 66%); animation: stage-spin 50s linear infinite; }
+.onstage-art { position: relative; display: block; height: calc(var(--u) * 90); aspect-ratio: 1; margin-left: calc(var(--u) * 4); padding: 0; overflow: hidden; border: max(calc(var(--u) * 1.8), 3px) solid var(--ink); border-radius: 12%;
+  background: var(--ink); rotate: -2.5deg; box-shadow: calc(var(--u) * 3) calc(var(--u) * 3.4) 0 var(--seat), calc(var(--u) * 3) calc(var(--u) * 3.4) 0 max(calc(var(--u) * 1.3), 2px) var(--ink); animation: stage-pop .5s cubic-bezier(.2, 1.5, .4, 1); transition: rotate .15s, scale .15s; }
+button.onstage-art:hover, button.onstage-art:focus-visible { rotate: 1deg; scale: 1.03; outline: none; }
+.onstage-art .portrait, .onstage-art img { display: block; width: 100%; height: 100%; }
+.onstage-star.beast .onstage-art { background: var(--purple); }
+.onstage-info { position: relative; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: calc(var(--u) * 2.4); animation: stage-slide .4s ease-out; }
+.onstage-turn { padding: .16em .8em .2em; border: max(calc(var(--u) * 1.2), 2px) solid var(--ink); border-radius: 999px; background: var(--seat); color: var(--ink); font: 800 max(calc(var(--u) * 6.8), 11px)/1.1 var(--body); white-space: nowrap; }
+.onstage-name { max-width: 100%; overflow: hidden; color: var(--ink); font: 400 max(calc(var(--u) * 18), 16px)/1.05 var(--display); white-space: nowrap; text-overflow: ellipsis; text-shadow: .055em .06em 0 var(--seat); padding: 0 .1em .08em 0; }
+.onstage-power { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; font: 700 max(calc(var(--u) * 7.2), 11px)/1.25 var(--body); text-wrap: pretty; }
+.onstage-power b { color: #7a1fd1; font-weight: 900; font-size: 1.12em; }
+.onstage-power.long { font-size: max(calc(var(--u) * 6.2), 10.5px); line-height: 1.2; }
+.onstage-star.fire .onstage-art { animation: stage-jump .6s ease-out; }
+.onstage-star.fire .onstage-power b { display: inline-block; animation: stage-flash .7s ease-out; }
+.onstage-star.beast .onstage-turn { background: var(--ink); color: #fff; }
+
+/* Before the first turn: everyone in the race. */
+.onstage-grid { grid-template-columns: 1fr; justify-items: center; align-content: center; gap: calc(var(--u) * 5); }
+.onstage-faces { display: flex; gap: calc(var(--u) * 5); }
+.onstage-faces span { width: calc(var(--u) * 34); aspect-ratio: 1; overflow: hidden; border: max(calc(var(--u) * 1.6), 3px) solid var(--ink); border-radius: 50%; box-shadow: 0 0 0 max(calc(var(--u) * 2), 3px) var(--seat), 0 0 0 max(calc(var(--u) * 3.2), 5px) var(--ink); animation: stage-pop .5s cubic-bezier(.2, 1.5, .4, 1) backwards; }
+.onstage-faces span:nth-child(2) { animation-delay: .07s; } .onstage-faces span:nth-child(3) { animation-delay: .14s; } .onstage-faces span:nth-child(4) { animation-delay: .21s; }
+.onstage-faces span:nth-child(5) { animation-delay: .28s; } .onstage-faces span:nth-child(6) { animation-delay: .35s; }
+.onstage-faces .portrait { display: block; width: 100%; height: 100%; }
+.onstage-grid .onstage-name { font-size: max(calc(var(--u) * 15), 15px); text-shadow: none; }
+
+/* Moments that play on top: another racer's power, a showdown, an announcement. */
+.onstage-over { position: absolute; inset: 0; z-index: 4; pointer-events: none; }
+.onstage-mini { flex: none; display: block; height: 100%; aspect-ratio: 1; overflow: hidden; border: max(calc(var(--u) * 1.4), 2px) solid var(--ink); border-radius: 50%; background: var(--seat, var(--ink)); }
+.onstage-mini .portrait { display: block; width: 100%; height: 100%; }
+.onstage-cameo { position: absolute; right: 0; bottom: 0; max-width: 100%; height: calc(var(--u) * 42); display: flex; align-items: center; gap: calc(var(--u) * 4); padding: calc(var(--u) * 3) calc(var(--u) * 8) calc(var(--u) * 3) calc(var(--u) * 3);
+  border: max(calc(var(--u) * 1.5), 3px) solid var(--ink); border-radius: 999px; background: var(--yellow); color: var(--ink); rotate: -2deg; box-shadow: calc(var(--u) * 2) calc(var(--u) * 2.6) 0 var(--ink); animation: stage-cameo .45s cubic-bezier(.2, 1.5, .4, 1); }
+.onstage-cameo > span:last-child { min-width: 0; display: grid; gap: .1em; }
+.onstage-cameo small { font: 800 max(calc(var(--u) * 6.6), 10.5px)/1 var(--body); white-space: nowrap; }
+.onstage-cameo strong { overflow: hidden; font: 400 max(calc(var(--u) * 12), 13px)/1.05 var(--display); color: #7a1fd1; white-space: nowrap; text-overflow: ellipsis; }
+.onstage-duel { position: absolute; inset: calc(var(--u) * -4) 0; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; justify-items: center; border-radius: 14px; background: var(--cream); }
+.onstage-duel figure { margin: 0; display: grid; justify-items: center; gap: calc(var(--u) * 5); transition: scale .3s, filter .3s, opacity .3s; }
+.onstage-duel .onstage-art { height: calc(var(--u) * 68); margin: 0; }
+.onstage-duel figure:last-of-type .onstage-art { rotate: 2.5deg; animation-name: stage-pop-right; }
+.onstage-duel figcaption { font: 400 max(calc(var(--u) * 12), 13px)/1 var(--display); text-shadow: .055em .06em 0 var(--seat); white-space: nowrap; }
+.onstage-vs { color: var(--pink); font: 400 max(calc(var(--u) * 30), 22px)/1 var(--display); -webkit-text-stroke: max(calc(var(--u) * 1.2), 2px) var(--ink); paint-order: stroke fill; text-shadow: 0 .08em 0 var(--ink); animation: stage-throb .7s ease-in-out infinite alternate; }
+.onstage-duel figure.won { scale: 1.08; }
+.onstage-duel figure.won figcaption::after { content: " wins!"; color: #0a7d3c; }
+.onstage-duel figure.lost { scale: .86; filter: grayscale(1); opacity: .55; }
+.onstage-banner { position: absolute; inset: calc(var(--u) * 12) 0; display: flex; align-items: center; justify-content: center; gap: calc(var(--u) * 6); padding: calc(var(--u) * 8) calc(var(--u) * 10); border: max(calc(var(--u) * 1.8), 3px) solid var(--ink); border-radius: calc(var(--u) * 14);
+  background: var(--pink); color: #fff; rotate: -1.5deg; box-shadow: calc(var(--u) * 3) calc(var(--u) * 3.6) 0 var(--ink); animation: stage-pop .45s cubic-bezier(.2, 1.5, .4, 1), stage-wobble 1.1s .45s ease-in-out infinite alternate; }
+.onstage-banner strong { font: 400 max(calc(var(--u) * 24), 18px)/1.05 var(--display); text-align: center; -webkit-text-stroke: max(calc(var(--u) * 1.3), 2px) var(--ink); paint-order: stroke fill; text-shadow: 0 .07em 0 var(--ink); }
+.onstage-banner.finish { background: var(--yellow); }
+.onstage-banner.finish strong { font-size: max(calc(var(--u) * 17), 15px); }
+@keyframes stage-spin { to { transform: rotate(360deg); } }
+@keyframes stage-pop { from { opacity: 0; transform: translateX(-30%) scale(.5) rotate(-14deg); } }
+@keyframes stage-pop-right { from { opacity: 0; transform: translateX(30%) scale(.5) rotate(14deg); } }
+@keyframes stage-slide { from { opacity: 0; transform: translateX(12%); } }
+@keyframes stage-jump { 30% { transform: translateY(-9%) scale(1.07) rotate(4deg); } 60% { transform: translateY(0) scale(.97) rotate(-2deg); } }
+@keyframes stage-flash { 30% { transform: scale(1.25) rotate(-3deg); color: var(--pink); } }
+@keyframes stage-cameo { from { opacity: 0; transform: translateX(40%) scale(.6); } }
+@keyframes stage-throb { to { transform: scale(1.14) rotate(-4deg); } }
+@keyframes stage-wobble { to { transform: rotate(2.5deg) scale(1.02); } }
+@media (prefers-reduced-motion: reduce) {
+  .onstage-rays, .onstage-art, .onstage-info, .onstage-faces span, .onstage-cameo, .onstage-vs, .onstage-banner, .onstage-star.fire .onstage-art, .onstage-star.fire .onstage-power b { animation: none; }
+  .onstage-art, .onstage-duel figure { transition: none; }
+}
+/* A short infield (a phone on its side): the name and the power's name, no small print. */
+@container (max-height: 150px) {
+  .board-wrap:not(.tall) .onstage-power span { display: none; }
+  .board-wrap:not(.tall) .onstage-power b { font-size: max(calc(var(--u) * 10), 12px); }
+}
+/* The tall track of an upright phone: the stage is a strip under the die. */
+.board-wrap.tall .infield-ui { grid-template-rows: auto minmax(0, 1fr) auto; }
+.board-wrap.tall .onstage { --u: .34cqw; height: 34cqw; }
+.board-wrap.tall .onstage-star { gap: 5cqw; }
+.board-wrap.tall .onstage-turn { font-size: 4.5cqw; }
+.board-wrap.tall .onstage-name { font-size: 8.6cqw; }
+.board-wrap.tall .onstage-power span { display: none; }
+.board-wrap.tall .onstage-power b { font-size: 5cqw; }
+.board-wrap.tall .onstage-grid .onstage-name { font-size: 7cqw; }
+.board-wrap.tall .onstage-cameo { height: 17cqw; }
+.board-wrap.tall .onstage-cameo small { font-size: 4.2cqw; }
+.board-wrap.tall .onstage-cameo strong { font-size: 5.4cqw; }
+.board-wrap.tall .onstage-banner strong { font-size: 7.4cqw; }
+.board-wrap.tall .onstage-banner.finish strong { font-size: 5.6cqw; }
+
+/* The prizes: two small tokens in the empty space above the finish line (the second row of the first column on
+   either track shape). They are a button: a click or tap shows a short note saying what they are. */
+.prizes { position: absolute; z-index: 2; left: 0; top: 20%; width: calc(100% / 13); height: 20%; padding: 0; border: 0; background: none; border-radius: 16%; transition: scale .12s; }
+.board-wrap.tall .prizes { top: 10%; width: 12.5%; height: 10%; }
+.prizes:hover, .prizes:focus-visible { scale: 1.08; }
+.prizes:focus-visible { outline: 3px solid var(--yellow); outline-offset: -3px; }
+.prizes .chip { position: absolute; width: 60%; }
+.prizes .chip-gold { left: 5%; top: 5%; z-index: 1; }
+.prizes .chip-silver { right: 5%; bottom: 5%; }
+.prizes-note { position: absolute; z-index: 6; left: calc(100% / 13 + 6px); top: 21%; max-width: min(74%, 330px); padding: 9px 14px 10px; border: 3px solid var(--ink); border-radius: 14px; background: var(--paper); color: var(--ink);
+  box-shadow: 0 4px 0 var(--ink); font: 700 .95rem/1.3 var(--body); animation: wildcard-in .25s ease-out; }
+.prizes-note b { display: block; color: #7a1fd1; font-weight: 900; }
+.board-wrap.tall .prizes-note { left: calc(12.5% + 6px); top: 10.5%; }
+@media (prefers-reduced-motion: reduce) { .prizes { transition: none; } .prizes-note { animation: none; } }
+/* With the prizes gone from the infield, the race title on the tall track has two lines to itself. */
+.board-wrap.tall .infield-head h2 { font-size: 12.6cqw; line-height: 1; white-space: normal; text-wrap: balance; }
+.board-wrap.tall .race-no { display: block; margin-bottom: .25em; color: #7a1fd1; font: 800 5.4cqw/1 var(--body); letter-spacing: .1em; text-transform: uppercase; }
+.board-wrap.tall .race-no i { display: none; }
 
 /* Playing with friends: the menu's two doors, the lobby with its code, and joining by code. */
 .friends-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 28px; align-items: center; padding-top: 12px; border-top: 3px dashed #1b1b2f33; font-weight: 700; font-size: .85rem; }

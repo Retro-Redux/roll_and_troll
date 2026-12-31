@@ -47,13 +47,20 @@ async function check(browser) {
   await page.keyboard.press("Escape");
   assert.equal(await page.locator("#layer").isHidden(), true);
   assert.equal(await page.evaluate(() => document.activeElement.classList.contains("piece")), true, "focus returns to the piece");
-  // Everyone starts on the same space, so a click there asks which racer first.
-  await page.locator('.board .space[data-pos="0"]').click();
-  await page.waitForSelector("#layer [data-inspect]");
-  await page.locator("#layer [data-inspect]").first().click();
+  // A click on a space asks which racer first when several stand there, and opens the card when only one does.
+  // Who has moved by the first question depends on the roll-off and on powers, so find a space somebody stands on.
+  // Pieces stand over most of a space, so the click is sent to the space itself.
+  const opened = "#layer [data-inspect], #layer .inspect .card";
+  for (const space of await page.locator(".board .space").all()) {
+    await space.dispatchEvent("click");
+    if (await page.locator(opened).first().waitFor({ timeout: 400 }).then(() => true, () => false)) break;
+  }
+  await page.waitForSelector(opened);
+  const several = await page.locator("#layer [data-inspect]").count();
+  if (several) await page.locator("#layer [data-inspect]").first().click();
   await page.waitForSelector("#layer .inspect .card");
   await page.keyboard.press("Escape");
-  await page.keyboard.press("Escape");
+  if (several) await page.keyboard.press("Escape");
   assert.equal(await page.locator("#layer").isHidden(), true);
   assert.equal(await page.locator("#prompt").innerHTML(), question);
 

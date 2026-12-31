@@ -209,6 +209,7 @@ TwistName = Literal[
     "Alchemy Lab",
     "Mirror World",
     "Season Finale",
+    "Swap Meet",
     "Fans Demand Chaos",
 ]
 

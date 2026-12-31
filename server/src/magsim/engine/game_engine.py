@@ -108,10 +108,16 @@ class GameEngine:
     on_die_rolled: Callable[[int, int], None] | None = None  # (roller_idx, value) for every die that counts
     # (roller_idx, value, owner_idx) for a die an ability throws out and has rolled again, before anything it causes
     on_die_rejected: Callable[[int, int, int], None] | None = None
+    # (owner_idx, face, guess) when a racer sets its die in secret and a rival's guess is made (None: no guess)
+    on_secret_die: Callable[[int, int, int | None], None] | None = None
     # (roller_idx, dice, source) when a whole main roll is thrown away to be rolled again
     on_roll_discarded: Callable[[int, tuple[int, ...], str], None] | None = None
     # (from, to, die) when a board piece that is not a racer moves on its own die
     on_piece_moved: Callable[[int, int, int], None] | None = None
+    # (owner_idx) -> a guess at a die set in secret, or None to let the engine guess
+    on_guess: Callable[[int], int | None] | None = None
+    # (racer_idx) when a twist card eliminates a racer and sends it on to the next race
+    on_sent_on: Callable[[int], None] | None = None
     verbose: bool = True
     _logger: logging.Logger = field(init=False, repr=False)
 
@@ -271,6 +277,30 @@ class GameEngine:
             # Peek/Pop the next event
             sched = heapq.heappop(self.state.queue)
 
+            # --- Layer 1b: a power moves the same racer from the same space again (a loop that has run once) ---
+            if (
+                isinstance(
+                    sched.event,
+                    (
+                        MoveCmdEvent,
+                        WarpCmdEvent,
+                        SimultaneousMoveCmdEvent,
+                        SimultaneousWarpCmdEvent,
+                    ),
+                )
+                and sched.event.responsible_racer_idx is not None
+                and not getattr(sched.event, "is_main", False)
+                and self.loop_detector.check_repeated_move(
+                    self._standing_of(sched.event),
+                    sched.event,
+                )
+            ):
+                self.loop_detector.forget_event(sched.serial)
+                self.log_info(
+                    f"The same move has come round again from the same space, so the loop ends here: {sched.event}",
+                )
+                continue
+
             # --- Layer 2: Heuristic Detection (Surgical Fix) ---
             if self.loop_detector.check_heuristic_loop(
                 current_board_hash,
@@ -299,6 +329,16 @@ class GameEngine:
             self.current_processing_event = sched
             self._handle_event(sched.event)
 
+    def _standing_of(self, event: GameEvent) -> tuple[int | None, ...]:
+        """Where the racers a movement command is about stand right now."""
+        if isinstance(event, SimultaneousMoveCmdEvent):
+            movers = [move.moving_racer_idx for move in event.moves]
+        elif isinstance(event, SimultaneousWarpCmdEvent):
+            movers = [warp.warping_racer_idx for warp in event.warps]
+        else:
+            movers = [getattr(event, "target_racer_idx", -1)]
+        return tuple(self.state.racers[idx].position for idx in movers if idx >= 0)
+
     def _calculate_board_hash(self) -> int:
         racer_states = tuple(
             (
@@ -325,6 +365,13 @@ class GameEngine:
             for mod in self.get_racer(curr).modifiers
             if isinstance(mod, TurnSkipMixin)
         )
+
+        if (
+            self.state.next_turn_override is not None
+            and not self.get_racer(self.state.next_turn_override).active
+        ):
+            # A racer that finished or was knocked out has no power left, so it gets no extra turn.
+            self.state.next_turn_override = None
 
         if self.state.next_turn_override is not None:
             next_idx = self.state.next_turn_override
@@ -654,6 +701,8 @@ class GameEngine:
     def draw_racers(self, k: int) -> tuple[RacerStat, ...]:
         if k > len(self.state.available_racers):
             self.state.shuffle()  # shuffle cards back in pile
+        # A thin deck gives what it has rather than failing the draw.
+        k = min(k, len(self.state.available_racers))
 
         drawn_racers = self.state.draw_racers(k, rng=self.rng)
         return tuple(

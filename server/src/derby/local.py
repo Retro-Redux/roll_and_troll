@@ -12,7 +12,7 @@ import json
 from typing import Any
 
 from derby.cast import CAST
-from derby.match import Match, wildcard_list
+from derby.match import STALL_ROUNDS, Match, wildcard_list
 
 
 class NeedInput(Exception):
@@ -21,8 +21,10 @@ class NeedInput(Exception):
 
 class LocalMatch(Match):
     def __init__(self, human_name: str, opponents: int, seed: int | None = None, *, draft: bool = False,
-                 racers: str = "base", tracks: str = "base", friends: tuple[str, ...] | list[str] = ()) -> None:
-        super().__init__(human_name, opponents, seed, draft=draft, racers=racers, tracks=tracks, friends=friends)
+                 racers: str = "base", tracks: str = "base", stall_rounds: int = STALL_ROUNDS,
+                 friends: tuple[str, ...] | list[str] = ()) -> None:
+        super().__init__(human_name, opponents, seed, draft=draft, racers=racers, tracks=tracks, stall_rounds=stall_rounds,
+                         friends=friends)
         self.stage = "draft" if draft else "race"
         self._answers: list[Any] = []
         self._cursor = 0
@@ -135,6 +137,7 @@ def handle(method: str, path: str, body: str = "") -> str:
             match = LocalMatch(str(data.get("name") or "Player").strip()[:24], int(data.get("opponents", 3)),
                                data.get("seed"), draft=bool(data.get("draft")),
                                racers=str(data.get("racers") or "base"), tracks=str(data.get("tracks") or "base"),
+                               stall_rounds=int(data.get("rounds") or STALL_ROUNDS),
                                friends=[str(name).strip()[:24] for name in data.get("friends") or []][:5])
             _matches[match.id] = match
             result = match.view()

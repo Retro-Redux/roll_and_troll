@@ -12,7 +12,9 @@ from magsim.core.agent import (
 )
 from magsim.core.events import TurnStartEvent
 from magsim.core.mixins import SetupPhaseMixin
+from magsim.core.registry import RACER_ABILITIES
 from magsim.core.types import RacerName, RacerStat
+from magsim.racers import get_all_racer_stats
 
 if TYPE_CHECKING:
     from magsim.core.events import (
@@ -52,6 +54,44 @@ class TwinCopyAbility(Ability, SetupPhaseMixin, SelectionDecisionMixin[RacerStat
             )
         return "skip_trigger"
 
+    def _copy_real_winner(
+        self,
+        engine: GameEngine,
+        owner: ActiveRacerState,
+        agent: Agent,
+        earlier: list[RacerName],
+    ) -> None:
+        """Offer the winners of this match's earlier races. Not in the original magsim."""
+        stats = get_all_racer_stats(engine.log_error)
+        # A winner with no power during a race has nothing to copy.
+        options = [
+            stats.get(name) or RacerStat(name)
+            for name in dict.fromkeys(earlier)
+            if name != owner.name and RACER_ABILITIES.get(name)
+        ]
+        if not options:
+            engine.log_info(f"{owner.repr} has no earlier winner to copy.")
+            return
+        picked = agent.make_selection_decision(
+            engine,
+            ctx=SelectionDecisionContext[SelectionInteractive[RacerStat], RacerStat](
+                source=self,
+                event=None,
+                game_state=engine.state,
+                source_racer_idx=owner.idx,
+                options=options,
+            ),
+        )
+        if picked is None:
+            # "I can": the copy is optional.
+            engine.log_info(f"{owner.repr} copies nobody.")
+            return
+        engine.log_info(f"{owner.repr} picked {picked.racer_name}!")
+        self.copied_racer = picked.racer_name
+        new_core = engine.instantiate_racer_abilities(picked.racer_name)
+        new_core.append(self)
+        engine.replace_core_abilities(owner.idx, new_core)
+
     @override
     def on_setup(
         self,
@@ -59,6 +99,12 @@ class TwinCopyAbility(Ability, SetupPhaseMixin, SelectionDecisionMixin[RacerStat
         owner: ActiveRacerState,
         agent: Agent,
     ) -> None:
+        # A host that plays whole matches names the racers that really won the earlier races.
+        earlier = engine.state.earlier_winners
+        if earlier is not None:
+            self._copy_real_winner(engine, owner, agent, list(earlier))
+            return
+
         draws = engine.draw_racers(k=15)
 
         # simulate past races

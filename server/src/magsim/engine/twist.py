@@ -1,8 +1,9 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, override
+from typing import TYPE_CHECKING, Any, override
 
+from magsim.core.agent import SelectionDecisionContext
 from magsim.core.events import MoveData, Phase, TwistCardEvent, WarpData
 from magsim.core.mixins import (
     FixedDieMixin,
@@ -22,7 +23,9 @@ from magsim.engine.movement import (
     push_simultaneous_warp,
     push_warp,
 )
+from magsim.core.types import RacerStat
 from magsim.engine.roll import roll_die
+from magsim.racers import get_all_racer_stats
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -202,6 +205,8 @@ class MirrorWorldPending(RacerModifier, TurnEndHookMixin):
             for mod in racer.modifiers:
                 if isinstance(mod, PositionRemapMixin):
                     mod.remap_positions(lambda tile: board.length - tile)
+        # Who is ahead of whom has just changed without anyone moving, so powers that depend on it catch up now.
+        engine.resync_position_auras()
         count = len(engine.state.racers)
         current = engine.state.current_racer_idx
         for step in range(1, count + 1):
@@ -248,6 +253,9 @@ def time_imp(engine: GameEngine, triggering_idx: int, phase: Phase) -> None:
     if (racer := engine.get_active_racer(triggering_idx)) is None:
         return
     engine.log_info(f"The Time Imp eliminates {racer.repr}!")
+    # The racer takes part in the next race as an extra racer for its player; the host seats it there.
+    if engine.on_sent_on is not None:
+        engine.on_sent_on(racer.idx)
     eliminate_racer(
         engine,
         racer,
@@ -413,6 +421,73 @@ def season_finale(engine: GameEngine, _triggering_idx: int, _phase: Phase) -> No
     engine.state.finale_pending = True
 
 
+@dataclass
+class SwapMeetChoice:
+    """Asks a racer's player whether to take the racer they drew. Not in the original magsim."""
+
+    name: str = "SwapMeetTwist"
+
+    def get_auto_selection_decision(self, engine: GameEngine, ctx: Any) -> Any:
+        # Take the drawn racer when it tends to score more than the one already running.
+        if not ctx.options:
+            return None
+        stats = get_all_racer_stats()
+        mine = stats.get(engine.get_racer(ctx.source_racer_idx).name)
+        return ctx.options[0] if ctx.options[0].avg_vp > (mine.avg_vp if mine else 0.0) else None
+
+    def get_baseline_selection_decision(self, engine: GameEngine, ctx: Any) -> Any:
+        _ = engine
+        return ctx.options[0] if ctx.options else None
+
+
+def swap_meet(engine: GameEngine, triggering_idx: int, _phase: Phase) -> None:
+    """Every racer still running draws a new racer and may become it, on the same space.
+
+    Not in the original magsim: written for Roll & Troll. The game around the engine may
+    name racers that must not be drawn (``engine.undrawable``) and hears about each change
+    (``engine.on_racer_swapped``). Both are optional.
+    """
+    state = engine.state
+    count = len(state.racers)
+    undrawable = frozenset(getattr(engine, "undrawable", ()))
+    stats = get_all_racer_stats()
+    source = SwapMeetChoice()
+    for step in range(count):
+        racer = state.racers[(triggering_idx + step) % count]
+        if not racer.active:
+            continue
+        pool = sorted(state.available_racers - undrawable)
+        if not pool:
+            engine.log_info("Swap Meet: no racer left to draw.")
+            return
+        drawn = engine.rng.choice(pool)
+        state.remove_racers([drawn])  # drawn cards do not go back, taken or not
+        option = stats.get(drawn) or RacerStat(drawn)
+        picked = engine.get_agent(racer.idx).make_selection_decision(
+            engine,
+            ctx=SelectionDecisionContext(
+                source=source,
+                event=None,
+                game_state=state,
+                source_racer_idx=racer.idx,
+                options=[option],
+            ),
+        )
+        if picked is None:
+            engine.log_info(f"{racer.repr} keeps racing instead of becoming {drawn}.")
+            continue
+        engine.log_info(f"{racer.repr} is swapped for {drawn} on the same space.")
+        old = racer.name
+        racer.name = drawn
+        # Fresh powers without their start-of-race step: the new racer joins a race already under way.
+        engine.replace_core_abilities(racer.idx, engine.instantiate_racer_abilities(drawn))
+        # The new racer stands where the old one stood, so powers that go by position apply to it at once.
+        engine.resync_position_auras()
+        notify = getattr(engine, "on_racer_swapped", None)
+        if notify is not None and engine.log_context.engine_level == 0:
+            notify(racer.idx, old, drawn)
+
+
 TWIST_HANDLERS: dict[TwistName, TwistHandler] = {
     "Roast Chicken": roast_chicken,
     "Time Imp": time_imp,
@@ -425,6 +500,7 @@ TWIST_HANDLERS: dict[TwistName, TwistHandler] = {
     "Alchemy Lab": alchemy_lab,
     "Mirror World": mirror_world,
     "Season Finale": season_finale,
+    "Swap Meet": swap_meet,
     FANS_CARD: fans_demand_chaos,
 }
 TWIST_DECK: tuple[TwistName, ...] = tuple(TWIST_HANDLERS)
