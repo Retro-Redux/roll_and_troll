@@ -979,3 +979,5 @@ button.onstage-art:hover, button.onstage-art:focus-visible { rotate: 1deg; scale
 .join .menu-title h1 { margin: 0; line-height: 1.05; padding-bottom: .12em; }
 .join .menu-title p { margin: 0; }
 .notice, .notice * { min-width: 0; overflow-wrap: break-word; }
+/* On wide screens the friends line sits right beside its two buttons. */
+@media (min-width: 761px) { .main-menu .friends-row > span { text-align: right; } }
