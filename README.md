@@ -1,56 +1,75 @@
+<div align="center">
+
+<img src="web/assets/ui/share.webp" alt="Four cartoon racers run over rainbow hills beneath the Roll &amp; Troll logo" width="820">
+
 # Roll & Troll
 
-![Four cartoon racers run over rainbow hills beneath the Roll & Troll logo](web/assets/ui/share.webp)
+### The dice race where every racer bends the rules
 
-A dice race where every racer bends the rules. Play solo in the browser against one to five computer players: get dealt five racers, send one into each of four races, and score points for finishing first or second.
+<a href="https://retro-redux.github.io/roll_and_troll/"><img src="docs/readme/play-button.png" alt="Play" width="372"></a>
 
-## Play it in a browser
+**[Play it now in your browser](https://retro-redux.github.io/roll_and_troll/)**. Free. Nothing to install. No sign-up.
 
-https://retro-redux.github.io/roll_and_troll/
+</div>
 
-The whole game runs inside the page: the Python rules engine is loaded with Pyodide, so there is
-no server. Every push to `main` rebuilds and republishes the page (`.github/workflows/pages.yml`).
-`make site` builds the same static site into `_site/`.
+---
 
-## Play it locally
+Roll the die, move your racer, cross the line first. Simple.
 
-You need [uv](https://docs.astral.sh/uv/) and Python 3.12 or newer.
+Except one racer trips everybody who passes it. Another skips its roll to swap places with the leader. A third predicts the winner and ends the race on the spot. Put six of them on one track and the plan you had lasts about two turns.
 
-```
-make run
-```
+That is Roll & Troll: a fast, loud, gloriously unfair race game painted like a 1960s cartoon poster.
 
-Then open http://localhost:8000.
+<div align="center">
+<a href="https://retro-redux.github.io/roll_and_troll/"><img src="docs/readme/race.webp" alt="A race in progress: six racers on a colorful track, with Peacock on stage after its roll" width="820"></a>
+</div>
 
-## How a game goes
+## 72 racers. 72 ways to wreck a race.
 
-1. Each player is dealt five racer cards.
+Every racer has one power, and every power breaks a rule.
+
+- **Pothole** swallows any racer it lands on alone. They are out of the race.
+- **Peacock** is the fastest thing on the track, until it takes the lead and stops to show off.
+- **Bonfire** pulls the whole field toward it, then speeds off with the crowd's help.
+- **Seer** names the winner on turn one. If the Seer is right, the race ends at once.
+- **Comet** gets +3 on every move, and burns out for good on a 6.
+- **Card Shark** does not roll at all. It sets its die in secret and dares a rival to guess the number.
+
+<div align="center">
+<a href="https://retro-redux.github.io/roll_and_troll/"><img src="docs/readme/racers.webp" alt="Racer cards for Tinker, Bramble, Puddle and Kite" width="820"></a>
+</div>
+
+## What you get
+
+- **A full match in minutes.** Draft a team of four, send one racer into each of four races, and score for finishing first or second.
+- **One to five computer rivals**, each with a team of its own and no mercy.
+- **Two sets of 36 racers.** Play the first set, the wilder **Second Spin**, or shuffle all 72 together as **Full Troll**.
+- **Four tracks**: Sunny Sprint, Tangle Trail, Portal Parade and Wildcard Way, where 13 Surprise Cards turn the race upside down.
+- **An illustrated manual** in the game, plus a gallery to meet every racer before you pick.
+- **Original art, music and sound** from start to finish line.
+- **Plays on a computer, tablet or phone**, right in the browser.
+
+<div align="center">
+<a href="https://retro-redux.github.io/roll_and_troll/"><img src="docs/readme/pick.webp" alt="Choosing a racer for the first race from a hand of four cards" width="820"></a>
+</div>
+
+## How a match goes
+
+1. Draft your team of four racers, or take a quick deal.
 2. Before each race, every player secretly picks one racer that has not raced yet.
-3. On your turn, roll the die and move. Every racer has a power that changes the rules for itself or for everyone else.
-4. The first two racers across the finish line score the race's points. Some spaces and powers award bonus points.
+3. On your turn, roll and move. Then watch the powers go off.
+4. The first two across the finish line score. Some spaces and powers hand out bonus points.
 5. After four races, the highest total wins.
 
-## What is in here
+<div align="center">
 
-| Path | What it is |
-| --- | --- |
-| `web/` | The game screens: plain HTML, CSS and JavaScript modules, no build step |
-| `web/config.js` | The game's name and tagline, in one place |
-| `web/dice.js` | How a dice roll is shown, separate so it can be restyled on its own |
-| `web/board.js` | The flat board, drawn top-down with pieces to scale |
-| `web/assets/` | Racer portraits, animation sheets, fonts and scoring chips |
-| `web/portraits.js` | Shared racer artwork and hover controls |
-| `server/src/derby/` | The play layer: match flow, the person's turns and choices, the HTTP API |
-| `server/src/derby/cast.json` | Racer names, power titles and card text |
-| `server/src/magsim/` | The rules engine (third-party, see below) |
+<a href="https://retro-redux.github.io/roll_and_troll/"><img src="docs/readme/play-button.png" alt="Play" width="372"></a>
 
-## Tests
+**https://retro-redux.github.io/roll_and_troll/**
 
-```
-make test
-```
+</div>
 
-The tests play complete matches through the same calls the browser makes.
+---
 
 ## Credits
 
@@ -60,21 +79,4 @@ The game's name, racers, card text, artwork and screens are original to this pro
 
 The title screen's alternate fonts in `web/assets/fonts` (Shrikhand, Monoton, Bungee Shade, Righteous, Lobster, Rye, Modak, Fascinate) are used under the SIL Open Font License 1.1. Their license texts are in `THIRD_PARTY_LICENSES/fonts`.
 
-## Racer artwork
-
-Use each key from `server/src/derby/cast.json` as the filename stem in
-`web/assets/racers/`. The game displays `<id>-idle.webp` (512 × 512) and
-loads `<id>.webp` on demand. The sheet contains four columns and two rows
-of 512 × 512 frames in reading order. Hover, keyboard focus or touch plays
-one loop per second until you leave. Reduced motion keeps the idle portrait.
-Peacock uses `hare` and Stunt Double uses `twin`.
-
-With Playwright and its browsers installed, run the following against a
-running local game to check all 36 cards and the playback controls.
-
-```
-node tools/test_portraits.cjs http://localhost:8000 chromium
-node tools/test_portraits.cjs http://localhost:8000 firefox
-```
-
-Painted art lives under `web/assets`: `logo*.png` (title and menu), `boards/` (one backdrop per track), `tiles/` (board space icons), `chips/` (scoring chips), `cards/` and `wildcards/` (card frames and the surprise card pictures). The game writes all numbers, names and rules text on top of the art.
+Notes for people working on the game are in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).

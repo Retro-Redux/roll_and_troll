@@ -43,6 +43,7 @@ h1, h2, p { margin: 0; }
 /* Top bar and pages */
 .topbar { display: flex; min-height: 58px; padding: 8px 18px; gap: 16px; align-items: center; justify-content: space-between; color: #fff; background: var(--ink); }
 .wordmark { display: flex; flex: none; font-family: var(--display); font-size: 1.25rem; color: var(--yellow); }
+.wordmark picture { display: contents; }
 .wordmark img { display: block; height: 48px; width: auto; margin: -3px 0; }
 .help-button b { display: none; }
 .race-pips { display: flex; gap: 6px; }
