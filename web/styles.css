@@ -947,6 +947,7 @@ button.onstage-art:hover, button.onstage-art:focus-visible { rotate: 1deg; scale
 
 /* Nothing in the game is picked up by accident: text is not highlighted, pictures are not dragged, and a long
    press on a phone opens no "save image" sheet. The boxes people type in keep working as usual. */
-html { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+/* Said for every element, not only inherited: Firefox does not hand this down the way other browsers do. */
+html, body, body *, body *::before, body *::after { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 img, svg, picture, canvas, a { -webkit-user-drag: none; user-drag: none; }
-input, textarea, [contenteditable] { -webkit-user-select: text; user-select: text; }
+body input, body textarea, body [contenteditable] { -webkit-user-select: text; user-select: text; }

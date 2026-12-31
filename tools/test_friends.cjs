@@ -77,14 +77,16 @@ async function step(page) {
   await host.click('[data-action="host"]');
   await host.waitForSelector(".lobby-code", { timeout: 30000 });
   // Nothing is highlighted or dragged by accident; the boxes people type in still work.
+  const code0 = await host.locator(".lobby-code").boundingBox();
+  const list0 = await host.locator(".lobby-players").boundingBox();
+  await host.mouse.move(code0.x + 4, code0.y + code0.height / 2);
+  await host.mouse.down();
+  await host.mouse.move(list0.x + list0.width / 2, list0.y + list0.height - 6, { steps: 8 });
+  await host.mouse.up();
   const grab = await host.evaluate(() => {
-    const picture = document.querySelector(".lobby-code");
     const drag = new DragEvent("dragstart", { bubbles: true, cancelable: true });
-    picture.dispatchEvent(drag);
-    const range = document.createRange();
-    range.selectNodeContents(document.querySelector("main"));
-    getSelection().removeAllRanges(); getSelection().addRange(range);
-    const chosen = String(getSelection()).length;
+    document.querySelector(".lobby-code").dispatchEvent(drag);
+    const chosen = String(getSelection()).trim().length;
     getSelection().removeAllRanges();
     return { text: getComputedStyle(document.querySelector(".lobby-code")).userSelect, dragged: !drag.defaultPrevented, chosen };
   });
