@@ -122,8 +122,13 @@ function publish() {
   const pause = gone.length ? { people: gone.map((seat) => ({ name: seat.name, why: why(seat) })), left } : null;
   room.pause = pause && { people: pause.people, until: Date.now() + left };
   room.alone = alone();
+  // Who wants a rematch: everyone gets the numbers, only the host's device gets the names.
+  const voters = seats.filter((seat) => !seat.kicked && !seat.left);
+  room.tally = { yes: voters.filter((seat) => seat.vote === true).length, no: voters.filter((seat) => seat.vote === false).length, of: voters.length };
   seats.forEach((seat, index) => {
-    if (index) send(seat.conn, { t: "room", code: room.code, phase: room.phase, players: room.players, settings: room.settings, you: index, matchId: room.matchId, pause });
+    if (!index) return;
+    const players = room.players.map((player, other) => other === index ? player : { ...player, vote: null });
+    send(seat.conn, { t: "room", code: room.code, phase: room.phase, players, tally: room.tally, settings: room.settings, you: index, matchId: room.matchId, pause });
   });
   tell();
 }
@@ -556,7 +561,7 @@ function dial(name, first, claim = null) {
     if (message.t === "room") {
       lostAt = 0;
       const pause = message.pause && { people: message.pause.people, until: Date.now() + message.pause.left };
-      Object.assign(room, { phase: message.phase, players: message.players, settings: message.settings, you: message.you, matchId: message.matchId, link: "open", pause, lostAt: 0 });
+      Object.assign(room, { phase: message.phase, players: message.players, tally: message.tally ?? null, settings: message.settings, you: message.you, matchId: message.matchId, link: "open", pause, lostAt: 0 });
       keepSeat(message.players[message.you]?.name ?? name);
       if (document.visibilityState === "hidden") send(conn, { t: "hidden" });
       first?.resolve();

@@ -181,6 +181,10 @@ async function step(page) {
     // Everyone can see which player the game is playing for: a label in the list and a marked token.
     for (const page of [host, phone]) {
       await page.waitForFunction(() => document.querySelectorAll("#lineup .seat.auto .auto-tag").length === 1 && document.querySelectorAll(".piece.auto").length === 1, null, { timeout: 15000 });
+      // The mark does not make that player's row taller, and the log says what happened, in its quiet italics.
+      const heights = await page.evaluate(() => [...document.querySelectorAll("#lineup .seat:not([open]) summary")].map((row) => Math.round(row.getBoundingClientRect().height)));
+      assert.equal(new Set(heights).size, 1, `every player's row has the same height (${heights})`);
+      assert.match(await page.locator("#log p.note").allTextContents().then((lines) => lines.join(" ")), /Game paused: .* lost the connection\..*|Auto-play takes over for/s);
       assert.match(await page.textContent("#lineup .seat.auto"), /Zed/);
     }
     await shot(host, `${name}-auto-play-host`);
@@ -207,7 +211,7 @@ async function step(page) {
       await look("hidden");
       await host.waitForTimeout(2500);
       assert.equal(await host.locator("#notice-layer").count(), 0, "a short look away pauses nobody");
-      await noticed(host, "Game paused.*Pho stepped away from the game.*goes on by itself when Pho is back");
+      await noticed(host, "Game paused.*Pho stepped away from the game.*pause ends as soon as Pho is back in the game");
       await shot(host, "stepped-away-host");
       await look("visible");
       await host.waitForSelector("#notice-layer", { state: "detached", timeout: 15000 });
@@ -347,9 +351,21 @@ async function step(page) {
   await phone.click('[data-action="vote"][data-vote="yes"]');
   await host.waitForFunction(() => [...document.querySelectorAll(".votes li.yes")].some((item) => item.textContent.includes("Pho")), null, { timeout: 15000 });
   await host.click('[data-action="vote"][data-vote="no"]');
-  await phone.waitForFunction(() => [...document.querySelectorAll(".votes li.no")].some((item) => item.textContent.includes("Hattie")), null, { timeout: 15000 });
+  // Only the host sees who said what. Friends see how the answers stand.
+  await phone.waitForFunction(() => /1 yes.*1 no/s.test(document.querySelector(".vote-chart")?.textContent ?? ""), null, { timeout: 15000 });
   assert.equal(await phone.locator('[data-action="again"]').count(), 0);
-  assert.equal(await phone.locator(".votes li").count(), 2, "the removed player has no vote");
+  assert.equal(await phone.locator(".votes li").count(), 0, "a friend does not see who voted what");
+  assert.equal(await host.locator(".votes li").count(), 2, "the removed player has no vote");
+  // A second answer straight after the first is quietly ignored; a little later it counts.
+  await phone.click('[data-action="vote"][data-vote="no"]');
+  await phone.waitForTimeout(700);
+  assert.match(await host.locator(".votes li", { hasText: "Pho" }).textContent(), /Yes/);
+  await phone.waitForTimeout(1200);
+  await phone.click('[data-action="vote"][data-vote="no"]');
+  await host.waitForFunction(() => [...document.querySelectorAll(".votes li.no")].some((item) => item.textContent.includes("Pho")), null, { timeout: 15000 });
+  await phone.waitForTimeout(1600);
+  await phone.click('[data-action="vote"][data-vote="yes"]');
+  await host.waitForFunction(() => [...document.querySelectorAll(".votes li.yes")].some((item) => item.textContent.includes("Pho")), null, { timeout: 15000 });
   await tidy(phone, "final scores with votes on a phone"); await tidy(host, "final scores with votes on a computer");
   await shot(phone, "rematch-votes");
   // The host takes everyone back to the lobby for another game.
