@@ -27,7 +27,7 @@ export const cleanCode = (text) => String(text ?? "").toUpperCase().split("").fi
 /** What the screens show. `role` is null outside a room. */
 // `pause` is set while the game waits for someone who dropped out: { names, seats, until }.
 // `link` is "open", or "lost" on a friend's device that cannot reach the host; `lostAt` says since when.
-export const room = { role: null, code: "", phase: "lobby", players: [], settings: null, you: 0, matchId: null, link: "open", notice: "", pause: null, lostAt: 0, claims: [] };
+export const room = { role: null, code: "", phase: "lobby", players: [], settings: null, you: 0, matchId: null, link: "open", notice: "", pause: null, lostAt: 0, claims: [], wait: null };
 
 let peer = null;
 let listener = () => {};
@@ -75,8 +75,10 @@ function reset() {
   lock = null;
   setRemote(null);
   // The room is put away first: closing the connection below must not look like a drop to the screens.
-  Object.assign(room, { role: null, code: "", phase: "lobby", players: [], settings: null, you: 0, matchId: null, link: "open", pause: null, lostAt: 0, claims: [] });
+  Object.assign(room, { role: null, code: "", phase: "lobby", players: [], settings: null, you: 0, matchId: null, link: "open", pause: null, lostAt: 0, claims: [], wait: null });
   claims.clear();
+  closeMesh();
+  wait = null;
   try { peer?.destroy(); } catch { /* already gone */ }
   peer = null;
 }
@@ -112,7 +114,7 @@ function publish() {
   const pause = gone.length ? { people: gone.map((seat) => ({ name: seat.name, why: why(seat) })), left } : null;
   room.pause = pause && { people: pause.people, until: Date.now() + left };
   seats.forEach((seat, index) => {
-    if (index) send(seat.conn, { t: "room", code: room.code, phase: room.phase, players: room.players, settings: room.settings, you: index, matchId: room.matchId, pause });
+    if (index) send(seat.conn, { t: "room", code: room.code, phase: room.phase, players: room.players, settings: room.settings, you: index, matchId: room.matchId, pause, peers: seats.map((each) => each.conn?.peer ?? null) });
   });
   dirty = true;
   tell();
@@ -568,6 +570,101 @@ let redial = null;
 const calls = new Map();
 
 let fallbackToken = "";
+// --- friends without their host --------------------------------------------------------------------
+// Friends are only linked to the host. When the host goes, they find each other (the host handed out
+// everyone's address) and share one waiting clock: how long is left, who added a minute, who left.
+const WAIT_MS = 180000;   // how long friends wait for a host who vanished, before anyone adds a minute
+const ADD_MS = 60000;
+let peers = [];            // the other devices' addresses, by seat
+let myName = "";
+const mesh = new Map();    // address -> { conn, name, hostLost }
+let wait = null;           // { base, adds: [{ id, name }], gone: [names], dropped: [names] }
+
+function waitLength() {
+  if (["localhost", "127.0.0.1"].includes(location.hostname)) {
+    try { const ms = Number(localStorage.getItem("rollandtroll-test-wait")); if (ms > 0) return ms; } catch { /* the real one */ }
+  }
+  return WAIT_MS;
+}
+
+function closeMesh() {
+  for (const entry of mesh.values()) { try { entry.conn.close(); } catch { /* gone */ } }
+  mesh.clear();
+}
+
+function meshState() {
+  return { t: "mesh", name: myName, hostLost: room.link === "lost", left: wait ? wait.base - Date.now() : null, adds: wait?.adds ?? [], gone: wait?.gone ?? [] };
+}
+function tellMesh() {
+  const state = meshState();
+  for (const entry of mesh.values()) send(entry.conn, state);
+}
+
+/** Another friend's device, reached directly. Both sides say what they know about the wait. */
+function wireMesh(conn) {
+  const entry = { conn, name: "", hostLost: false };
+  conn.on("open", () => { mesh.set(conn.peer, entry); send(conn, meshState()); });
+  conn.on("data", (raw) => {
+    let message;
+    try { message = JSON.parse(raw); } catch { return; }
+    if (message.t !== "mesh") return;
+    entry.name = String(message.name ?? "").slice(0, 24);
+    entry.hostLost = Boolean(message.hostLost);
+    if (wait) wait.dropped = wait.dropped.filter((name) => name !== entry.name);
+    if (wait && entry.hostLost) {
+      // One clock for everyone: the earliest deadline, plus a minute for each press anyone made.
+      if (Number.isFinite(message.left)) wait.base = Math.min(wait.base, Date.now() + message.left);
+      for (const add of message.adds ?? []) if (add?.id && !wait.adds.some((each) => each.id === add.id)) wait.adds.push({ id: String(add.id), name: String(add.name ?? "").slice(0, 24) });
+      for (const name of message.gone ?? []) if (!wait.gone.includes(name)) wait.gone.push(String(name).slice(0, 24));
+    }
+    watchWait();
+  });
+  conn.on("close", () => {
+    if (mesh.get(conn.peer) !== entry) return;
+    mesh.delete(conn.peer);
+    if (wait && entry.hostLost && entry.name && !wait.gone.includes(entry.name) && !wait.dropped.includes(entry.name)) wait.dropped.push(entry.name);
+    watchWait();
+  });
+  conn.on("error", () => {});
+}
+
+/** While the host is out of reach: keep in touch with the other friends and work out what to show. */
+function watchWait() {
+  if (room.role !== "guest" || room.link !== "lost" || !wait || room.phase !== "playing") return;
+  const mine = peer?.id;
+  for (const address of peers) {
+    // Of two friends, the one with the lower address calls the other.
+    if (!address || address === mine || mesh.has(address) || !(mine < address) || !peer || peer.disconnected) continue;
+    try { wireMesh(peer.connect(address, { reliable: true, metadata: { mesh: true } })); } catch { /* next round */ }
+  }
+  const others = [...mesh.values()];
+  const friends = peers.filter((address) => address && address !== mine).length;
+  let hostGone;
+  if (others.some((entry) => entry.hostLost)) hostGone = true;                    // they lost the host too
+  else if (others.length) hostGone = false;                                       // they still have the host: it is this device
+  else if (friends) hostGone = wait.seen;                                         // nobody reachable now: keep what was known
+  else hostGone = !peer?.disconnected && navigator.onLine !== false;              // the only friend: go by the own connection
+  if (hostGone) wait.seen = true;
+  const until = wait.base + ADD_MS * wait.adds.length;
+  const before = JSON.stringify(room.wait);
+  room.wait = hostGone ? { until, adds: wait.adds.map((add) => add.name), gone: [...wait.gone], dropped: [...wait.dropped] } : null;
+  if (hostGone && Date.now() > until) {
+    // Time is up: the game ends on this device. The seat is kept, in case the host opens the game again.
+    failCalls();
+    reset();
+    return tell({ waitOver: true });
+  }
+  if (JSON.stringify(room.wait) !== before) tell();
+}
+
+/** Anyone waiting for the host can give them another minute. Everyone sees who did. */
+export function addMinute() {
+  if (!wait || !room.wait) return;
+  wait.adds.push({ id: crypto.randomUUID(), name: myName });
+  tellMesh();
+  watchWait();
+}
+
 function seatToken() {
   // One per tab, kept through a reload, so a friend who drops gets their own seat back.
   try {
@@ -654,6 +751,10 @@ function dial(name, first, claim = null) {
     heard = Date.now();
     if (message.t === "room") {
       lostAt = 0;
+      peers = Array.isArray(message.peers) ? message.peers : [];
+      myName = message.players[message.you]?.name ?? name;
+      if (wait) { wait = null; closeMesh(); }
+      room.wait = null;
       const pause = message.pause && { people: message.pause.people, until: Date.now() + message.pause.left };
       Object.assign(room, { phase: message.phase, players: message.players, settings: message.settings, you: message.you, matchId: message.matchId, link: "open", pause, lostAt: 0 });
       keepSeat(message.players[message.you]?.name ?? name);
@@ -690,6 +791,7 @@ function lost() {
   failCalls();
   lostAt ||= Date.now();
   Object.assign(room, { link: "lost", lostAt, pause: null });
+  wait = { base: lostAt + waitLength(), adds: [], gone: [], dropped: [], seen: false };
   tell();
 }
 
@@ -707,6 +809,8 @@ export async function joinRoom(code, name, onChange, claim = null) {
   try {
     await new Promise((resolve, reject) => {
       const first = { resolve: () => { done = true; resolve(); }, reject: (error) => { done = true; reject(error); }, pending: () => !done };
+      // Other friends call this device directly when the host is out of reach.
+      peer.on("connection", (conn) => { if (conn.metadata?.mesh) wireMesh(conn); else conn.close(); });
       peer.on("error", (error) => {
         dialling = false;
         if (!done && error.type === "peer-unavailable") first.reject(new Error("No game is running with that code. Check the code with your host, or try another one."));
@@ -726,6 +830,8 @@ export async function joinRoom(code, name, onChange, claim = null) {
     // Keeps trying for as long as the page is open: the person can leave from the notice on their screen.
     lost();
     dial(name, null);
+    tellMesh();
+    watchWait();
   }, 2000);
   keepAwake();
 }
@@ -745,7 +851,12 @@ export function leaveRoom(keep = false) {
     if (keep) { try { const kept = hosted(); if (kept) localStorage.setItem(HOSTED_KEY, JSON.stringify({ ...kept, at: Date.now() })); } catch { /* nothing kept */ } }
     else forgetRoom();
   }
-  else if (room.role === "guest") { send(hostConn, { t: keep ? "away" : "leave" }); if (!keep) forgetSeat(); }
+  else if (room.role === "guest") {
+    send(hostConn, { t: keep ? "away" : "leave" });
+    // Friends waiting for the host together hear that this one has gone.
+    if (wait && !keep) { wait.gone.push(myName); tellMesh(); }
+    if (!keep) forgetSeat();
+  }
   failCalls();
   const closing = peer;
   peer = null;

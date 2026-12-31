@@ -7,7 +7,7 @@ import { api } from "./backend.js";
 import { banner, cameo, clearOver, clearStage, duel, duelWinner, flashPower, mountStage, onStage, showBeast, showGrid, showRacer, stageHtml, stagePaused } from "./stage.js";
 import { creditsHtml } from "./help.js";
 import { manualHtml, wireManual } from "./manual.js";
-import { answerClaim, autoPlay, cleanCode, CODE_LENGTH, forgetRoom, forgetSeat, friendNames, hostRoom, inStep, joinRoom, leaveRoom, MAX_PLAYERS, playFor, rejoinNow, removePlayer, reportShown, resumeRoom, room, roomChanged, roomMatchOver, roomPlaying, roomToLobby, savedRoom, savedSeat, shareSettings, voteRematch } from "./room.js";
+import { addMinute, answerClaim, autoPlay, cleanCode, CODE_LENGTH, forgetRoom, forgetSeat, friendNames, hostRoom, inStep, joinRoom, leaveRoom, MAX_PLAYERS, playFor, rejoinNow, removePlayer, reportShown, resumeRoom, room, roomChanged, roomMatchOver, roomPlaying, roomToLobby, savedRoom, savedSeat, shareSettings, voteRematch } from "./room.js";
 
 const app = document.getElementById("app");
 enablePortraits(document.body);
@@ -1675,6 +1675,30 @@ function noticeMarkup() {
       ${state.error ? `<p class="error" role="alert">${esc(state.error)}</p>` : ""}
       <div class="notice-buttons"><button class="big-button" data-action="rejoin-saved"${state.busy ? " disabled" : ""}>${state.busy ? "Rejoining…" : "Rejoin"}</button><button class="chip-button" data-action="welcome-no">Not now</button></div>` };
   }
+  if (state.waitOver) {
+    const over = state.waitOver;
+    return { key: "wait-over", html: `<h2>The game is over</h2>
+      <p>${esc(over.host)} was hosting and did not come back in time.</p>
+      ${over.scores.length ? `<p><b>Scores so far</b></p><ul class="votes">${over.scores.map((entry) => `<li><strong>${esc(entry.name)}</strong> <span>${entry.score}</span></li>`).join("")}</ul>` : ""}
+      <p class="notice-small">The match is saved on ${esc(over.host)}'s device. If they open the game again, you can rejoin from the main menu.</p>
+      <div class="notice-buttons"><button class="big-button" data-action="wait-ok">Main menu</button></div>` };
+  }
+  if (room.role === "guest" && room.link === "lost" && room.wait) {
+    // The host is the one who is gone. Everyone still here waits on one shared clock.
+    const wait = room.wait;
+    const left = Math.max(0, Math.ceil((wait.until - Date.now()) / 1000));
+    const clock = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
+    const told = [
+      ...wait.adds.map((name) => `${name} added a minute.`),
+      ...wait.gone.map((name) => `${name} left the game.`),
+      ...wait.dropped.map((name) => `${name} dropped out.`),
+    ];
+    return { key: `wait-${told.join("|")}`, count: clock, html: `<h2>${esc(hostName)} lost the connection</h2>
+      <p>${esc(hostName)} is hosting, so the game waits. It is saved on ${esc(hostName)}'s device and goes on when they open the game again.</p>
+      <p class="notice-count" role="timer">The game ends in <b>${clock}</b></p>
+      <div class="notice-buttons"><button class="big-button" data-action="add-minute">Add a minute</button><button class="chip-button" data-action="quit">Leave game</button></div>
+      <p class="notice-small" role="status">${told.map(esc).join("<br>")}</p>` };
+  }
   if (state.absent && room.role) {
     const who = list(state.absent);
     return { key: `absent-${who}`, html: `<h2>${room.role === "host" ? "You are back" : `${esc(hostName)} is back`}</h2>
@@ -1723,7 +1747,7 @@ function noticeMarkup() {
     } else {
       foot = `<p>${esc(back)}</p><p class="notice-count">Waiting for ${esc(who)}, or for ${esc(hostName)} to turn on auto-play.</p><p class="notice-small">${esc(AUTO_NOTE(who, "their"))}</p>`;
     }
-    return { key: `pause-${people.map((person) => person.name + person.why).join("|")}-${Math.min(left, 0)}`, count: left, html: `<h2>Game paused</h2>${lines}${foot}` };
+    return { key: `pause-${people.map((person) => person.name + person.why).join("|")}-${left > 0}`, count: Math.max(left, 0), html: `<h2>Game paused</h2>${lines}${foot}` };
   }
   return null;
 }
@@ -1749,7 +1773,7 @@ function renderNotice() {
     layer.firstElementChild.innerHTML = made.html;
     layer.querySelector("h2").id = "notice-title";
     layer.querySelector("button")?.focus();
-  } else if (made.count > 0) {
+  } else if (made.count) {
     const count = layer.querySelector(".notice-count b");
     if (count && count.textContent !== String(made.count)) count.textContent = made.count;
   }
@@ -1785,6 +1809,15 @@ function renderJoin() {
 function onRoom(event) {
   if (event.note) toast(event.note);
   if (event.absent) state.absent = event.absent;
+  if (event.waitOver) {
+    // Nobody waits for the host any longer. The table is cleared; the scores so far are shown once.
+    const players = state.view?.players ?? [];
+    state.waitOver = { host: players[0]?.name ?? "The host", scores: players.filter((player) => player.score != null).map((player) => ({ name: player.name, score: player.score })).sort((a, b) => b.score - a.score) };
+    dropMatch();
+    state.error = "";
+    renderMenu();
+    return renderNotice();
+  }
   if (!room.role) state.absent = null;
   if (room.link !== "lost") state.rejoining = 0;
   renderNotice();
@@ -1980,6 +2013,8 @@ document.addEventListener("click", (event) => {
   else if (action === "play-for") { target.disabled = true; playFor(Number(target.dataset.seat)); }
   else if (action === "host") openRoom();
   else if (action === "auto-play") autoPlay();
+  else if (action === "add-minute") { addMinute(); renderNotice(); }
+  else if (action === "wait-ok") { state.waitOver = null; renderNotice(); renderMenu(); }
   else if (action === "resume-hosted") resumeHosted();
   else if (action === "forget-room") { forgetRoom(); renderMenu(); }
   else if (action === "absent-ok") { state.absent = null; renderNotice(); }

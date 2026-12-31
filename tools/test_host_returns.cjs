@@ -67,8 +67,13 @@ const log = (page) => page.evaluate(() => document.getElementById("log")?.textCo
   // The host's page reloads. The match is not over: it was saved on the host's device after every choice.
   const before = await log(phone);
   await host.reload();
-  await noticed(phone, "lost the connection|Hattie");
+  // Both friends see that the host is gone, on one shared clock, and either can add a minute.
+  for (const page of [phone, laptop]) await noticed(page, "Hattie lost the connection.*saved on Hattie's device.*The game ends in [23]:\\d\\d.*Add a minute.*Leave game");
+  await phone.click('[data-action="add-minute"]');
+  await noticed(laptop, "The game ends in 3:\\d\\d.*Pho added a minute");
+  await noticed(phone, "Pho added a minute");
   await shot(phone, "host-gone-phone");
+  await shot(laptop, "host-gone-laptop");
   await host.locator('[data-action="enter"]').press("Enter", { timeout: 120000 });
   assert.match(await host.textContent(".resume-row"), new RegExp(`You were hosting game ${code}.*saved on this device`, "s"));
   await shot(host, "menu-resume");
@@ -78,6 +83,25 @@ const log = (page) => page.evaluate(() => document.getElementById("log")?.textCo
   for (const page of people) await noNotice(page);
   assert.ok((await log(phone)).includes(before.slice(0, 80)), "the friend's screen kept its place in the race");
   await shot(host, "host-back");
+
+  // The host's page closes a second time, and this time one friend does not wait.
+  await play(25);
+  await host.reload();
+  for (const page of [phone, laptop]) await noticed(page, "Hattie lost the connection.*The game ends in");
+  await laptop.click('#notice-layer [data-action="quit"]');
+  await laptop.waitForSelector(".main-menu", { timeout: 20000 });
+  await noticed(phone, "Zed left the game");
+  await shot(phone, "friend-left-while-waiting");
+  await host.locator('[data-action="enter"]').press("Enter", { timeout: 120000 });
+  await host.click('[data-action="resume-hosted"]');
+  await host.waitForSelector(".board", { timeout: 60000 });
+  // Back at the table, everyone is told who is missing. The game plays for them; they could still rejoin.
+  for (const page of [host, phone]) await noticed(page, "Zed did not come back while the host was away.*plays for Zed from now on.*can still rejoin", 40000);
+  await shot(host, "host-back-note");
+  await shot(phone, "host-back-note-phone");
+  for (const page of [host, phone]) { await page.click('[data-action="absent-ok"]'); await noNotice(page); }
+  await host.waitForFunction(() => document.querySelectorAll("#lineup .seat.auto .auto-tag").length === 1, null, { timeout: 15000 });
+  people.pop();
 
   const deadline = Date.now() + 8 * 60 * 1000;
   for (;;) {
@@ -90,7 +114,32 @@ const log = (page) => page.evaluate(() => document.getElementById("log")?.textCo
   const totals = async (page) => page.locator(".breakdown tbody tr").evaluateAll((rows) => rows.map((row) => `${row.querySelector("th").textContent.replace(" (you)", "").replace(" Winner", "")}=${row.querySelector(".total").textContent}`).sort().join());
   await host.waitForTimeout(6000);
   assert.equal(await totals(host), await totals(phone), "host and friend see the same final scores");
-  assert.equal(await totals(host), await totals(laptop));
+
+  // A host who never comes back: when the clock runs out, the game ends for whoever waited, with the scores so far.
+  await host.click('[data-action="menu"]');
+  const host2 = await open(browser, { width: 1280, height: 900 });
+  await host2.goto(base);
+  await host2.locator('[data-action="enter"]').press("Enter", { timeout: 120000 });
+  await host2.fill("#name", "Ann");
+  await host2.click('[data-action="host"]');
+  await host2.waitForSelector(".lobby-code", { timeout: 30000 });
+  const code2 = await host2.locator(".lobby-code").getAttribute("aria-label").then((label) => label.replaceAll(" ", ""));
+  const guest = await open(browser, { width: 390, height: 844 });
+  await guest.addInitScript(() => localStorage.setItem("rollandtroll-test-wait", "6000"));
+  await guest.goto(`${base}/?join=${code2}`);
+  await guest.locator('[data-action="enter"]').press("Enter", { timeout: 120000 });
+  await guest.fill("#name", "Bo");
+  await guest.click("#join-form button");
+  await guest.waitForSelector(".lobby-players", { timeout: 30000 });
+  await host2.waitForFunction(() => document.querySelectorAll(".lobby-players li:not(.cpu):not(.open)").length === 2);
+  await host2.click('[data-action="start"]');
+  await guest.waitForSelector("button.card.pick", { timeout: 60000 });
+  await host2.context().close();
+  await noticed(guest, "Ann lost the connection.*The game ends in 0:0\\d");
+  await noticed(guest, "The game is over.*Ann was hosting and did not come back in time.*Main menu");
+  await shot(guest, "game-over-waiting");
+  await guest.click('[data-action="wait-ok"]');
+  await guest.waitForSelector(".main-menu .rejoin-row", { timeout: 10000 });
   assert.deepEqual(errors, []);
   await browser.close();
   console.log(`host returns: ok (${browserName}, code ${code})`);
