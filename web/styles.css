@@ -682,8 +682,8 @@ button, summary, input, .card, .board .space, .board .piece { touch-action: mani
   @supports (width: 100dvh) { .final::before { width: 100dvh; } }
 }
 
-/* --- Groovy lettering on four buttons ----------------------------------------------------------
-   Roll, Main menu, Play again and Next race are pictures of the words (assets/lettering), tinted with the
+/* --- Groovy lettering on eight buttons ----------------------------------------------------------
+   Click to start, Play, Roll, Get up, Next race, Final scores, Play again and Main menu are pictures of the words (assets/lettering), tinted with the
    button's text color. The height is set in em, so each still follows its button's font size. */
 .lettering { display: inline-block; flex: none; width: calc(var(--tall, 1.18em) * var(--ratio)); max-width: 100%; height: auto; aspect-ratio: var(--ratio); vertical-align: middle; background: currentColor;
   -webkit-mask: var(--word) center / contain no-repeat; mask: var(--word) center / contain no-repeat; }
@@ -691,6 +691,9 @@ button, summary, input, .card, .board .space, .board .piece { touch-action: mani
 button:has(> .lettering) { position: relative; }
 [data-action="roll"] .lettering { --tall: 1.3em; }
 [data-action="continue"] .lettering { --tall: 1.3em; }
+[data-action="start"] .lettering { --tall: 1.3em; }
+.title-prompt .lettering { --tall: 1.15em; }
+.title-prompt:has(> .lettering) { box-sizing: border-box; max-width: calc(100vw - 24px); }
 .final .menu-row button:has(> .lettering) { display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; min-width: 0; }
 .final .menu-panel .chip-button .lettering { --tall: 1.5em; }
 @media (max-width: 600px) {

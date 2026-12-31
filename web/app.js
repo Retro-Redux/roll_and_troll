@@ -284,7 +284,7 @@ function renderTitle() {
   app.innerHTML = `<main class="menu title-screen">
     <h1><button class="title-word" data-action="title" aria-label="${esc(GAME_NAME)}"><img class="title-logo" src="assets/logo.png" alt="" width="1500" height="500" /><span class="title-letters">${titleLetters()}</span></button></h1>
     <p class="title-tag">${esc(TAGLINE)}</p>
-    <button class="title-prompt" data-action="enter">Click to start</button></main>`;
+    <button class="title-prompt" data-action="enter">${lettered("Click to start")}</button></main>`;
   app.querySelector(".title-logo").addEventListener("error", () => { logoMissing = true; applyTitleLook(); });
   applyTitleLook();
   app.querySelector(".title-prompt").focus();
@@ -294,9 +294,10 @@ function renderTitle() {
 const SET_CHOICES = ["base", "second", "both"];
 const SET_NAMES = { base: GAME_NAME, second: SECOND_SET_NAME, both: MIX_NAME };
 // The square logos for the top bar, scaled down from the 1024 pixel art beside them.
-// Four buttons wear groovier lettering than the game's text font. Each is a picture of the word (width / height
+// Eight buttons wear groovier lettering than the game's text font. Each is a picture of the word (width / height
 // beside it), tinted with the button's own text color; the word itself stays in the page for screen readers.
-const LETTERING = { "Roll": ["roll", 3.63], "Main menu": ["main-menu", 7.77], "Play again": ["play-again", 7.13], "Next race": ["next-race", 7.695] };
+const LETTERING = { "Roll": ["roll", 3.63], "Main menu": ["main-menu", 7.77], "Play again": ["play-again", 7.13], "Next race": ["next-race", 7.695],
+  "Get up": ["get-up", 4.995], "Play": ["play", 3.49], "Click to start": ["click-to-start", 10.995], "Final scores": ["final-scores", 8.42] };
 const lettered = (word) => { const [file, ratio] = LETTERING[word];
   return `<span class="lettering" aria-hidden="true" style="--word: url('assets/lettering/${file}.webp'); --ratio: ${ratio}"></span><span class="spoken">${word}</span>`; };
 const BAR_LOGOS = { base: "logo-square-192.webp", second: "logo-second-spin-square-192.webp", both: "logo-full-troll-square-192.webp" };
@@ -339,7 +340,7 @@ function renderMenu() {
         <div class="stepper" role="group" aria-label="Longest race, in rounds">${ROUND_CHOICES.map((count) => `<button data-rounds="${count}" aria-pressed="${count === state.rounds}">${count}</button>`).join("")}</div>
         <small class="field-note">A race still going after ${state.rounds} rounds is called, and the racers furthest along take the open places. You are warned as it gets close.</small>
       </div>
-      <button class="big-button" data-action="start">Play</button>
+      <button class="big-button" data-action="start">${lettered("Play")}</button>
       </div>
       <div class="menu-row"><button class="chip-button" data-action="help">How to play</button><button class="chip-button" data-action="gallery">Meet the racers</button>${speedButton()}<button class="link-button" data-action="credits">Credits</button></div>${volumeSliders()}
       ${state.error ? `<p class="error" role="alert">${esc(state.error)}</p>` : ""}
@@ -1147,7 +1148,7 @@ function showPending(view) {
       draw(view, state.shown, state.turn);
     }
     if (pending.racer != null) starTurn(view, pending.racer);
-    say(`<p class="status">Your turn${pending.tripped ? ". You tripped, so you get back up instead of moving" : ""}.</p><button class="big-button" data-action="roll">${pending.tripped ? "Get up" : lettered("Roll")}</button>`);
+    say(`<p class="status">Your turn${pending.tripped ? ". You tripped, so you get back up instead of moving" : ""}.</p><button class="big-button" data-action="roll">${lettered(pending.tripped ? "Get up" : "Roll")}</button>`);
   } else if (pending.type === "decision") {
     // A poll can return the same unanswered choice. Preserve its focus and animation.
     if (app.querySelector("#prompt .choices")) return;
@@ -1236,7 +1237,7 @@ function showPodium(view) {
         <strong>${esc(state.cast[row.card].name)}</strong><small>${esc(player.name)}${player.human ? " (you)" : ""}${where}</small>
         <span class="podium-points">${awards(row)}</span></div>`;
     }).join("")}</div>
-    <button class="big-button" data-action="continue" hidden>${view.race.number < view.race.of ? lettered("Next race") : "Final scores"}</button></div>`;
+    <button class="big-button" data-action="continue" hidden>${view.race.number < view.race.of ? lettered("Next race") : lettered("Final scores")}</button></div>`;
   document.querySelector("main.race").appendChild(overlay);
   say("");
   presentRace(overlay);
