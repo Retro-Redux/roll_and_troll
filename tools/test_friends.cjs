@@ -305,6 +305,8 @@ async function step(page) {
       stage = 5;
       const other = people[2];
       await host.click('[data-action="pause"]');
+      assert.match(await host.locator(".sheet-code").textContent(), new RegExp(`Game code\\s*${code}`));
+      await shot(host, "menu-code");
       await host.click('[data-action="players"]');
       await tidy(host, "players menu");
       await shot(host, "players-menu");
@@ -368,6 +370,7 @@ async function step(page) {
   await host.waitForFunction(() => [...document.querySelectorAll(".votes li.yes")].some((item) => item.textContent.includes("Pho")), null, { timeout: 15000 });
   await tidy(phone, "final scores with votes on a phone"); await tidy(host, "final scores with votes on a computer");
   await shot(phone, "rematch-votes");
+  await shot(host, "rematch-host");
   // The host takes everyone back to the lobby for another game.
   await host.click('[data-action="again"]');
   await phone.waitForSelector(".lobby-players", { timeout: 20000 });
