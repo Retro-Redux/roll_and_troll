@@ -25,7 +25,7 @@ export function creditsHtml(back) {
         <dt>Play with friends</dt>
         <dd>${link("https://peerjs.com", "PeerJS")} (${link("peerjs-LICENSE.txt", "MIT")}).</dd>
         <dt>Fonts</dt>
-        <dd>Fredoka, Nunito, Shrikhand, Monoton, Bungee Shade, Righteous, Lobster, Rye, Modak and Fascinate (${link("fonts-LICENSES.txt", "SIL Open Font License")}). Super Sense and Super Feel by All Super Font.</dd>
+        <dd>Under the ${link("fonts-LICENSES.txt", "SIL Open Font License")}.</dd>
         <dt>Source</dt>
         <dd>${link("https://github.com/Retro-Redux/roll_and_troll", "github.com/Retro-Redux/roll_and_troll")}</dd>
       </dl>
