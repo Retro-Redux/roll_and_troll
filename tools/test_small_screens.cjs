@@ -35,8 +35,12 @@ async function check(browser, screen) {
     assert.equal(columns, 2, `${screen.name}: two cards across`);
   }
   await page.locator("button.card.pick").first().click();
-  for (let tries = 0; tries < 20; tries += 1) {
-    await page.waitForFunction(() => document.querySelector("#prompt button:not([disabled])"), null, { timeout: 60000 });
+  await page.waitForSelector("#prompt", { state: "attached", timeout: 60000 });
+  for (let tries = 0; tries < 40; tries += 1) {
+    await page.waitForFunction(() => document.querySelector("#prompt button:not([disabled]), .podium-card button:not([hidden]), button.card.pick"), null, { timeout: 90000 });
+    // A race can end before the person is asked anything (their racer knocked out early): go on to the next race.
+    const onward = page.locator(".podium-card button:not([hidden]), button.card.pick").first();
+    if (await onward.count()) { await onward.click({ timeout: 2000 }).catch(() => {}); await page.waitForTimeout(400); continue; }
     if (await page.locator(".board .piece").count()) break;
     await page.locator("#prompt button:not([disabled])").first().click().catch(() => {});
     await page.waitForTimeout(300);

@@ -26,6 +26,7 @@ async function open(browser, screen, reduced = false) {
   await page.locator('[data-action="enter"]').press("Enter", { timeout: 120000 });
   await page.locator('[data-action="start"]').press("Enter");
   await page.locator("button.card.pick").first().click();
+  await page.waitForSelector("#stage", { state: "attached", timeout: 60000 });
   return { context, page, errors };
 }
 
