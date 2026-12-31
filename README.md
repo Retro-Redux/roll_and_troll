@@ -21,7 +21,7 @@ Except one racer trips everybody who passes it. Another skips its roll to swap p
 That is Roll & Troll: a fast, loud, gloriously unfair race game painted like a 1960s cartoon poster.
 
 <div align="center">
-<a href="https://retro-redux.github.io/roll_and_troll/"><img src="docs/readme/race.webp" alt="A race in progress: six racers on a colorful track, with Pogo on stage about to roll" width="820"></a>
+<a href="https://retro-redux.github.io/roll_and_troll/"><img src="docs/readme/race.webp" alt="A race in progress: six racers on a colorful track, with Parrot on stage after its roll" width="820"></a>
 </div>
 
 ## 72 racers. 72 ways to wreck a race.
