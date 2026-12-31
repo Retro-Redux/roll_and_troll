@@ -7,7 +7,7 @@ import { api } from "./backend.js";
 import { banner, cameo, clearOver, clearStage, duel, duelWinner, flashPower, mountStage, onStage, showBeast, showGrid, showRacer, stageHtml, stagePaused } from "./stage.js";
 import { creditsHtml } from "./help.js";
 import { manualHtml, wireManual } from "./manual.js";
-import { cleanCode, CODE_LENGTH, friendNames, hostRoom, inStep, joinRoom, leaveRoom, MAX_PLAYERS, playFor, reportShown, room, roomPlaying, roomToLobby, shareSettings } from "./room.js";
+import { answerClaim, autoPlay, cleanCode, CODE_LENGTH, forgetSeat, friendNames, hostRoom, inStep, joinRoom, leaveRoom, MAX_PLAYERS, playFor, rejoinNow, removePlayer, reportShown, room, roomMatchOver, roomPlaying, roomToLobby, savedSeat, shareSettings, voteRematch } from "./room.js";
 
 const app = document.getElementById("app");
 enablePortraits(document.body);
@@ -32,8 +32,8 @@ const state = {
   opponents: Number(store.get("rollandtroll-opponents", "3")),
   rounds: ROUND_CHOICES.includes(Number(store.get("rollandtroll-rounds", "40"))) ? Number(store.get("rollandtroll-rounds", "40")) : 40,
   fast: store.get("rollandtroll-speed", "normal") === "fast",
-  sound: store.get("rollandtroll-sound", "on") === "on",
-  music: store.get("rollandtroll-music", "on") === "on",
+  sound: store.get("rollandtroll-sound", "off") === "on",
+  music: store.get("rollandtroll-music", "off") === "on",
   draft: store.get("rollandtroll-draft", "on") === "on",
   racers: store.get("rollandtroll-racers", "base"),
   tracks: store.get("rollandtroll-tracks", "base"),
@@ -106,7 +106,21 @@ function drawLayer() {
     layer.innerHTML = `<div class="sheet small" role="dialog" aria-modal="true" aria-label="Game menu"><h2>${room.role ? "Menu" : "Paused"}</h2>${room.role ? `<p class="field-note">The game goes on for everyone else while this is open.</p>` : ""}
       <div class="sheet-buttons">${speedButton()}<button class="chip-button" data-action="faces" aria-label="Dice faces: ${diceFaces()}">Dice faces: ${diceFaces()}</button></div>${volumeSliders()}
       <button class="big-button" data-action="layer-back">Resume</button>
-      <div class="sheet-buttons"><button class="chip-button" data-action="help">How to play</button><button class="chip-button" data-action="credits">Credits</button><button class="chip-button" data-action="quit">${room.role === "host" ? "End the game for everyone" : room.role ? "Leave the game" : "Quit to main menu"}</button></div></div>`;
+      <div class="sheet-buttons"><button class="chip-button" data-action="help">How to play</button><button class="chip-button" data-action="credits">Credits</button>${room.role === "host" && room.players.length > 1 ? `<button class="chip-button" data-action="players">Players</button>` : ""}<button class="chip-button" data-action="${room.role === "guest" ? "leave-ask" : "quit"}">${room.role === "host" ? "End the game for everyone" : room.role ? "Leave game" : "Quit to main menu"}</button></div></div>`;
+  } else if (kind === "players") {
+    // The host can take someone out of the game. They cannot come back with this code.
+    layer.innerHTML = `<div class="sheet small" role="dialog" aria-modal="true" aria-label="Players"><h2>Players</h2>
+      <ul class="player-list">${room.players.map((player, seat) => `<li><i style="background:${PLAYER_COLORS[seat]}"></i><strong>${esc(player.name)}</strong>${seat === 0 ? "<small>host, you</small>" : player.gone ? "<small>no longer playing</small>" : `<small>${player.online ? (player.auto ? "auto-play" : "") : "not connected"}</small><button class="chip-button" data-action="remove-ask" data-seat="${seat}">Remove</button>`}</li>`).join("")}</ul>
+      ${back}</div>`;
+  } else if (kind.startsWith("remove:")) {
+    const name = room.players[Number(kind.slice(7))]?.name ?? "this player";
+    layer.innerHTML = `<div class="sheet small" role="alertdialog" aria-modal="true" aria-label="Remove ${esc(name)}"><h2>Remove ${esc(name)}?</h2>
+      <p>${esc(name)} is taken out of this game and cannot come back with this code. Everyone is told. ${room.phase === "playing" ? "You then choose whether the game plays their racers or ends." : ""}</p>
+      <div class="sheet-buttons"><button class="chip-button" data-action="layer-back">Keep ${esc(name)}</button><button class="big-button" data-action="remove-yes" data-seat="${Number(kind.slice(7))}">Remove</button></div></div>`;
+  } else if (kind === "leave") {
+    layer.innerHTML = `<div class="sheet small" role="alertdialog" aria-modal="true" aria-label="Leave game"><h2>Leave game?</h2>
+      <p>Everyone is told that you left. ${esc(room.players[0]?.name ?? "The host")} then chooses whether the game plays your racers or ends.</p>
+      <div class="sheet-buttons"><button class="chip-button" data-action="layer-back">Stay</button><button class="big-button" data-action="quit">Leave game</button></div></div>`;
   } else if (kind.startsWith("card:") || kind.startsWith("space:")) {
     layer.innerHTML = inspectHtml(kind, back);
     fitCards();
@@ -328,6 +342,7 @@ function renderMenu() {
       ${setupFields()}
       <button class="big-button" data-action="start">${lettered("Play")}</button>
       </div>
+      ${rejoinRow()}
       <div class="friends-row"><span>Play with friends, each on their own device</span>
         <div class="stepper"><button data-action="host"${state.busy ? " disabled" : ""}>${state.busy === "host" ? "Opening a room…" : "Host a game"}</button><button data-action="join">Join with a code</button></div></div>
       <div class="menu-row"><button class="chip-button" data-action="help">How to play</button><button class="chip-button" data-action="gallery">Meet the racers</button>${speedButton()}<button class="link-button" data-action="credits">Credits</button></div>${volumeSliders()}
@@ -399,7 +414,7 @@ function topbar(view) {
   const set = pickSet(state.racers);
   return `<header class="topbar"><strong class="wordmark"><img src="assets/${BAR_LOGOS[set]}" alt="${esc(SET_NAMES[set])}" width="192" height="192" /></strong>
     <span class="race-pips">${Array.from({ length: view.race.of }, (_, index) => `<i class="${index + 1 === view.race.number ? "now" : index + 1 < view.race.number ? "done" : ""}">${index + 1}</i>`).join("")}</span>
-    <span class="topbar-actions"><button class="chip-button help-button" data-action="help" aria-label="How to play"><span>How to play</span><b aria-hidden="true">?</b></button><button class="chip-button" data-action="pause">Menu</button></span></header>`;
+    <span class="topbar-actions"><button class="chip-button music-button" data-action="music" data-icon aria-pressed="${state.music}" aria-label="Music" title="Music on or off"><svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22"><path d="M9 4.5v10.2a3.2 3.2 0 1 0 2 3V8.6l7-1.6v5.7a3.2 3.2 0 1 0 2 3V3L9 4.5z" fill="currentColor"/><path class="off" d="M4 3l16 18" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></button><button class="chip-button help-button" data-action="help" aria-label="How to play"><span>How to play</span><b aria-hidden="true">?</b></button><button class="chip-button" data-action="pause">Menu</button></span></header>`;
 }
 
 function renderDraft(view) {
@@ -621,8 +636,18 @@ function finalMarkup(view) {
     <section class="menu-panel wide"><table class="breakdown"><thead><tr><th>Player</th>${view.history.map((race) => `<th>Race ${race.race}</th>`).join("")}<th>Total</th></tr></thead>
       <tbody>${ranked.map((player) => `<tr class="${winners.includes(player) ? "winner" : ""}"><th><i style="background:${PLAYER_COLORS[player.id]}"></i>${esc(player.name)}${isMe(player) ? " (you)" : ""}${shared && winners.includes(player) ? ' <b class="winner-tag">Winner</b>' : ""}</th>${view.history.map((race) => cell(player, race)).join("")}<td class="total">${player.score}</td></tr>`).join("")}</tbody></table>
     <p class="hint">Bonus points come from star spaces and racer powers.</p>
-    <div class="menu-row">${room.role === "guest" ? `<p class="status">${esc(room.players[0]?.name ?? "The host")} can start another game.</p><button class="chip-button" data-action="menu">Leave</button>`
-      : `<button class="big-button" data-action="again">${room.role ? "Back to the lobby" : lettered("Play again")}</button><button class="chip-button" data-action="menu">${room.role ? "Close the room" : lettered("Main menu")}</button>`}</div></section></main>`;
+    ${room.role ? `<div class="rematch" id="rematch">${rematchMarkup()}</div>` : ""}
+    <div class="menu-row">${room.role === "guest" ? `<p class="status">Only ${esc(room.players[0]?.name ?? "the host")} can start the rematch.</p><button class="chip-button" data-action="menu">Leave</button>`
+      : `<button class="big-button" data-action="again">${room.role ? "Rematch" : lettered("Play again")}</button><button class="chip-button" data-action="menu">${room.role ? "Close the room" : lettered("Main menu")}</button>`}</div></section></main>`;
+}
+
+/** Everyone says whether they want a rematch, and everyone sees it. The host decides either way. */
+function rematchMarkup() {
+  const mine = room.players[room.you]?.vote;
+  const mark = (vote) => vote === true ? "Yes" : vote === false ? "No" : "…";
+  return `<h2>Rematch?</h2>
+    <div class="stepper"><button data-action="vote" data-vote="yes" aria-pressed="${mine === true}">Yes</button><button data-action="vote" data-vote="no" aria-pressed="${mine === false}">No</button></div>
+    <ul class="votes">${room.players.filter((player) => !player.gone).map((player) => `<li class="${player.vote === true ? "yes" : player.vote === false ? "no" : ""}"><strong>${esc(player.name)}</strong> <span>${mark(player.vote)}</span></li>`).join("")}</ul>`;
 }
 
 /** Draw the final standings. `instant` shows everything at once; otherwise the rows count up from last place. */
@@ -675,6 +700,7 @@ function drawFinal(view, instant) {
 
 /** The end of the match: the menu rainbow sweeps up over the race, then opens onto the standings. */
 function renderFinal(view) {
+  roomMatchOver();
   if (document.querySelector(".rainbow-wipe")) return;
   const fresh = state.screen !== "final";
   state.screen = "final";
@@ -803,6 +829,8 @@ function yourCall(view, pending) {
     document.title = `Your call · ${GAME_NAME}`;
     sounds.card();
     try { navigator.vibrate?.(180); } catch { /* not on this device */ }
+  } else if (document.getElementById("notice-layer")) {
+    state.call.at = Date.now();   // nobody is waiting for you while the game is paused
   } else if (!state.call.nudged && Date.now() - state.call.at > NUDGE_MS) {
     state.call.nudged = true;
     sounds.card();
@@ -1483,7 +1511,7 @@ async function sync() {
 
 async function act(type, value) {
   // One answer at a time: a second press before the first has landed must not answer the next question.
-  if (!state.view || state.acting) return;
+  if (!state.view || state.acting || document.getElementById("notice-layer")) return;   // a paused game takes no answers
   state.acting = true;
   if (type === "decision") document.querySelector(".wild-choice")?.remove();
   const buttons = [...app.querySelectorAll("#prompt button")];
@@ -1565,7 +1593,7 @@ function renderLobby() {
       <p class="lobby-how">Friends open <b>${esc(address)}</b> on their own phone, tablet or computer, choose <b>Join with a code</b> and type <b>${esc(room.code)}</b>.</p>
       <div class="menu-row"><button class="chip-button" data-action="copy-link">Copy invite link</button>${navigator.share ? `<button class="chip-button" data-action="share-link">Share…</button>` : ""}</div>
       <h2 class="lobby-head">Players <small>${people.length + cpus} of ${MAX_PLAYERS}</small></h2>
-      <ol class="lobby-players">${people.map((player, seat) => `<li><i style="background:${PLAYER_COLORS[seat]}"></i><strong>${esc(player.name)}</strong><small>${[seat === room.you ? "you" : "", player.host ? "host" : ""].filter(Boolean).join(", ")}</small></li>`).join("")}
+      <ol class="lobby-players">${people.map((player, seat) => `<li><i style="background:${PLAYER_COLORS[seat]}"></i><strong>${esc(player.name)}</strong><small>${[seat === room.you ? "you" : "", player.host ? "host" : ""].filter(Boolean).join(", ")}</small>${hosting && seat ? `<button class="chip-button remove-button" data-action="remove-ask" data-seat="${seat}" aria-label="Remove ${esc(player.name)}">Remove</button>` : ""}</li>`).join("")}
         ${Array.from({ length: cpus }, (_, n) => `<li class="cpu"><i style="background:${PLAYER_COLORS[people.length + n]}"></i><strong>Computer player</strong></li>`).join("")}
         ${people.length + cpus < MAX_PLAYERS ? `<li class="open"><i></i><strong>Waiting for friends…</strong></li>` : ""}</ol>
       ${hosting ? `<div class="lobby-fields">${setupFields(people.length)}</div>
@@ -1578,8 +1606,109 @@ function renderLobby() {
     </section></main>`;
 }
 
+/** This device still has a seat in a friends game: the way back in, on the menu. */
+function rejoinRow() {
+  const kept = room.role ? null : savedSeat();
+  if (!kept || kept.removed) return "";
+  return `<div class="friends-row rejoin-row"><span>You have a seat in game <b>${esc(kept.code)}</b> as ${esc(kept.name)}</span>
+    <div class="stepper"><button data-action="rejoin-saved"${state.busy ? " disabled" : ""}>${state.busy === "rejoin" ? "Rejoining…" : "Rejoin"}</button><button data-action="forget-seat">Forget it</button></div></div>`;
+}
+
+// --- notices over a dimmed game: someone dropped out, you dropped out, someone asks for a seat --------
+const list = (names) => names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+const AUTO_NOTE = (who, they) => `Auto-play rolls for ${who} and turns down ${they} optional powers until ${who === "you" ? "you are" : "they are"} back.`;
+
+function noticeMarkup() {
+  const hostName = room.players.find((player) => player.host)?.name ?? "the host";
+  if (state.welcome) {
+    const { code, name } = state.welcome;
+    return { key: `welcome-${state.busy}`, html: `<h2>Welcome back, ${esc(name)}</h2>
+      <p>This device has your seat in game <b>${esc(code)}</b>. If the game has been playing for you, you take over again as soon as you are in.</p>
+      ${state.error ? `<p class="error" role="alert">${esc(state.error)}</p>` : ""}
+      <div class="notice-buttons"><button class="big-button" data-action="rejoin-saved"${state.busy ? " disabled" : ""}>${state.busy ? "Rejoining…" : "Rejoin"}</button><button class="chip-button" data-action="welcome-no">Not now</button></div>` };
+  }
+  if (room.role === "guest" && room.link === "lost") {
+    const long = Date.now() - room.lostAt > 60000;
+    return { key: `lost-${long}-${state.rejoining ?? 0}`, html: `<h2>You lost the connection</h2>
+      <p>The game is paused for everyone while it waits for you. After a short wait the host can turn on auto-play. ${AUTO_NOTE("you", "your")}</p>
+      <p class="notice-small">${long ? "Still no answer. The host's device may be off or asleep. " : ""}Your seat is kept on this device: you can also close this page, open the game again and rejoin with code <b>${esc(room.code)}</b>.</p>
+      <div class="notice-buttons"><button class="big-button" data-action="rejoin">Rejoin</button><button class="chip-button" data-action="quit">Leave game</button></div>
+      <p class="notice-small" role="status">${state.rejoining ? "Trying to get you back in…" : ""}</p>` };
+  }
+  if (room.role === "host" && room.claims.length) {
+    const claim = room.claims[0];
+    return { key: `claim-${claim.seat}`, html: `<h2>Let ${esc(claim.name)} back in?</h2>
+      <p>Someone typed the game code on a device the game does not know and says they are ${esc(claim.name)}. Say yes only if that is ${esc(claim.name)}: they get ${esc(claim.name)}'s seat and cards.</p>
+      <div class="notice-buttons"><button class="big-button" data-action="claim-yes" data-seat="${claim.seat}">Let them in</button><button class="chip-button" data-action="claim-no" data-seat="${claim.seat}">No</button></div>` };
+  }
+  if (room.role && room.pause && state.view && state.view.status !== "finished") {
+    const people = room.pause.people;
+    const said = { lost: (name) => `${name} lost the connection.`, away: (name) => `${name} stepped away from the game.`, left: (name) => `${name} left the game.`, removed: (name) => `${hostName} removed ${name} from the game.` };
+    const lines = people.map((person) => `<p>${esc(said[person.why](person.name))}</p>`).join("");
+    const out = people.filter((person) => person.why === "left" || person.why === "removed").map((person) => person.name);
+    const waited = people.filter((person) => !out.includes(person.name));
+    const who = list(waited.map((person) => person.name));
+    const left = Math.ceil((room.pause.until - Date.now()) / 1000);
+    const back = waited.every((person) => person.why === "away") ? `The game goes on by itself when ${who} ${waited.length > 1 ? "are" : "is"} back on the page.` : `The game goes on when ${who} ${waited.length > 1 ? "rejoin" : "rejoins"}.`;
+    let foot;
+    if (out.length) {
+      // Someone is out for good: the host says how the game goes on, with no wait.
+      foot = room.role === "host"
+        ? `<div class="notice-buttons"><button class="big-button" data-action="auto-play">Continue</button><button class="chip-button" data-action="end-game">End game</button></div><p class="notice-small">Continue: the game rolls for ${esc(list(out))} and turns down their optional powers for the rest of this game. End game: everyone goes back to the lobby.</p>`
+        : `<p class="notice-count">Waiting for ${esc(hostName)} to continue or end the game.</p>`;
+    } else if (left > 0) {
+      foot = `<p>${esc(back)}</p><p class="notice-count" role="timer">${room.role === "host" ? "You can turn on auto-play" : `${esc(hostName)} can turn on auto-play`} in <b>${left}</b> s</p>`;
+    } else if (room.role === "host") {
+      foot = `<p>${esc(back)}</p><div class="notice-buttons"><button class="big-button" data-action="auto-play">Auto-play</button></div><p class="notice-small">${esc(AUTO_NOTE(who, "their"))} Or keep waiting.</p>`;
+    } else {
+      foot = `<p>${esc(back)}</p><p class="notice-count">Waiting for ${esc(who)}, or for ${esc(hostName)} to turn on auto-play.</p><p class="notice-small">${esc(AUTO_NOTE(who, "their"))}</p>`;
+    }
+    return { key: `pause-${people.map((person) => person.name + person.why).join("|")}-${Math.min(left, 0)}`, count: left, html: `<h2>Game paused</h2>${lines}${foot}` };
+  }
+  return null;
+}
+
+function renderNotice() {
+  const made = noticeMarkup();
+  let layer = document.getElementById("notice-layer");
+  if (!made) {
+    if (layer) { layer.remove(); app.inert = false; }
+    clearInterval(renderNotice.timer); renderNotice.timer = null;
+    return;
+  }
+  if (!layer) {
+    layer = document.createElement("div");
+    layer.id = "notice-layer";
+    layer.innerHTML = `<section class="notice" role="alertdialog" aria-modal="true" aria-labelledby="notice-title"></section>`;
+    document.body.append(layer);
+    sounds.card();
+  }
+  app.inert = true;
+  if (layer.dataset.key !== made.key) {
+    layer.dataset.key = made.key;
+    layer.firstElementChild.innerHTML = made.html;
+    layer.querySelector("h2").id = "notice-title";
+    layer.querySelector("button")?.focus();
+  } else if (made.count > 0) {
+    const count = layer.querySelector(".notice-count b");
+    if (count && count.textContent !== String(made.count)) count.textContent = made.count;
+  }
+  renderNotice.timer ||= setInterval(renderNotice, 500);
+}
+
 function renderJoin() {
   state.screen = "join";
+  if (state.who) {
+    app.innerHTML = `<main class="menu join">
+      <header class="menu-title"><h1 class="join-title">Who are you?</h1><p>Game ${esc(state.joinCode)} is being played. These players are missing right now.</p></header>
+      <section class="menu-panel"><div class="join-fields who-list">
+        ${state.who.map((seat) => `<button class="big-button" data-action="who" data-seat="${seat.seat}"${state.busy ? " disabled" : ""}>${esc(seat.name)}</button>`).join("")}</div>
+        <p class="status" role="status">${state.busy ? "Waiting for the host to let you in…" : "The host is asked before you get the seat."}</p>
+        ${state.error ? `<p class="error" role="alert">${esc(state.error)}</p>` : ""}
+        <div class="menu-row"><button class="chip-button" data-action="who-back">Back</button></div>
+      </section></main>`;
+    return;
+  }
   app.innerHTML = `<main class="menu join">
     <header class="menu-title"><h1 class="join-title">Join a game</h1><p>Type the code your host gave you</p></header>
     <section class="menu-panel"><form id="join-form" class="join-fields">
@@ -1595,6 +1724,11 @@ function renderJoin() {
 /** The room changed: someone joined or left, the host started or ended a match, or the connection dropped. */
 function onRoom(event) {
   if (event.note) toast(event.note);
+  if (room.link !== "lost") state.rejoining = 0;
+  renderNotice();
+  const votes = document.getElementById("rematch");
+  if (votes && room.role) votes.innerHTML = rematchMarkup();
+  if (["players"].includes(layerStack.at(-1))) drawLayer();
   if (event.closed) {
     // The room is gone: the host ended it, or the connection could not be brought back.
     toast.sticky = false; toast("");
@@ -1603,9 +1737,6 @@ function onRoom(event) {
     return renderMenu();
   }
   if (room.role === "guest") {
-    toast.sticky = room.link === "lost";
-    if (room.link === "lost") toast("Lost the connection to the host. Trying to reconnect…");
-    else if (document.getElementById("toast")?.textContent.startsWith("Lost the connection")) toast("");
     if (room.phase === "playing" && state.view?.id !== room.matchId) {
       dropMatch();
       state.view = { id: room.matchId };
@@ -1633,21 +1764,50 @@ async function openRoom() {
   }
 }
 
-async function enterRoom() {
-  state.name = document.getElementById("name").value.trim();
-  state.joinCode = cleanCode(document.getElementById("code").value);
-  store.set("rollandtroll-name", state.name);
-  if (state.joinCode.length < CODE_LENGTH) { state.error = `A game code is ${CODE_LENGTH} letters.`; return renderJoin(); }
+async function enterRoom(claim = null) {
+  if (claim == null) {
+    state.name = document.getElementById("name").value.trim();
+    state.joinCode = cleanCode(document.getElementById("code").value);
+    store.set("rollandtroll-name", state.name);
+    if (state.joinCode.length < CODE_LENGTH) { state.error = `A game code is ${CODE_LENGTH} letters or digits.`; return renderJoin(); }
+    // This device already has a seat in that game: say so, and let them back in with one press.
+    const kept = savedSeat();
+    if (kept?.code === state.joinCode && !kept.removed) { state.error = ""; state.welcome = kept; return renderNotice(); }
+  }
   state.error = ""; state.busy = "join";
   renderJoin();
   try {
-    await joinRoom(state.joinCode, state.name || "Player", onRoom);
-    state.busy = ""; state.joinCode = "";
+    await joinRoom(state.joinCode, state.name || "Player", onRoom, claim);
+    state.busy = ""; state.joinCode = ""; state.who = null;
     history.replaceState(null, "", location.pathname);
     onRoom({});
   } catch (error) {
-    state.busy = ""; state.error = error.message;
+    state.busy = "";
+    // Mid-match and unknown to the game: the host's device says who is missing, and the person says who they are.
+    if (error.seats) { state.who = error.seats; state.error = ""; } else { state.error = error.message; if (claim != null) state.who = null; }
     renderJoin();
+    renderNotice();
+  }
+}
+
+/** Back into the game this device has a seat in, from the menu or from the welcome-back notice. */
+async function rejoinSaved() {
+  const kept = state.welcome ?? savedSeat();
+  if (!kept || state.busy) return;
+  state.error = ""; state.busy = "rejoin";
+  if (state.welcome) renderNotice(); else renderMenu();
+  try {
+    await joinRoom(kept.code, kept.name, onRoom);
+    state.busy = ""; state.joinCode = ""; state.welcome = null;
+    history.replaceState(null, "", location.pathname);
+    onRoom({});
+  } catch (error) {
+    state.busy = ""; state.welcome = null;
+    // The game is over or its host is gone, or the seat went to another device: nothing to come back to.
+    if (!error.seats) forgetSeat();
+    state.error = error.seats ? "This device no longer holds that seat. Join with the code to ask the host for it." : `Could not rejoin game ${kept.code}. ${error.message}`;
+    renderNotice();
+    renderMenu();
   }
 }
 document.addEventListener("submit", (event) => { event.preventDefault(); if (event.target.id === "join-form" && !state.busy) enterRoom(); });
@@ -1664,6 +1824,7 @@ function quit() {
   callOver();
   toast.sticky = false; toast("");
   state.view = null;
+  renderNotice();
   state.playing = false;
   state.error = "";
   renderMenu();
@@ -1755,6 +1916,20 @@ document.addEventListener("click", (event) => {
   if (action === "enter") { state.error = ""; if (state.joinCode && state.screen === "title") renderJoin(); else { state.joinCode = ""; renderMenu(); } }
   else if (action === "play-for") { target.disabled = true; playFor(Number(target.dataset.seat)); }
   else if (action === "host") openRoom();
+  else if (action === "auto-play") autoPlay();
+  else if (action === "end-game") backToLobby();
+  else if (action === "players") openLayer("players");
+  else if (action === "leave-ask") openLayer("leave");
+  else if (action === "remove-ask") openLayer(`remove:${target.dataset.seat}`);
+  else if (action === "remove-yes") { removePlayer(Number(target.dataset.seat)); closeLayer(true); }
+  else if (action === "vote") voteRematch(target.dataset.vote === "yes");
+  else if (action === "rejoin") { state.rejoining = Date.now(); rejoinNow(); renderNotice(); }
+  else if (action === "rejoin-saved") rejoinSaved();
+  else if (action === "forget-seat") { forgetSeat(); renderMenu(); }
+  else if (action === "welcome-no") { state.welcome = null; renderNotice(); }
+  else if (action === "claim-yes" || action === "claim-no") { answerClaim(Number(target.dataset.seat), action === "claim-yes"); renderNotice(); }
+  else if (action === "who") enterRoom(Number(target.dataset.seat));
+  else if (action === "who-back") { state.who = null; state.error = ""; renderJoin(); }
   else if (action === "join") { state.error = ""; const input = document.getElementById("name"); if (input) state.name = input.value.trim(); renderJoin(); }
   else if (action === "copy-link") {
     navigator.clipboard?.writeText(inviteLink()).then(() => { target.textContent = "Link copied"; }, () => { target.textContent = inviteLink(); });
@@ -1780,7 +1955,7 @@ document.addEventListener("click", (event) => {
     store.set("rollandtroll-music", state.music ? "on" : "off");
     for (const button of document.querySelectorAll('[data-action="music"]')) {
       button.setAttribute("aria-pressed", String(state.music));
-      button.textContent = `Music: ${state.music ? "on" : "off"}`;
+      if (!("icon" in button.dataset)) button.textContent = `Music: ${state.music ? "on" : "off"}`;
     }
   } else if (action === "speed") {
     state.fast = !state.fast;

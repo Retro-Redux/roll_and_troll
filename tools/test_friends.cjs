@@ -1,22 +1,35 @@
 // Three people play one match together, each in their own browser window: one hosts and gets a code,
 // one joins from an invite link on a phone-sized screen, one types the code. One of them drops out
-// part way and the game plays on for them. Needs tools/signal_server.cjs running.
+// part way: the game pauses for everyone, the host turns on auto-play, and the friend comes back with
+// the code, first on the same device and later, after dropping again, on one the game does not know. Needs tools/signal_server.cjs running.
 // Example: node tools/test_friends.cjs http://localhost:8000 chromium 9000 [folder for screenshots]
 const { chromium, firefox } = require("playwright");
 const assert = require("node:assert/strict");
 
 const [base, browserName = "chromium", signalPort = "9000", shots] = process.argv.slice(2);
 const errors = [];
+const pages = [];
 
 async function open(browser, viewport) {
   const context = await browser.newContext({ viewport, deviceScaleFactor: shots ? 2 : 1 });
   await context.addInitScript((port) => {
     for (const [key, value] of [["sound", "off"], ["music", "off"], ["draft", "off"], ["speed", "fast"], ["racers", "base"], ["tracks", "base"]]) localStorage.setItem(`rollandtroll-${key}`, value);
     localStorage.setItem("rollandtroll-test-play-for", "4000");
+    localStorage.setItem("rollandtroll-test-pause", "5000");
     localStorage.setItem("rollandtroll-signal", JSON.stringify({ host: "127.0.0.1", port: Number(port), path: "/", secure: false }));
   }, signalPort);
+  // Lets a test cut a window's connections the way a dead network would: window.cutConnections().
+  await context.addInitScript(() => {
+    const Real = window.RTCPeerConnection;
+    const made = [];
+    let cut = false;
+    window.RTCPeerConnection = function (...args) { const pc = new Real(...args); if (cut) pc.close(); else made.push(pc); return pc; };
+    window.RTCPeerConnection.prototype = Real.prototype;
+    window.cutConnections = () => { cut = true; for (const pc of made) pc.close(); };
+  });
   const page = await context.newPage();
   page.on("pageerror", (error) => errors.push(error.message));
+  pages.push(page);
   return page;
 }
 const shot = (page, name) => (shots ? page.screenshot({ path: `${shots}/${name}.png` }) : null);
@@ -42,7 +55,7 @@ async function step(page) {
   await host.click('[data-action="host"]');
   await host.waitForSelector(".lobby-code", { timeout: 30000 });
   const code = await host.locator(".lobby-code").getAttribute("aria-label").then((label) => label.replaceAll(" ", ""));
-  assert.match(code, /^[BCDFGHJKLMNPQRSTVWXZ]{4}$/, "the code is four consonants");
+  assert.match(code, /^[BCDFGHJKMNPQRSTVWXZ2-9]{4}$/, "the code is four letters or digits, none that look alike");
 
   // A friend on a phone opens the invite link: the code is already typed in.
   const phone = await open(browser, { width: 390, height: 844 });
@@ -59,18 +72,21 @@ async function step(page) {
   await laptop.goto(base);
   await laptop.locator('[data-action="enter"]').press("Enter", { timeout: 120000 });
   await laptop.click('[data-action="join"]');
-  await laptop.fill("#name", "Hattie");   // same name as the host: the lobby tells them apart
+  await laptop.fill("#name", "Hattie");   // same name as the host: not allowed
   await laptop.fill("#code", code === "ZZZZ" ? "BBBB" : "zzzz");
   await laptop.click("#join-form button");
   await laptop.waitForSelector(".error", { timeout: 30000 });
-  assert.match(await laptop.textContent(".error"), /No game is open with that code/);
+  assert.match(await laptop.textContent(".error"), /No game is running with that code.*try another one/);
   await laptop.fill("#code", code.toLowerCase());
+  await laptop.click("#join-form button");
+  await laptop.waitForFunction(() => /already called Hattie/.test(document.querySelector(".error")?.textContent ?? ""), null, { timeout: 30000 });
+  await laptop.fill("#name", "Zed");
   await laptop.click("#join-form button");
   await laptop.waitForSelector(".lobby-players", { timeout: 30000 });
 
   await host.waitForFunction(() => document.querySelectorAll(".lobby-players li:not(.cpu):not(.open)").length === 3);
   const names = await host.locator(".lobby-players li:not(.cpu):not(.open) strong").allTextContents();
-  assert.deepEqual(names, ["Hattie", "Pho", "Hattie 2"]);
+  assert.deepEqual(names, ["Hattie", "Pho", "Zed"]);
   // The host's choices reach the friends' lobbies. Only the host has the buttons.
   await host.click('[data-opponents="1"]');
   await phone.waitForFunction(() => document.querySelectorAll(".lobby-players li.cpu").length === 1);
@@ -87,7 +103,7 @@ async function step(page) {
   // Picks are secret and made at once: the first to pick waits for the others.
   await phone.locator("button.card.pick").first().click();
   await phone.waitForSelector(".pick-wait");
-  assert.match(await phone.textContent(".pick-wait"), /Waiting for Hattie and Hattie 2/);
+  assert.match(await phone.textContent(".pick-wait"), /Waiting for Hattie and Zed/);
   await phone.waitForSelector(".hand .card.chosen", { state: "visible" });
   assert.equal(await phone.locator("button.card.pick").count(), 0, "a pick cannot be changed");
   await phone.waitForTimeout(shots ? 1500 : 0);
@@ -97,31 +113,151 @@ async function step(page) {
   await host.locator("button.card.pick").first().click();
   await host.click('[data-action="play-for"]', { timeout: 30000 });
   await laptop.waitForSelector(".board", { timeout: 30000 });
-  await phone.waitForFunction(() => /Hattie played for Hattie 2/.test(document.getElementById("toast")?.textContent ?? ""), null, { timeout: 15000 });
+  await phone.waitForFunction(() => /Hattie played for Zed/.test(document.getElementById("toast")?.textContent ?? ""), null, { timeout: 15000 });
   await shot(phone, "played-for-phone");
 
+  const noticed = (page, words) => page.waitForFunction((text) => new RegExp(text, "s").test(document.getElementById("notice-layer")?.textContent ?? ""), words, { timeout: 30000 });
+  const told = (page, words) => page.waitForFunction((text) => new RegExp(text).test(document.getElementById("toast")?.textContent ?? ""), words, { timeout: 30000 });
+  /** The game is paused for the missing friend; after the wait the host, and only the host, may turn on auto-play. */
+  const pauseThenAutoPlay = async (name) => {
+    await noticed(host, `Game paused.*Zed lost the connection.*You can turn on auto-play in`);
+    await noticed(phone, `Game paused.*Zed lost the connection.*Hattie can turn on auto-play in`);
+    assert.equal(await host.evaluate(() => document.getElementById("app").inert), true, "the paused game takes no input");
+    await shot(host, `${name}-host`);
+    await shot(phone, `${name}-phone`);
+    await noticed(phone, "Waiting for Zed, or for Hattie to turn on auto-play");
+    assert.equal(await phone.locator('[data-action="auto-play"]').count(), 0);
+    await shot(phone, `${name}-phone-after-wait`);
+    await host.click('[data-action="auto-play"]', { timeout: 30000 });
+    await shot(host, `${name}-host-after-wait`).catch(() => {});
+    await told(phone, "The game plays for Zed until they are back");
+    for (const page of [host, phone]) await page.waitForSelector("#notice-layer", { state: "detached", timeout: 15000 });
+  };
+  let stage = 0, since = 0, looked = false;
   let dropped = false, waits = 0, sawWaiting = false, sawNames = false, sawCall = false;
   const deadline = Date.now() + 9 * 60 * 1000;
   for (;;) {
     assert.ok(Date.now() < deadline, "the match finished in time");
     const screens = [];
     for (const page of people) screens.push(await step(page));
-    sawNames ||= await phone.evaluate(() => /(Hattie|Pho|Hattie 2)'s turn \(/.test(document.getElementById("log")?.textContent ?? "")).catch(() => false);
+    sawNames ||= await phone.evaluate(() => /(Hattie|Pho|Zed)'s turn \(/.test(document.getElementById("log")?.textContent ?? "")).catch(() => false);
     sawCall ||= await phone.title().then((title) => title.startsWith("Your call")).catch(() => false);
+    // Whatever the phone is told while it waits stays inside its box, however long the line.
+    const spill = await phone.evaluate(() => { const line = document.querySelector("#prompt .waiting"); return line ? line.getBoundingClientRect().right - document.getElementById("prompt").getBoundingClientRect().right : -1; }).catch(() => -1);
+    assert.ok(spill <= 0, `the waiting line fits on the phone (${spill}px over)`);
     if (!sawWaiting && await has(phone, "#prompt .waiting")) { sawWaiting = true; await shot(phone, "waiting-phone"); await shot(host, "race-host"); }
+    // The phone's owner switches to another app. After a few seconds the game waits; back on the page it goes on by itself.
+    if (sawWaiting) waits++;
+    if (!looked && sawWaiting && waits > 4) {
+      looked = true;
+      const look = (state) => phone.evaluate((value) => { Object.defineProperty(document, "visibilityState", { value, configurable: true }); document.dispatchEvent(new Event("visibilitychange")); }, state);
+      await look("hidden");
+      await host.waitForTimeout(2500);
+      assert.equal(await host.locator("#notice-layer").count(), 0, "a short look away pauses nobody");
+      await noticed(host, "Game paused.*Pho stepped away from the game.*goes on by itself when Pho is back");
+      await shot(host, "stepped-away-host");
+      await look("visible");
+      await host.waitForSelector("#notice-layer", { state: "detached", timeout: 15000 });
+    }
     // Part way through the first race the laptop's window closes. Nobody should get stuck.
-    if (!dropped && sawWaiting && ++waits > 12) {
-      dropped = true;
-      await laptop.context().close();
-      await host.waitForFunction(() => /Hattie 2 (left|lost)/.test(document.getElementById("toast")?.textContent ?? ""), null, { timeout: 30000 });
-      await shot(host, "friend-dropped");
-      // Everyone hears it, not only the host.
-      await phone.waitForFunction(() => /Hattie 2 (left|lost)/.test(document.getElementById("toast")?.textContent ?? ""), null, { timeout: 30000 });
+    if (!dropped && sawWaiting && waits > 12) {
+      dropped = true; stage = 1; since = waits;
+      const context = laptop.context();
+      await laptop.close();
+      await pauseThenAutoPlay("paused");
+      people[2] = { isClosed: () => true, context: () => context };
+    }
+    // A while later they open the game again on the same device. It remembers the seat: the menu offers
+    // the way back, and so does typing the code.
+    if (stage === 1 && waits > since + 20) {
+      stage = 2; since = waits;
+      const back = await people[2].context().newPage();
+      back.on("pageerror", (error) => errors.push(error.message));
+      await back.goto(base);
+      await back.locator('[data-action="enter"]').press("Enter", { timeout: 120000 });
+      assert.match(await back.textContent(".rejoin-row"), new RegExp(`seat in game ${code} as Zed`));
+      await shot(back, "menu-rejoin");
+      await back.goto(`${base}/?join=${code}`);
+      await back.locator('[data-action="enter"]').press("Enter", { timeout: 120000 });
+      await back.click("#join-form button");
+      await noticed(back, "Welcome back, Zed");
+      await shot(back, "welcome-back");
+      await back.click('#notice-layer [data-action="rejoin-saved"]');
+      await back.waitForSelector(".board, .hand, main.final", { timeout: 30000 });
+      // They watch what they missed; the game keeps playing for them until their screen has caught up.
+      await host.waitForFunction(() => /Zed is playing again/.test(document.getElementById("toast")?.textContent ?? ""), null, { timeout: 120000 });
+      people[2] = back;
+      // Nobody is missing now, so a newcomer with the code is turned away: a game in progress can't be joined.
+      const late = await open(browser, { width: 800, height: 700 });
+      await late.goto(`${base}/?join=${code}`);
+      await late.locator('[data-action="enter"]').press("Enter", { timeout: 120000 });
+      await late.fill("#name", "Late");
+      await late.click("#join-form button");
+      await late.waitForFunction(() => /already started.*Try another code/.test(document.querySelector(".error")?.textContent ?? ""), null, { timeout: 30000 });
+      await late.context().close();
+    }
+    // Later their connection goes while the page stays open: their own screen says so and offers Rejoin.
+    if (stage === 2 && waits > since + 25) {
+      stage = 3; since = waits;
+      const back = people[2];
+      await back.evaluate(() => window.cutConnections());
+      await noticed(back, "You lost the connection.*Rejoin.*Leave game");
+      await shot(back, "you-dropped");
+      await back.context().close();   // and then the device is gone for good
+      await pauseThenAutoPlay("paused-again");
+    }
+    // They come back on a device the game has never seen. The code shows who is missing; the host lets them in.
+    if (stage === 3 && waits > since + 15) {
+      stage = 4;
+      const other = await open(browser, { width: 820, height: 1180 });
+      await other.goto(`${base}/?join=${code}`);
+      await other.locator('[data-action="enter"]').press("Enter", { timeout: 120000 });
+      await other.fill("#name", "Someone");
+      await other.click("#join-form button");
+      await other.waitForSelector('[data-action="who"]', { timeout: 30000 });
+      assert.deepEqual(await other.locator('[data-action="who"]').allTextContents(), ["Zed"], "only the missing player's seat is offered");
+      await shot(other, "who-are-you");
+      await other.click('[data-action="who"]');
+      await noticed(host, "Let Zed back in");
+      await shot(host, "let-back-in");
+      assert.equal(await other.locator(".board").count(), 0, "no seat before the host says yes");
+      await host.click('[data-action="claim-yes"]');
+      await other.waitForSelector(".board, .hand, main.final", { timeout: 30000 });
+      await phone.waitForFunction(() => /Zed is playing again/.test(document.getElementById("toast")?.textContent ?? ""), null, { timeout: 120000 });
+      people[2] = other;
+      since = waits;
+    }
+    // In the end the host takes Zed out of the game from the menu, and chooses to play on.
+    if (stage === 4 && waits > since + 15 && !(await has(host, "main.final"))) {
+      stage = 5;
+      const other = people[2];
+      await host.click('[data-action="pause"]');
+      await host.click('[data-action="players"]');
+      await shot(host, "players-menu");
+      await host.click('.player-list li:has-text("Zed") [data-action="remove-ask"]');
+      await host.click('[data-action="remove-yes"]');
+      await noticed(host, "Game paused.*Hattie removed Zed from the game.*Continue.*End game");
+      await noticed(phone, "Hattie removed Zed from the game.*Waiting for Hattie to continue or end the game");
+      await shot(host, "removed-host");
+      await other.waitForSelector(".main-menu .error", { timeout: 20000 });
+      assert.match(await other.textContent(".main-menu .error"), /The host removed you from this game. This code won't let you back in/);
+      assert.equal(await other.locator(".rejoin-row").count(), 0);
+      await shot(other, "removed-you");
+      await host.click('[data-action="auto-play"]');
+      for (const page of [host, phone]) await page.waitForSelector("#notice-layer", { state: "detached", timeout: 15000 });
+      // The code does not let that device back in.
+      await other.click('[data-action="join"]');
+      await other.fill("#code", code);
+      await other.click("#join-form button");
+      await other.waitForFunction(() => /removed you/.test(document.querySelector(".error")?.textContent ?? ""), null, { timeout: 30000 });
+      await other.context().close();
+      people[2] = { isClosed: () => true };
     }
     if (screens.every((screen) => screen === "final" || screen === "gone")) break;
     await host.waitForTimeout(150);
   }
   assert.ok(dropped && sawWaiting);
+  assert.equal(stage, 5, "the friend dropped out twice, came back twice and was removed in the end");
   // Captions say whose racer it is, and being asked says so in the browser tab.
   assert.ok(sawNames, "the race log names players");
   assert.ok(sawCall, "the tab title says Your call");
@@ -132,7 +268,15 @@ async function step(page) {
   await shot(host, "final-host");
   await shot(phone, "final-phone");
 
-  // The host takes everyone back to the lobby for another game; the friend who left is no longer listed.
+  // Everyone can say whether they want a rematch and sees the others' answers. Only the host has the button.
+  await phone.click('[data-action="vote"][data-vote="yes"]');
+  await host.waitForFunction(() => [...document.querySelectorAll(".votes li.yes")].some((item) => item.textContent.includes("Pho")), null, { timeout: 15000 });
+  await host.click('[data-action="vote"][data-vote="no"]');
+  await phone.waitForFunction(() => [...document.querySelectorAll(".votes li.no")].some((item) => item.textContent.includes("Hattie")), null, { timeout: 15000 });
+  assert.equal(await phone.locator('[data-action="again"]').count(), 0);
+  assert.equal(await phone.locator(".votes li").count(), 2, "the removed player has no vote");
+  await shot(phone, "rematch-votes");
+  // The host takes everyone back to the lobby for another game.
   await host.click('[data-action="again"]');
   await phone.waitForSelector(".lobby-players", { timeout: 20000 });
   await host.waitForFunction(() => document.querySelectorAll(".lobby-players li:not(.cpu):not(.open)").length === 2);
@@ -143,4 +287,14 @@ async function step(page) {
   assert.deepEqual(errors, []);
   await browser.close();
   console.log(`friends: ok (${browserName}, code ${code})`);
-})().catch((error) => { console.error(error); process.exit(1); });
+})().catch(async (error) => {
+  // What every open window showed when it went wrong.
+  console.error(error);
+  for (const [n, page] of pages.entries()) {
+    if (page.isClosed()) continue;
+    console.error(`window ${n}:`, await page.evaluate(() => (document.getElementById("notice-layer")?.innerText ?? "") + " | " + document.getElementById("app").innerText.replace(/\s+/g, " ").slice(0, 300)).catch(() => "?"));
+    if (shots) await page.screenshot({ path: `${shots}/failed-window-${n}.png` }).catch(() => {});
+  }
+  console.error("page errors:", errors);
+  process.exit(1);
+});

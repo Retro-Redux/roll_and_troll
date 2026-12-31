@@ -873,7 +873,7 @@ button.onstage-art:hover, button.onstage-art:focus-visible { rotate: 1deg; scale
 .lobby-players .open { border-style: dashed; background: none; opacity: .6; } .lobby-players .open i { border-style: dashed; }
 .lobby-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 20px; align-items: start; }
 .lobby-warning { text-align: center; }
-.status.waiting { flex: none; text-align: center; }
+.status.waiting { flex: 0 1 auto; min-width: 0; max-width: 100%; text-align: center; overflow-wrap: break-word; }
 .join .menu-panel { width: min(420px, 100%); }
 .join-title { font-size: clamp(2.6rem, 11vw, 4.5rem) !important; }
 .join-fields { display: grid; gap: 16px; }
@@ -891,3 +891,32 @@ button.onstage-art:hover, button.onstage-art:focus-visible { rotate: 1deg; scale
 #prompt.nudge { animation: nudge 1s ease-in-out 3; }
 @keyframes nudge { 0%, 100% { box-shadow: 0 0 0 0 #ff3d7f00; } 50% { box-shadow: 0 0 0 10px #ff3d7f88; } }
 @media (prefers-reduced-motion: reduce) { #prompt.nudge { animation: none; outline: 4px solid var(--pink); } }
+
+/* --- friends: the game paused behind a notice (someone dropped out, or asks for a seat) ---------- */
+#notice-layer { position: fixed; inset: 0; z-index: 180; display: grid; place-items: center; padding: 16px; background: rgb(12 6 30 / .72); backdrop-filter: blur(2px); }
+.notice { width: min(520px, 100%); max-height: calc(100dvh - 32px); overflow: auto; padding: clamp(18px, 4vw, 30px); border: 4px solid var(--ink); border-radius: 26px; background: var(--paper); color: var(--ink); text-align: center; box-shadow: 0 9px 0 var(--ink); }
+.notice h2 { margin: 0 0 10px; font-family: var(--display); font-size: clamp(1.6rem, 6vw, 2.3rem); line-height: 1.1; }
+.notice p { margin: 0 0 12px; font-weight: 700; line-height: 1.4; }
+.notice .notice-small { font-size: .9rem; font-weight: 600; opacity: .85; }
+.notice .notice-small:empty { display: none; }
+.notice .notice-count { font-size: 1.15rem; font-weight: 800; }
+.notice .notice-count b { display: inline-block; min-width: 1.2em; font-family: var(--display); font-size: 1.5em; font-variant-numeric: tabular-nums; }
+.notice-buttons { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; align-items: center; margin: 4px 0 12px; }
+.rejoin-row { border-color: var(--pink); }
+.who-list { display: grid; gap: 12px; }
+.music-button { display: grid; place-items: center; width: 44px; padding: 0 !important; }
+.music-button .off { display: none; }
+.music-button[aria-pressed="false"] svg { opacity: .55; }
+.music-button[aria-pressed="false"] .off { display: inline; }
+@media (max-width: 420px) { .topbar { padding: 6px 8px; gap: 5px; } .topbar-actions { gap: 4px; } .topbar .chip-button { padding: 0 9px; } }
+.player-list { display: grid; gap: 8px; width: 100%; margin: 0; padding: 0; list-style: none; text-align: left; }
+.player-list li { display: flex; gap: 10px; align-items: center; font-weight: 800; }
+.player-list li i { width: 14px; height: 26px; border: 3px solid var(--ink); border-radius: 8px; flex: none; }
+.player-list li small { flex: 1; font-weight: 600; opacity: .75; }
+.lobby-players .remove-button { margin-left: auto; min-height: 36px; font-size: .8rem; }
+.rematch { display: grid; gap: 10px; justify-items: center; margin: 14px 0 4px; padding-top: 12px; border-top: 3px dashed #1b1b2f33; }
+.rematch h2 { margin: 0; font-family: var(--display); font-size: 1.3rem; }
+.rematch .stepper button[aria-pressed="true"] { background: var(--yellow); color: var(--ink); }
+.votes { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin: 0; padding: 0; list-style: none; }
+.votes li { padding: 4px 12px; border: 3px solid var(--ink); border-radius: 999px; background: var(--paper); font-weight: 700; }
+.votes li.yes { background: var(--green); } .votes li.no { background: #ffb3c7; }
