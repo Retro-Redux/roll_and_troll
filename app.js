@@ -4,7 +4,6 @@ import { BEAST, boardSvg, chomp, clearMishaps, drawPieces, drawTiles, flipFace, 
 import { setMusic, setMusicVolume, setSound, setSoundVolume, sounds, unlockAudio } from "./audio.js";
 import { dieHtml, diceFaces, repaintDice, setDie, setDiceFaces, throwDice } from "./dice.js";
 import { api } from "./backend.js";
-import { banner, cameo, clearOver, clearStage, duel, duelWinner, flashPower, mountStage, onStage, showBeast, showGrid, showRacer, stageHtml, stagePaused } from "./stage.js";
 import { creditsHtml } from "./help.js";
 import { manualHtml, wireManual } from "./manual.js";
 
@@ -61,7 +60,6 @@ for (const kind of ["music", "sound"]) if (!(volume[kind] >= 0 && volume[kind] <
 setMusicVolume(volume.music / 100);
 setSoundVolume(volume.sound / 100);
 const pace = () => (state.fast ? 0.4 : 1);
-stagePaused(() => state.paused);
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 // Animations hold still while the pause menu or a page opened from it is showing.
 async function wait(ms) {
@@ -294,6 +292,11 @@ function renderTitle() {
 const SET_CHOICES = ["base", "second", "both"];
 const SET_NAMES = { base: GAME_NAME, second: SECOND_SET_NAME, both: MIX_NAME };
 // The square logos for the top bar, scaled down from the 1024 pixel art beside them.
+// Four buttons wear groovier lettering than the game's text font. Each is a picture of the word (width / height
+// beside it), tinted with the button's own text color; the word itself stays in the page for screen readers.
+const LETTERING = { "Roll": ["roll", 3.63], "Main menu": ["main-menu", 7.77], "Play again": ["play-again", 7.13], "Next race": ["next-race", 7.695] };
+const lettered = (word) => { const [file, ratio] = LETTERING[word];
+  return `<span class="lettering" aria-hidden="true" style="--word: url('assets/lettering/${file}.webp'); --ratio: ${ratio}"></span><span class="spoken">${word}</span>`; };
 const BAR_LOGOS = { base: "logo-square-192.webp", second: "logo-second-spin-square-192.webp", both: "logo-full-troll-square-192.webp" };
 const pickSet = (value) => (SET_CHOICES.includes(value) ? value : "base");
 function setCount(set) { return Object.values(state.cast).filter((racer) => set === "both" || racer.set === set).length; }
@@ -305,12 +308,14 @@ function renderMenu() {
   // The title follows the racer choice: the first set, the second set, or both under one roof.
   const setNames = { base: GAME_NAME, second: SECOND_SET_NAME, both: MIX_NAME };
   const logos = { base: "logo.png", second: "logo-second-spin.png", both: "logo-full-troll.png" };
+  // Two halves, so narrow screens can break the line in the middle instead of leaving one word alone.
+  const tagline = () => { const words = TAGLINE.split(" "), half = Math.ceil(words.length / 2); return `<span>${esc(words.slice(0, half).join(" "))}</span> <span>${esc(words.slice(half).join(" "))}</span>`; };
   const heading = `<h1 class="menu-logo"><img src="assets/${logos[state.racers]}" alt="${esc(setNames[state.racers])}" width="1500" height="500" /></h1>`;
   const racerLabels = { base: GAME_NAME, second: SECOND_SET_NAME, both: MIX_NAME };
   const trackLabels = { base: "First two", second: SECOND_SET_NAME, both: "All four" };
   const trackNotes = { base: "Sunny Sprint, then Tangle Trail, then both again.", second: "Wildcard Way, then Portal Parade, then both again.", both: "One race on each of the four tracks." };
   app.innerHTML = `<main class="menu main-menu">
-    <header class="menu-title">${heading}<p>${esc(TAGLINE)}</p></header>
+    <header class="menu-title">${heading}<p class="tagline">${tagline()}</p></header>
     <section class="menu-panel">
       <div class="menu-fields">
       <label class="field"><span>Your name</span><input id="name" maxlength="24" placeholder="Player" value="${esc(state.name)}" /></label>
@@ -415,7 +420,6 @@ function renderSelect(view) {
   state.log = [];
   state.roll = null;
   state.turn = null;
-  clearStage();
   state.board = null;
   state.beastAt = null;
   state.chomped = new Set();
@@ -443,17 +447,26 @@ async function showWildcard(frame) {
   const show = document.createElement("div");
   show.className = "wildcard-show";
   show.innerHTML = `<div class="wild-card"><div class="wild-face wild-back"></div>
-    <div class="wild-face wild-front">${art ? `<img class="wild-art" src="${art}" alt="" />` : ""}<img class="wild-frame" src="assets/cards/wildcard-frame.webp" alt="" />
+    <div class="wild-face wild-front">${art ? `<img class="wild-art" src="${art}" alt="" />` : ""}<picture class="wild-frame-box"><source media="(orientation: portrait) and (max-width: 600px)" srcset="assets/cards/wildcard-frame-tall.webp" /><img class="wild-frame" src="assets/cards/wildcard-frame.webp" alt="" /></picture>
       <b class="wild-title">${esc(frame.title)}</b><span class="wild-rule">${esc(frame.rule)}</span></div></div>`;
   document.body.appendChild(show);
-  for (const label of show.querySelectorAll(".wild-title, .wild-rule")) {
-    for (let step = 0; step < 14 && (label.scrollWidth > label.clientWidth || label.scrollHeight > label.clientHeight); step++) {
-      label.style.fontSize = `${parseFloat(getComputedStyle(label).fontSize) * 0.94}px`;
+  // Shrink the title and the rule until they fit their places on the card. Turning the phone swaps the card for
+  // its other shape while it is up, so the words are fitted again.
+  const fit = () => {
+    for (const label of show.querySelectorAll(".wild-title, .wild-rule")) {
+      label.style.removeProperty("font-size");
+      for (let step = 0; step < 18 && (label.scrollWidth > label.clientWidth || label.scrollHeight > label.clientHeight); step++) {
+        label.style.fontSize = `${parseFloat(getComputedStyle(label).fontSize) * 0.94}px`;
+      }
     }
-  }
+  };
+  fit();
+  uprightPhone.addEventListener("change", fit);
+  document.fonts.ready.then(fit);
   sounds.power(4);
   await wait(4200);
   show.remove();
+  uprightPhone.removeEventListener("change", fit);
   say(`<div class="wildcard-card">${art ? `<img src="${art}" alt="" />` : ""}<div><small>Surprise card</small><b>${esc(frame.title)}</b><span>${esc(frame.rule)}</span></div></div>`);
 }
 
@@ -476,13 +489,10 @@ function renderRace(view) {
   app.innerHTML = `${topbar(view)}<main class="race" style="background-image:url('assets/boards/${BACKDROPS[view.race.track] ?? "standard"}.webp')">
     <section class="table">
       <div class="board-wrap${uprightPhone.matches ? " tall" : ""}">${boardSvg(view.race)}
-        <!-- The two prizes sit in the empty space above the finish line. A click or tap says what they are. -->
-        <button class="prizes" aria-expanded="false" aria-controls="prizes-note" aria-label="Prizes for this race: 1st place ${view.race.rewards[0]} points, 2nd place ${view.race.rewards[1]} ${view.race.rewards[1] === 1 ? "point" : "points"}">${chip("gold", view.race.rewards[0])}${chip("silver", view.race.rewards[1])}</button>
-        <p class="prizes-note" id="prizes-note" role="status" hidden><b>Prizes for this race</b>1st place wins ${view.race.rewards[0]} points. 2nd place wins ${view.race.rewards[1]}.</p>
         <div class="infield-ui">
-          <div class="infield-head"><h2><span class="race-no">Race ${view.race.number}<i>: </i></span>${esc(view.race.title)}</h2></div>
+          <div class="infield-head"><h2>Race ${view.race.number}: ${esc(view.race.title)}</h2>
+            <span class="rewards">${chip("gold", view.race.rewards[0], `1st place: ${view.race.rewards[0]} points`)}${chip("silver", view.race.rewards[1], `2nd place: ${view.race.rewards[1]} points`)}</span></div>
           <div class="infield-body"><div class="die" id="die">${dieHtml()}</div></div>
-          ${stageHtml()}
         </div>
       </div>
       <!-- Everything to read or answer sits under the track, where it has room and is never clipped. -->
@@ -493,7 +503,6 @@ function renderRace(view) {
       <div class="log" id="log" aria-label="Race log"></div>
     </aside></main>`;
   renderLineup(view);
-  if (onStage()) mountStage(); else showGrid(view.lineup.map((seat) => ({ card: seat.card, colour: PLAYER_COLORS[seat.player] })));
   repaintDice(app);
   const svg = app.querySelector(".board");
   if (svg && (state.board || !state.wildcardWaiting)) drawTiles(svg, view.race, state.board, state.wildcardWaiting);
@@ -574,7 +583,7 @@ function finalMarkup(view) {
     <section class="menu-panel wide"><table class="breakdown"><thead><tr><th>Player</th>${view.history.map((race) => `<th>Race ${race.race}</th>`).join("")}<th>Total</th></tr></thead>
       <tbody>${ranked.map((player) => `<tr class="${winners.includes(player) ? "winner" : ""}"><th><i style="background:${PLAYER_COLORS[player.id]}"></i>${esc(player.name)}${player.human ? " (you)" : ""}${shared && winners.includes(player) ? ' <b class="winner-tag">Winner</b>' : ""}</th>${view.history.map((race) => cell(player, race)).join("")}<td class="total">${player.score}</td></tr>`).join("")}</tbody></table>
     <p class="hint">Bonus points come from star spaces and racer powers.</p>
-    <div class="menu-row"><button class="big-button" data-action="again">Play again</button><button class="chip-button" data-action="menu">Main menu</button></div></section></main>`;
+    <div class="menu-row"><button class="big-button" data-action="again">${lettered("Play again")}</button><button class="chip-button" data-action="menu">${lettered("Main menu")}</button></div></section></main>`;
 }
 
 /** Draw the final standings. `instant` shows everything at once; otherwise the rows count up from last place. */
@@ -662,21 +671,6 @@ function renderFinal(view) {
 }
 
 // --- race playback -----------------------------------------------------------
-/** What the stage needs to know about a racer in this race. */
-function stageSeat(view, idx) {
-  const seat = view.lineup.find((entry) => entry.idx === idx);
-  if (!seat) return null;
-  const racer = state.cast[seat.card];
-  const player = view.players.find((entry) => entry.id === seat.player);
-  return { idx, card: seat.card, name: racer.name, power: racer.power, summary: racer.summary, colour: PLAYER_COLORS[seat.player],
-    turn: player?.human ? "Your turn" : `${player?.name ?? "Someone"}'s turn` };
-}
-/** The racer whose turn it is takes the stage. */
-function starTurn(view, idx) {
-  const seat = stageSeat(view, idx);
-  if (seat) showRacer(seat);
-}
-
 function draw(view, racers, highlight) {
   const svg = app.querySelector(".board");
   if (!svg) return;
@@ -733,7 +727,6 @@ function openTray(kind, dice, roller = null) {
 }
 function closeTray() {
   state.tray = null;
-  clearOver("duel");
   document.querySelector("#prompt .tray")?.remove();
 }
 
@@ -823,8 +816,6 @@ async function playDice(view, frame) {
   if (frame.showdown) {
     const other = racerName(view, dice[1].racer);
     openTray("showdown", all);
-    const [one, two] = [stageSeat(view, dice[0].racer), stageSeat(view, dice[1].racer)];
-    if (one && two) duel(one, two);
     opening = `${name} calls a showdown with ${other}!`;
     const winner = racerName(view, frame.showdown.winner);
     result = values[0] === values[1] ? `Tie! Ties go to ${winner}, who wins the showdown.` : `${winner} wins the showdown.`;
@@ -867,7 +858,7 @@ async function playDice(view, frame) {
     await wait(900);
     return;
   }
-  if (state.tray.kind === "showdown") { markTray((die) => die.racer === frame.showdown.winner, "Winner"); duelWinner(frame.showdown.winner); }
+  if (state.tray.kind === "showdown") markTray((die) => die.racer === frame.showdown.winner, "Winner");
   else if (state.tray.kind === "six") markTray((die) => repeats(values).includes(die.value));
   else if (state.tray.bust) markTray(() => false);
   say(`<p class="status">${esc(result)}</p>${trayHtml(view)}`);
@@ -881,7 +872,6 @@ async function playBeast(view, frame) {
   const svg = app.querySelector(".board");
   closeTray();
   state.lastPower = null; state.thrown = null;
-  showBeast();
   state.beastAt = frame.from;
   draw(view, state.shown, state.turn);
   say(`<p class="status beast">The Beast rolls…</p>`);
@@ -993,8 +983,6 @@ async function playFrame(view, frame) {
     state.lineup = { race: view.race.number, seats: frame.lineup };
     view.lineup = frame.lineup;
     renderLineup(view);
-    // A swapped or traded racer on stage is shown as it is now.
-    if (onStage()?.kind === "racer") starTurn(view, onStage().idx);
   }
   if (frame.kind === "beast") return playBeast(view, frame);
   // The loose beast stands where the board last put it (its card appearing, the track being mirrored).
@@ -1014,15 +1002,12 @@ async function playFrame(view, frame) {
     closeTray();
     setDie(infieldDie(), null);
     document.getElementById("die")?.classList.remove("void");
-    clearOver("cameo");
-    starTurn(view, frame.racer);
   }
   if (frame.kind === "power") {
     // The same power firing again straight away is folded into the caption already showing.
     const key = `${frame.racer}:${frame.source}`;
     if (state.lastPower?.key === key) {
       state.lastPower.count += 1;
-      if (onStage()?.kind === "racer" && onStage().idx === frame.racer) flashPower();
       state.shown = frame.racers;
       draw(view, frame.racers, state.turn);
       say(`<p class="status power">${esc(frame.text.replace(/\.$/, ""))} ×${state.lastPower.count}.</p>`);
@@ -1090,16 +1075,8 @@ async function playFrame(view, frame) {
   if (frame.kind === "power") {
     // Powers resolve one at a time; the card of the racer using one pulses, and the note climbs as they chain.
     sounds.power(state.chain++);
-    // On stage: the star's own power jumps; anyone else's pops in at the corner with its name.
-    const user = stageSeat(view, frame.racer);
-    if (onStage()?.kind === "racer" && onStage().idx === frame.racer) flashPower();
-    else if (user) cameo(user, 2200 * pace());
     document.querySelector(`.seat[data-idx="${frame.racer}"]`)?.classList.add("pulse");
-  } else if (frame.kind === "countdown") {
-    banner({ text: frame.left === 1 ? "Last round!" : `${frame.left} rounds left!`, kind: "countdown" }, 2400 * pace());
-  } else if (frame.kind === "finish") { sounds.finish();
-    const winner = stageSeat(view, frame.racer);
-    if (winner) banner({ text: `${winner.name} finishes ${frame.place === 1 ? "1st" : "2nd"}!`, kind: "finish", card: winner.card, colour: winner.colour }, 1900 * pace()); document.querySelector(".board-wrap")?.classList.add("shake"); setTimeout(() => document.querySelector(".board-wrap")?.classList.remove("shake"), 500); }
+  } else if (frame.kind === "finish") { sounds.finish(); document.querySelector(".board-wrap")?.classList.add("shake"); setTimeout(() => document.querySelector(".board-wrap")?.classList.remove("shake"), 500); }
   await wait(frame.kind === "power" || frame.kind === "finish" ? 850 : frame.kind === "trade" || frame.kind === "countdown" ? 1400 : frame.kind === "turn" ? 200 : 500);
 }
 
@@ -1132,15 +1109,7 @@ function showPending(view) {
   const pending = view.pending;
   if (!pending) return;
   if (pending.type === "roll") {
-    // Roll is asked before the turn is announced: the racer takes the stage as the button appears.
-    if (pending.racer != null && state.turn !== pending.racer) {
-      state.turn = pending.racer;
-      clearOver("cameo");
-      renderLineup(view);
-      draw(view, state.shown, state.turn);
-    }
-    if (pending.racer != null) starTurn(view, pending.racer);
-    say(`<p class="status">Your turn${pending.tripped ? ". You tripped, so you get back up instead of moving" : ""}.</p><button class="big-button" data-action="roll">${pending.tripped ? "Get up" : "Roll"}</button>`);
+    say(`<p class="status">Your turn${pending.tripped ? ". You tripped, so you get back up instead of moving" : ""}.</p><button class="big-button" data-action="roll">${pending.tripped ? "Get up" : lettered("Roll")}</button>`);
   } else if (pending.type === "decision") {
     // A poll can return the same unanswered choice. Preserve its focus and animation.
     if (app.querySelector("#prompt .choices")) return;
@@ -1229,7 +1198,7 @@ function showPodium(view) {
         <strong>${esc(state.cast[row.card].name)}</strong><small>${esc(player.name)}${player.human ? " (you)" : ""}${where}</small>
         <span class="podium-points">${awards(row)}</span></div>`;
     }).join("")}</div>
-    <button class="big-button" data-action="continue" hidden>${view.race.number < view.race.of ? "Next race" : "Final scores"}</button></div>`;
+    <button class="big-button" data-action="continue" hidden>${view.race.number < view.race.of ? lettered("Next race") : "Final scores"}</button></div>`;
   document.querySelector("main.race").appendChild(overlay);
   say("");
   presentRace(overlay);
@@ -1343,7 +1312,6 @@ async function startMatch() {
   try {
     state.view = await api("/api/match", { body: { name: state.name || "Player", opponents: state.opponents, draft: state.draft, racers: state.racers, tracks: state.tracks, rounds: state.rounds } });
     state.played = 0; state.shown = []; state.log = []; state.screen = ""; skipReveal = null;
-    clearStage();
     sync();
   } catch (error) {
     state.error = error.message;
@@ -1366,19 +1334,6 @@ document.addEventListener("click", (event) => {
   // A racer or a space on the board: open the card of whoever is standing there.
   const piece = event.target.closest(".piece");
   const space = event.target.closest(".space");
-  // The prizes explain themselves for a few seconds; any other click puts the note away.
-  const prizes = event.target.closest(".prizes");
-  const note = document.getElementById("prizes-note");
-  if (note && (prizes || !note.hidden)) {
-    clearTimeout(note.timer);
-    note.hidden = !prizes || !note.hidden;
-    app.querySelector(".prizes")?.setAttribute("aria-expanded", String(!note.hidden));
-    if (!note.hidden) note.timer = setTimeout(() => { note.hidden = true; app.querySelector(".prizes")?.setAttribute("aria-expanded", "false"); }, 5000);
-    if (prizes) return sounds.click();
-  }
-  // The racer on stage opens its card too.
-  const starred = event.target.closest("[data-stage-card]");
-  if (starred) return inspectRacer(Number(starred.dataset.stageCard));
   if (piece || space) {
     const position = space ? Number(space.dataset.pos) : state.shown.find((racer) => racer.idx === Number(piece.dataset.idx))?.pos;
     return inspectSpace(position, piece ? Number(piece.dataset.idx) : null);
