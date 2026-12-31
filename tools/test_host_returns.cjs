@@ -13,6 +13,7 @@ async function open(browser, viewport) {
   await context.addInitScript((port) => {
     for (const [key, value] of [["sound", "off"], ["music", "off"], ["draft", "off"], ["speed", "fast"], ["racers", "base"], ["tracks", "base"]]) localStorage.setItem(`rollandtroll-${key}`, value);
     localStorage.setItem("rollandtroll-test-pause", "5000");
+    localStorage.setItem("rollandtroll-test-no-standby", "1");   // this check is about a game nobody can take over
     localStorage.setItem("rollandtroll-signal", JSON.stringify({ host: "127.0.0.1", port: Number(port), path: "/", secure: false }));
   }, signalPort);
   const page = await context.newPage();

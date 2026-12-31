@@ -119,7 +119,7 @@ function drawLayer() {
       <div class="sheet-buttons"><button class="chip-button" data-action="layer-back">Keep ${esc(name)}</button><button class="big-button" data-action="remove-yes" data-seat="${Number(kind.slice(7))}">Remove</button></div></div>`;
   } else if (kind === "leave") {
     layer.innerHTML = `<div class="sheet small" role="alertdialog" aria-modal="true" aria-label="Leave game"><h2>Leave game?</h2>
-      <p>Everyone is told that you left. ${esc(room.players[0]?.name ?? "The host")} then chooses whether the game plays your racers or ends.</p>
+      <p>Everyone is told that you left. ${esc(room.players.find((player) => player.host)?.name ?? "The host")} then chooses whether the game plays your racers or ends.</p>
       <div class="sheet-buttons"><button class="chip-button" data-action="layer-back">Stay</button><button class="big-button" data-action="quit">Leave game</button></div></div>`;
   } else if (kind.startsWith("card:") || kind.startsWith("space:")) {
     layer.innerHTML = inspectHtml(kind, back);
@@ -655,7 +655,7 @@ function finalMarkup(view) {
       <tbody>${ranked.map((player) => `<tr class="${winners.includes(player) ? "winner" : ""}"><th><i style="background:${PLAYER_COLORS[player.id]}"></i>${esc(player.name)}${isMe(player) ? " (you)" : ""}${shared && winners.includes(player) ? ' <b class="winner-tag">Winner</b>' : ""}</th>${view.history.map((race) => cell(player, race)).join("")}<td class="total">${player.score}</td></tr>`).join("")}</tbody></table>
     <p class="hint">Bonus points come from star spaces and racer powers.</p>
     ${room.role ? `<div class="rematch" id="rematch">${rematchMarkup()}</div>` : ""}
-    <div class="menu-row">${room.role === "guest" ? `<p class="status">Only ${esc(room.players[0]?.name ?? "the host")} can start the rematch.</p><button class="chip-button" data-action="menu">Leave</button>`
+    <div class="menu-row">${room.role === "guest" ? `<p class="status">Only ${esc(room.players.find((player) => player.host)?.name ?? "the host")} can start the rematch.</p><button class="chip-button" data-action="menu">Leave</button>`
       : `<button class="big-button" data-action="again">${room.role ? "Rematch" : lettered("Play again")}</button><button class="chip-button" data-action="menu">${room.role ? "Close the room" : lettered("Main menu")}</button>`}</div></section></main>`;
 }
 
@@ -1693,6 +1693,11 @@ function noticeMarkup() {
       ...wait.gone.map((name) => `${name} left the game.`),
       ...wait.dropped.map((name) => `${name} dropped out.`),
     ];
+    if (wait.moving) {
+      return { key: "wait-moving", html: `<h2>${esc(hostName)} lost the connection</h2>
+        <p>The game is moving to another player's device. One moment…</p>
+        <div class="notice-buttons"><button class="chip-button" data-action="quit">Leave game</button></div>` };
+    }
     return { key: `wait-${told.join("|")}`, count: clock, html: `<h2>${esc(hostName)} lost the connection</h2>
       <p>${esc(hostName)} is hosting, so the game waits. It is saved on ${esc(hostName)}'s device and goes on when they open the game again.</p>
       <p class="notice-count" role="timer">The game ends in <b>${clock}</b></p>
@@ -1701,8 +1706,10 @@ function noticeMarkup() {
   }
   if (state.absent && room.role) {
     const who = list(state.absent);
-    return { key: `absent-${who}`, html: `<h2>${room.role === "host" ? "You are back" : `${esc(hostName)} is back`}</h2>
-      <p>${esc(who)} did not come back while the host was away. The game plays for ${state.absent.length > 1 ? "them" : esc(who)} from now on.</p>
+    const head = state.movedTo ? (room.role === "host" ? "You are hosting now" : `${esc(hostName)} is hosting now`) : room.role === "host" ? "You are back" : `${esc(hostName)} is back`;
+    const what = state.movedTo ? `The game moved to ${room.role === "host" ? "your" : `${esc(hostName)}'s`} device, and ${esc(who)} did not reconnect.` : `${esc(who)} did not come back while the host was away.`;
+    return { key: `absent-${who}`, html: `<h2>${head}</h2>
+      <p>${what} The game plays for ${state.absent.length > 1 ? "them" : esc(who)} from now on.</p>
       <p class="notice-small">${state.absent.length > 1 ? "They" : esc(who)} can still rejoin with the code <b>${esc(room.code)}</b> and take over again.</p>
       <div class="notice-buttons"><button class="big-button" data-action="absent-ok">OK</button></div>` };
   }
@@ -1808,11 +1815,13 @@ function renderJoin() {
 /** The room changed: someone joined or left, the host started or ended a match, or the connection dropped. */
 function onRoom(event) {
   if (event.note) toast(event.note);
-  if (event.absent) state.absent = event.absent;
+  const hosting = room.players.find((player) => player.host)?.name;
+  if (hosting) state.hostWas = hosting;
+  if (event.absent) { state.absent = event.absent; state.movedTo = event.moved ?? null; }
   if (event.waitOver) {
     // Nobody waits for the host any longer. The table is cleared; the scores so far are shown once.
     const players = state.view?.players ?? [];
-    state.waitOver = { host: players[0]?.name ?? "The host", scores: players.filter((player) => player.score != null).map((player) => ({ name: player.name, score: player.score })).sort((a, b) => b.score - a.score) };
+    state.waitOver = { host: state.hostWas ?? players[0]?.name ?? "The host", scores: players.filter((player) => player.score != null).map((player) => ({ name: player.name, score: player.score })).sort((a, b) => b.score - a.score) };
     dropMatch();
     state.error = "";
     renderMenu();
