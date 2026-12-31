@@ -914,6 +914,7 @@ button.onstage-art:hover, button.onstage-art:focus-visible { rotate: 1deg; scale
 .music-button .off { display: none; }
 .music-button[aria-pressed="false"] svg { opacity: .55; }
 .music-button[aria-pressed="false"] .off { display: inline; }
+.music-button[aria-pressed="false"] .on { display: none; }
 @media (max-width: 420px) { .topbar { padding: 6px 8px; gap: 5px; } .topbar-actions { gap: 4px; } .topbar .chip-button { padding: 0 9px; } }
 .player-list { display: grid; gap: 8px; width: 100%; margin: 0; padding: 0; list-style: none; text-align: left; }
 .player-list li { display: flex; gap: 10px; align-items: center; font-weight: 800; }
