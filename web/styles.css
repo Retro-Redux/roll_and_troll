@@ -371,11 +371,13 @@ button.card:hover, button.card:focus-visible { transform: translateY(-10px) rota
 /* The scenery is painted along the bottom of each backdrop; the top stays dark so the board reads clearly. */
 .race { min-height: calc(100vh - 58px); background: var(--purple) center bottom / cover no-repeat; }
 .wildcard-show { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; padding: 16px; background: #1b1b2fcc; perspective: 1600px; animation: wild-dim .3s ease-out; }
-.wild-card { position: relative; width: min(900px, 94vw, 125vh); aspect-ratio: 7 / 5; container-type: inline-size; transform-style: preserve-3d; animation: wild-flip 1.1s cubic-bezier(.3, 1.2, .5, 1) both; filter: drop-shadow(0 14px 0 #0007); }
-.wild-face { position: absolute; inset: 0; border-radius: 3.2cqw; overflow: hidden; backface-visibility: hidden; }
+.wild-card { position: relative; width: min(900px, 94vw, 125vh); aspect-ratio: 7 / 5; container-type: inline-size; transform-style: preserve-3d; animation: wild-flip 1.1s cubic-bezier(.3, 1.2, .5, 1) both; }
+/* The shadow sits on the faces: a filter on the card would flatten it, and the back would never show. */
+.wild-face { position: absolute; inset: 0; border-radius: 3.2cqw; overflow: hidden; backface-visibility: hidden; box-shadow: 0 14px 0 #0007; }
 .wild-back { background: url("assets/cards/wildcard-back.webp") center / cover; transform: rotateY(180deg); }
 .wild-front { background: var(--ink); }
 .wild-art { position: absolute; left: 7.14%; top: 10%; width: 57.2%; aspect-ratio: 1; }
+.wild-frame-box { display: contents; }
 .wild-frame { position: absolute; inset: 0; width: 100%; height: 100%; }
 .wild-title, .wild-rule { position: absolute; display: grid; place-items: center; overflow: hidden; color: #120c0a; text-align: center; }
 .wild-title { left: 71.4%; width: 18.6%; top: 11%; height: 10.8%; font: 2.7cqw/1 Shrikhand, var(--display); white-space: nowrap; }
@@ -674,12 +676,33 @@ button, summary, input, .card, .board .space, .board .piece { touch-action: mani
   .page-head h2 { font-size: 1.4rem; }
 }
 
-/* The confetti frame is drawn wide. On an upright screen it is turned on its side and pinned to the screen, so the
-   pieces keep their shape instead of being squeezed; the gap for the winner's name moves to the new top. */
+/* Upright screens get the tall confetti frame, pinned to the screen and never stretched. Where the screen is not
+   as tall as the frame (tablets), the whole frame is shown at full height. */
 @media (max-aspect-ratio: 4/5) {
-  .final::before { position: fixed; inset: auto; left: 50%; top: 50%; width: 100vh; height: 100vw; transform: translate(-50%, -50%) rotate(90deg);
-    clip-path: polygon(0 0, 0 16%, 27% 16%, 27% 84%, 0 84%, 0 100%, 100% 100%, 100% 0); }
-  @supports (width: 100dvh) { .final::before { width: 100dvh; } }
+  .final { isolation: isolate; }
+  .final::before { position: fixed; inset: 0; background: url("assets/ui/confetti-tall.webp") center / contain no-repeat; clip-path: none; }
+}
+/* A phone is taller than the frame. The frame is as wide as the screen, its top part hangs from the top edge and its
+   bottom part stands on the bottom edge. They part at a row of the picture that no piece of confetti crosses (905 of 1920). */
+@media (max-aspect-ratio: 9/16) {
+  .final::before, .final::after { content: ""; position: fixed; left: 0; right: 0; inset-block: auto; width: 100%; height: auto; aspect-ratio: 9 / 16;
+    background: url("assets/ui/confetti-tall.webp") center / 100% 100% no-repeat; pointer-events: none; }
+  .final::before { top: 0; clip-path: inset(0 0 52.86% 0); }
+  .final::after { bottom: 0; z-index: -1; clip-path: inset(47.14% 0 0 0); }
+}
+
+/* An upright phone turns over a tall surprise card, as large as the screen allows. One 700 by 980 grid places the
+   picture window, the title ribbon and the rule panel of assets/cards/wildcard-frame-tall.webp. */
+@media (orientation: portrait) and (max-width: 600px) {
+  .wildcard-show { padding: 12px; }
+  .wild-card { width: min(100vw - 24px, (100vh - 24px) * 5 / 7); aspect-ratio: 5 / 7; }
+  @supports (height: 100dvh) { .wild-card { width: min(100vw - 24px, (100dvh - 24px) * 5 / 7); } }
+  .wild-face { border-radius: 4.6cqw; }
+  .wild-back { background-image: url("assets/cards/wildcard-back-tall.webp"); }
+  /* A hair larger than the 424 pixel window, so no seam shows at its edge. */
+  .wild-art { left: 19.43%; top: 10.72%; width: 61.14%; }
+  .wild-title { left: 17%; width: 66%; top: 58.1%; height: 7.3%; font-size: 7cqw; }
+  .wild-rule { left: 11.5%; width: 77%; top: 72%; height: 20.6%; font-size: 5.6cqw; line-height: 1.2; }
 }
 
 /* --- Groovy lettering on eight buttons ----------------------------------------------------------
