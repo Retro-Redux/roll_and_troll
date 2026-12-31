@@ -18,14 +18,15 @@ const store = {
   set: (key, value) => { try { localStorage.setItem(key, value); } catch { /* private browsing */ } },
 };
 // How many rounds a race may run before it is called. The server accepts 10 to 100.
-// A race takes about 7 rounds, and about 1 in 50 runs past 15. The lowest choice is the default.
-const ROUND_CHOICES = [15, 18, 21, 24, 27];
+// A race takes about 7 rounds, and about 1 in 50 runs past 15. Only the two shortest choices say what happens at the limit.
+const ROUND_CHOICES = [12, 15, 18, 25, 40];
+const ROUND_DEFAULT = 15;
 const ROUND_NOTES = {
+  12: "Cutting it close! Most races take about 7 rounds, but some need more. After 12 we call it, and the furthest along take the open places.",
   15: "Most races take about 7 rounds, so 15 is plenty. Still going? We call it, and the racers furthest along take the open places.",
-  18: "For racers who stop to smell the flowers. After 18 rounds we call it, and the racers furthest along take the open places.",
-  21: "That's three normal races in a trench coat. After 21 rounds we call it, and the racers furthest along take the open places.",
-  24: "Twenty-four?! Did the racers stop for lunch? If it ever gets there, we call it, and the furthest along take the open places.",
-  27: "Cancel your plans. Water your plants. Call your mother. After 27 rounds we call it, and the furthest along take the open places.",
+  18: "For racers who stop to smell the flowers. And water them. And give each one a name.",
+  25: "That's three normal races in a trench coat. Did everyone stop for lunch? Are they still chewing?",
+  40: "Forty?! Cancel your plans. Water your plants. Call your mother. Somebody will win this, possibly one of your grandchildren.",
 };
 const state = {
   cast: {},
@@ -38,8 +39,7 @@ const state = {
   log: [],
   name: store.get("rollandtroll-name", ""),
   opponents: Number(store.get("rollandtroll-opponents", "3")),
-  // A choice saved from the older, longer list (such as 40) falls back to the default.
-  rounds: ROUND_CHOICES.includes(Number(store.get("rollandtroll-rounds", ""))) ? Number(store.get("rollandtroll-rounds", "")) : ROUND_CHOICES[0],
+  rounds: ROUND_CHOICES.includes(Number(store.get("rollandtroll-rounds", ""))) ? Number(store.get("rollandtroll-rounds", "")) : ROUND_DEFAULT,
   fast: store.get("rollandtroll-speed", "normal") === "fast",
   sound: store.get("rollandtroll-sound", "off") === "on",
   music: store.get("rollandtroll-music", "off") === "on",
@@ -137,7 +137,7 @@ function drawLayer() {
     layer.innerHTML = manualHtml(state.cast, state.wildcards, layerStack.length > 1 ? "Back" : "Close");
     wireManual(layer, state.cast);
   } else {
-    layer.innerHTML = creditsHtml(state.cast, back);
+    layer.innerHTML = creditsHtml(back);
   }
   layer.querySelector(".big-button, .chip-button")?.focus();
 }

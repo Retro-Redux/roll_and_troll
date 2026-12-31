@@ -41,6 +41,9 @@ def main() -> None:
         shutil.copy2(runtime / name, vendor / name)
     shutil.copy2(ROOT / "THIRD_PARTY_LICENSES" / "magsim-LICENSE", out / "magsim-LICENSE.txt")
     shutil.copy2(ROOT / "THIRD_PARTY_LICENSES" / "peerjs-LICENSE", out / "peerjs-LICENSE.txt")
+    # Every shipped font's licence text, one after the other, for the link in Credits.
+    fonts = sorted((ROOT / "THIRD_PARTY_LICENSES" / "fonts").glob("*-OFL.txt"))
+    (out / "fonts-LICENSES.txt").write_text("\n\n".join(f"===== {path.stem.removesuffix('-OFL')} =====\n\n{path.read_text(encoding='utf-8').strip()}" for path in fonts) + "\n", encoding="utf-8")
     (out / ".nojekyll").write_text("")
     print(f"Built {out}")
 
