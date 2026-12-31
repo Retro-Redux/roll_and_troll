@@ -295,3 +295,38 @@ def test_a_computer_player_never_shares_a_name_with_a_person():
     names = [player.name.lower() for player in match.players]
     assert len(names) == 6 and len(set(names)) == 6
     assert [player.name for player in LocalMatch("Ann", 5, 3).players][1:] == ["Dot", "Fizz", "Moxie", "Pip", "Juno"]
+
+
+def test_a_saved_match_is_restored_to_exactly_where_it_stopped():
+    """Saved after a choice in the draft, mid-race and between races: the copy shows every player the same thing."""
+    import json as _json
+    import random as _random
+    for seed, draft in ((5, True), (6, False)):
+        match = LocalMatch("Host", 1, seed, draft=draft, friends=["Friend 1", "Friend 2"])
+        pick = _random.Random(seed)
+        compared = 0
+        for step in range(20000):
+            match.tick()
+            views = [match.view(0, seat) for seat in range(3)]
+            if views[0]["status"] == "finished":
+                break
+            mine = [view for view in views if view["pending"] and view["pending"]["mine"]]
+            if not mine:
+                continue
+            view = mine[-1]
+            kind = view["pending"]["type"]
+            if kind == "select":
+                value = next(card for card in view["hand"] if card not in view["players"][view["you"]]["used"])
+            else:
+                kind, value = answer_for(view)
+            match.act(kind, value, view["you"])
+            if pick.random() < 0.08:
+                copy = LocalMatch.restore(_json.loads(_json.dumps(match.save())))
+                assert copy.id == match.id
+                for seat in range(3):
+                    assert copy.view(0, seat) == match.view(0, seat)
+                compared += 1
+        assert compared > 5
+        assert match.view()["status"] == "finished"
+        final = LocalMatch.restore(match.save())
+        assert final.view() == match.view()

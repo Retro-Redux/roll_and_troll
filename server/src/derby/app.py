@@ -1,6 +1,7 @@
 """HTTP API and static site for the game."""
 from __future__ import annotations
 
+import threading
 import time
 from pathlib import Path
 from typing import Any, Literal
@@ -10,6 +11,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from derby.cast import CAST
+from derby.local import LocalMatch
 from derby.match import STALL_ROUNDS, STALL_ROUNDS_RANGE, Match, wildcard_list
 
 WEB_ROOT = Path(__file__).resolve().parents[3] / "web"
@@ -27,6 +29,10 @@ class NewMatch(BaseModel):
     racers: Literal["base", "second", "both"] = "base"
     tracks: Literal["base", "second", "both"] = "base"
     rounds: int = Field(default=STALL_ROUNDS, ge=STALL_ROUNDS_RANGE[0], le=STALL_ROUNDS_RANGE[1])
+
+
+class Restore(BaseModel):
+    restore: dict[str, Any]
 
 
 class Action(BaseModel):
@@ -61,9 +67,41 @@ def wildcards() -> list[dict[str, str]]:
     return wildcard_list()
 
 
+# A match with friends runs the way it does in the browser build, where the host's page holds it:
+# without a thread, so it can be saved after every choice and restored. One request at a time touches it.
+_turns = threading.Lock()
+
+
+@app.post("/api/match/restore")
+def restore_match(body: Restore) -> dict[str, Any]:
+    _sweep()
+    try:
+        with _turns:
+            match = LocalMatch.restore(body.restore)
+    except (KeyError, TypeError, ValueError) as error:
+        raise HTTPException(status_code=409, detail="That saved game cannot be read.") from error
+    matches[match.id] = match
+    return match.view()
+
+
+@app.get("/api/match/{match_id}/save")
+def save_match(match_id: str) -> dict[str, Any]:
+    match = _match(match_id)
+    if not isinstance(match, LocalMatch):
+        raise HTTPException(status_code=409, detail="Only a game with friends is saved.")
+    with _turns:
+        return match.save()
+
+
 @app.post("/api/match")
 def new_match(body: NewMatch) -> dict[str, Any]:
     _sweep()
+    if body.friends:
+        with _turns:
+            match = LocalMatch(body.name.strip(), body.opponents, draft=body.draft, racers=body.racers, tracks=body.tracks,
+                               stall_rounds=body.rounds, friends=[name.strip()[:24] for name in body.friends])
+        matches[match.id] = match
+        return match.view()
     match = Match(body.name.strip(), body.opponents, draft=body.draft, cpu_delay=0.7 if body.draft else 0.0,
                   racers=body.racers, tracks=body.tracks, stall_rounds=body.rounds,
                   friends=[name.strip()[:24] for name in body.friends])
@@ -74,8 +112,14 @@ def new_match(body: NewMatch) -> dict[str, Any]:
 
 @app.get("/api/match/{match_id}")
 def get_match(match_id: str, since: int = 0, viewer: int = 0) -> dict[str, Any]:
+    match = _match(match_id)
     try:
-        return _match(match_id).view(max(0, since), viewer)
+        if isinstance(match, LocalMatch):
+            with _turns:
+                if viewer == 0:
+                    match.tick()
+                return match.view(max(0, since), viewer)
+        return match.view(max(0, since), viewer)
     except ValueError as error:
         raise HTTPException(status_code=409, detail=str(error)) from error
 
@@ -84,7 +128,11 @@ def get_match(match_id: str, since: int = 0, viewer: int = 0) -> dict[str, Any]:
 def act(match_id: str, action: Action) -> dict[str, Any]:
     match = _match(match_id)
     try:
-        match.act(action.type, action.value, action.player)
+        if isinstance(match, LocalMatch):
+            with _turns:
+                match.act(action.type, action.value, action.player)
+        else:
+            match.act(action.type, action.value, action.player)
     except ValueError as error:
         raise HTTPException(status_code=409, detail=str(error)) from error
     return {"ok": True}
