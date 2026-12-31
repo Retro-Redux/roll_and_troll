@@ -16,6 +16,7 @@ async function open(browser, viewport) {
     for (const [key, value] of [["sound", "off"], ["music", "off"], ["draft", "off"], ["speed", "fast"], ["racers", "base"], ["tracks", "base"]]) localStorage.setItem(`rollandtroll-${key}`, value);
     localStorage.setItem("rollandtroll-test-play-for", "4000");
     localStorage.setItem("rollandtroll-test-pause", "5000");
+    localStorage.setItem("rollandtroll-test-no-standby", "1");   // the guest host has its own check, tools/test_guest_host.cjs
     localStorage.setItem("rollandtroll-signal", JSON.stringify({ host: "127.0.0.1", port: Number(port), path: "/", secure: false }));
   }, signalPort);
   // Lets a test cut a window's connections the way a dead network would: window.cutConnections().
