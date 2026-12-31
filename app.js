@@ -561,6 +561,24 @@ function renderRace(view) {
   if (svg && (state.board || !state.wildcardWaiting)) drawTiles(svg, view.race, state.board, state.wildcardWaiting);
 }
 
+/** A person's seat that the game is playing for now is marked in the racer list and on the board,
+ * so it reads differently from a connected person and from a computer player. */
+function markAuto() {
+  const view = state.view;
+  if (!view?.lineup) return;
+  for (const seat of view.lineup) {
+    const auto = Boolean(room.role && room.players[seat.player]?.auto);
+    const row = document.querySelector(`#lineup .seat[data-idx="${seat.idx}"]`);
+    if (row) {
+      row.classList.toggle("auto", auto);
+      const tag = row.querySelector(".auto-tag");
+      if (auto && !tag) row.querySelector("summary strong")?.insertAdjacentHTML("afterend", ` <b class="auto-tag">Auto-play</b>`);
+      else if (!auto && tag) tag.remove();
+    }
+    document.querySelector(`.pieces .piece[data-idx="${seat.idx}"]`)?.classList.toggle("auto", auto);
+  }
+}
+
 function renderLineup(view) {
   const lineup = document.getElementById("lineup");
   if (!lineup) return;
@@ -1476,6 +1494,7 @@ async function sync() {
   // Racers can change hands mid-race. The screen follows the trades it has shown so far, not the ones still to come.
   if (state.lineup?.race === view.race.number && view.status !== "select") view.lineup = state.lineup.seats;
   state.view = view;
+  if (room.role) queueMicrotask(markAuto);
   if (view.status === "error") { state.error = `The game hit a problem: ${view.error}`; state.view = null; if (room.role) leaveRoom(); return renderMenu(); }
   if (view.status === "finished") return renderFinal(view);
   if (view.status === "draft") {
@@ -1726,6 +1745,7 @@ function onRoom(event) {
   if (event.note) toast(event.note);
   if (room.link !== "lost") state.rejoining = 0;
   renderNotice();
+  markAuto();
   const votes = document.getElementById("rematch");
   if (votes && room.role) votes.innerHTML = rematchMarkup();
   if (["players"].includes(layerStack.at(-1))) drawLayer();
