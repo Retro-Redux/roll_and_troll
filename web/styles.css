@@ -14,7 +14,7 @@ button { cursor: pointer; }
 h1, h2, p { margin: 0; }
 
 /* Shared pieces */
-.big-button { min-height: 56px; padding: 0 34px; border: 4px solid var(--ink); border-radius: 999px; background: var(--pink); color: #fff; font-family: var(--display); font-size: 1.35rem; box-shadow: 0 6px 0 var(--ink); transition: transform .08s, box-shadow .08s; }
+.big-button { min-height: 56px; padding: 0 34px; border: 4px solid var(--ink); border-radius: 999px; background: var(--pink); color: #fff; font-family: var(--display); font-size: 1.8rem; line-height: 1; box-shadow: 0 6px 0 var(--ink); transition: transform .08s, box-shadow .08s; }
 .big-button:hover { background: #ff5b93; }
 .big-button:active { transform: translateY(5px); box-shadow: 0 1px 0 var(--ink); }
 .chip-button { color: var(--ink); min-height: 36px; padding: 0 14px; border: 3px solid var(--ink); border-radius: 999px; background: var(--cream); font-weight: 700; font-size: .85rem; }
@@ -43,7 +43,7 @@ h1, h2, p { margin: 0; }
 /* Top bar and pages */
 .topbar { display: flex; min-height: 58px; padding: 8px 18px; gap: 16px; align-items: center; justify-content: space-between; color: #fff; background: var(--ink); }
 .wordmark { display: flex; flex: none; font-family: var(--display); font-size: 1.25rem; color: var(--yellow); }
-.wordmark img { display: block; height: 46px; width: auto; }
+.wordmark img { display: block; height: 48px; width: auto; margin: -3px 0; }
 .help-button b { display: none; }
 .race-pips { display: flex; gap: 6px; }
 .race-pips i { display: grid; width: 30px; height: 30px; place-items: center; border: 2px solid #fff6; border-radius: 50%; font-style: normal; font-weight: 800; font-size: .8rem; }
@@ -128,7 +128,7 @@ button.card:hover, button.card:focus-visible { transform: translateY(-10px) rota
 .status { flex: 1 1 220px; font-size: clamp(.8rem, 1.3vw, 1.05rem); font-weight: 700; line-height: 1.35; }
 .status.countdown { color: #b3123f; font-weight: 800; } .status.power { color: #7a1fd1; } .status.trip { color: #b3123f; } .status.finish { color: #0a7d3c; }
 .choices { display: flex; gap: 8px; flex-wrap: wrap; }
-.choice { display: inline-flex; min-height: 42px; padding: 4px 14px; gap: 8px; align-items: center; border: 3px solid var(--ink); border-radius: 999px; background: var(--yellow); font-weight: 800; }
+.choice { display: inline-flex; min-width: 5.4em; min-height: 46px; padding: 4px 18px; gap: 8px; align-items: center; justify-content: center; border: 3px solid var(--ink); border-radius: 999px; background: var(--yellow); font-weight: 800; }
 .choice .portrait { width: 30px; height: 30px; }
 .choice:hover { background: #ffe066; }
 .results { display: grid; flex: 1 1 100%; margin: 0; padding: 0; gap: 2px 18px; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); list-style: none; font-size: .85rem; }
@@ -521,8 +521,8 @@ button.tray-die:disabled { cursor: default; opacity: .6; }
 .final .breakdown .total { padding: .2em; font-size: 1.85em; }
 .final .breakdown tbody th i { width: .85em; height: .85em; margin-right: .4em; }
 .final .menu-panel .hint { font-size: .85em; }
-.final .menu-panel .big-button { min-height: 2.55em; padding: 0 1.8em; font-size: 1.36em; }
-.final .menu-panel .chip-button { padding: 0 1.15em; font-size: 1em; }
+.final .menu-panel .big-button { min-height: 2.1em; padding: 0 1.3em; font-size: 1.75em; }
+.final .menu-panel .chip-button { min-height: 2.6em; padding: 0 1.3em; font-size: 1.25em; }
 .final .menu-panel .menu-row { gap: 1em; }
 @media (max-width: 1240px) { .final .menu-panel.wide { width: 95vw; padding: 1em; } .final .breakdown td .portrait { width: 2.5em; height: 2.5em; } }
 @media (min-width: 951px) and (max-height: 785px) {
@@ -549,7 +549,8 @@ button.tray-die:disabled { cursor: default; opacity: .6; }
   .final .breakdown td:not(.total) { display: block; min-width: 0; }
   .final .breakdown td:not(.total)::before { content: attr(data-race); display: block; margin-bottom: 3px; font-size: .78em; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; opacity: .7; }
   .final .breakdown td span, .final .breakdown td small { white-space: normal; overflow-wrap: anywhere; }
-  .final .menu-panel .menu-row { font-size: 12px; }
+  .final .menu-panel .menu-row { font-size: 15px; gap: 12px; }
+  .final .menu-panel .menu-row > * { flex: 1 1 auto; max-width: 20em; }
 }
 /* A shared win: every tied winner's row is marked, and the longer heading is set smaller so it fits. */
 .final .breakdown tr.winner { background: #ffc91433; }
@@ -600,7 +601,7 @@ button, summary, input, .card, .board .space, .board .piece { touch-action: mani
 @media (max-width: 600px) {
   .topbar { padding: 6px 10px; gap: 8px; }
   .topbar .chip-button { padding: 0 12px; white-space: nowrap; }
-  .wordmark img { height: 36px; }
+  .wordmark img { height: 46px; margin: 0; }
   /* How to play becomes a round question mark, which leaves room for the logo. */
   .help-button { width: 44px; padding: 0 !important; }
   .help-button span { display: none; }
@@ -622,21 +623,28 @@ button, summary, input, .card, .board .space, .board .piece { touch-action: mani
   .final .breakdown tbody tr { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .final .breakdown tbody th { grid-column: 1; }
   .final .breakdown tbody td.total { grid-column: 2; }
+  /* Both buttons share one row and fill it. */
+  .final .menu-panel .menu-row { flex-wrap: nowrap; gap: 10px; }
+  .final .menu-panel .menu-row > * { flex: 1 1 0; white-space: nowrap; }
+  .final .menu-panel .big-button { padding: 0 .5em; font-size: 1.55em; min-height: 2.3em; }
+  .final .menu-panel .chip-button { padding: 0 .5em; font-size: 1.15em; min-height: 3.1em; flex-grow: .8; }
 }
 /* The name gives way before the buttons do. */
-@media (max-width: 380px) { .wordmark img { height: 31px; } .race-pips i { width: 25px; height: 25px; } }
+@media (max-width: 380px) { .wordmark img { height: 44px; } }
 
 /* The tall track of an upright phone: the infield is narrow and high, so the title sits over a bigger die. */
-.board-wrap.tall .infield-ui { left: 15.5%; right: 15.5%; top: 12%; bottom: 12%; gap: 10px; }
+.board-wrap.tall .infield-ui { left: 15.5%; right: 15.5%; top: 12%; bottom: 12%; gap: 10px; container-type: inline-size; }
 .board-wrap.tall .infield-head { flex-direction: column; justify-content: flex-start; gap: 8px; text-align: center; }
-.board-wrap.tall .infield-head h2 { font-size: clamp(1rem, 5vw, 1.4rem); }
+.board-wrap.tall .infield-head { align-items: stretch; }
+.board-wrap.tall .infield-head h2 { font-size: 9.6cqw; line-height: 1.05; white-space: nowrap; }
+.board-wrap.tall .rewards { justify-content: center; }
 .board-wrap.tall .infield-body { justify-content: center; }
 .board-wrap.tall .infield-body .die { width: min(48%, 150px); height: auto; }
 
 /* A phone on its side: the track and the question stay on one screen, with the racers beside them. */
 @media (orientation: landscape) and (max-height: 520px) and (min-width: 600px) {
   .topbar { min-height: 44px; padding: 4px 14px; }
-  .wordmark img { height: 38px; }
+  .wordmark img { height: 40px; margin: -2px 0; }
   .topbar .chip-button { min-height: 36px; }
   .race-pips i { width: 26px; height: 26px; }
   .race { min-height: calc(100vh - 44px); grid-template-columns: minmax(0, 1fr) clamp(190px, 27vw, 250px); padding: 8px 10px 12px !important; gap: 10px; }
@@ -664,4 +672,12 @@ button, summary, input, .card, .board .space, .board .piece { touch-action: mani
   .page { padding: 12px 14px 40px; }
   .page-head { margin-bottom: 12px; }
   .page-head h2 { font-size: 1.4rem; }
+}
+
+/* The confetti frame is drawn wide. On an upright screen it is turned on its side and pinned to the screen, so the
+   pieces keep their shape instead of being squeezed; the gap for the winner's name moves to the new top. */
+@media (max-aspect-ratio: 4/5) {
+  .final::before { position: fixed; inset: auto; left: 50%; top: 50%; width: 100vh; height: 100vw; transform: translate(-50%, -50%) rotate(90deg);
+    clip-path: polygon(0 0, 0 16%, 27% 16%, 27% 84%, 0 84%, 0 100%, 100% 100%, 100% 0); }
+  @supports (width: 100dvh) { .final::before { width: 100dvh; } }
 }
