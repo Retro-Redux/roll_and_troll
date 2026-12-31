@@ -18,7 +18,15 @@ const store = {
   set: (key, value) => { try { localStorage.setItem(key, value); } catch { /* private browsing */ } },
 };
 // How many rounds a race may run before it is called. The server accepts 10 to 100.
-const ROUND_CHOICES = [20, 30, 40, 60, 80];
+// A race takes about 7 rounds, and about 1 in 50 runs past 15. The lowest choice is the default.
+const ROUND_CHOICES = [15, 18, 21, 24, 27];
+const ROUND_NOTES = {
+  15: "Most races take about 7 rounds, so 15 is plenty. Still going? We call it, and the racers furthest along take the open places.",
+  18: "For racers who stop to smell the flowers. After 18 rounds we call it, and the racers furthest along take the open places.",
+  21: "That's three normal races in a trench coat. After 21 rounds we call it, and the racers furthest along take the open places.",
+  24: "Twenty-four?! Did the racers stop for lunch? If it ever gets there, we call it, and the furthest along take the open places.",
+  27: "Cancel your plans. Water your plants. Call your mother. After 27 rounds we call it, and the furthest along take the open places.",
+};
 const state = {
   cast: {},
   view: null,
@@ -30,7 +38,8 @@ const state = {
   log: [],
   name: store.get("rollandtroll-name", ""),
   opponents: Number(store.get("rollandtroll-opponents", "3")),
-  rounds: ROUND_CHOICES.includes(Number(store.get("rollandtroll-rounds", "40"))) ? Number(store.get("rollandtroll-rounds", "40")) : 40,
+  // A choice saved from the older, longer list (such as 40) falls back to the default.
+  rounds: ROUND_CHOICES.includes(Number(store.get("rollandtroll-rounds", ""))) ? Number(store.get("rollandtroll-rounds", "")) : ROUND_CHOICES[0],
   fast: store.get("rollandtroll-speed", "normal") === "fast",
   sound: store.get("rollandtroll-sound", "off") === "on",
   music: store.get("rollandtroll-music", "off") === "on",
@@ -198,6 +207,10 @@ window.addEventListener("keydown", (event) => {
 });
 
 // REVIEW ONLY, remove before merging: ?menu=c or ?menu=d in the address shows the two other layouts of the menu's lower rows.
+// The three painted logos are fetched and decoded up front, so switching Racers on the menu never shows the name in plain text first.
+const LOGOS = { base: "logo.png", second: "logo-second-spin.png", both: "logo-full-troll.png" };
+const logoImages = Object.values(LOGOS).map((file) => { const image = new Image(); image.src = `assets/${file}`; image.decode?.().catch(() => {}); return image; });
+
 const MENU_STYLE = new URLSearchParams(location.search).get("menu") ?? "b";
 const SOUND_ICONS = {
   music: `<path d="M9 4.5v10.2a3.2 3.2 0 1 0 2 3V8.6l7-1.6v5.7a3.2 3.2 0 1 0 2 3V3L9 4.5z" fill="currentColor"/>`,
@@ -341,10 +354,9 @@ function renderMenu() {
   state.tracks = pickSet(state.tracks);
   // The title follows the racer choice: the first set, the second set, or both under one roof.
   const setNames = { base: GAME_NAME, second: SECOND_SET_NAME, both: MIX_NAME };
-  const logos = { base: "logo.png", second: "logo-second-spin.png", both: "logo-full-troll.png" };
   // Two halves, so narrow screens can break the line in the middle instead of leaving one word alone.
   const tagline = () => { const words = TAGLINE.split(" "), half = Math.ceil(words.length / 2); return `<span>${esc(words.slice(0, half).join(" "))}</span> <span>${esc(words.slice(half).join(" "))}</span>`; };
-  const heading = `<h1 class="menu-logo"><img src="assets/${logos[state.racers]}" alt="${esc(setNames[state.racers])}" width="1500" height="500" /></h1>`;
+  const heading = `<h1 class="menu-logo"><img src="assets/${LOGOS[state.racers]}" alt="${esc(setNames[state.racers])}" width="1500" height="500" /></h1>`;
   app.innerHTML = `<main class="menu main-menu menu-${MENU_STYLE}">
     <header class="menu-title">${heading}<p class="tagline">${tagline()}</p></header>
     <section class="menu-panel">
@@ -391,7 +403,7 @@ function setupFields(people = 1) {
       </div>
       <div class="field"><span>Longest race, in rounds</span>
         <div class="stepper" role="group" aria-label="Longest race, in rounds">${ROUND_CHOICES.map((count) => `<button data-rounds="${count}" aria-pressed="${count === state.rounds}">${count}</button>`).join("")}</div>
-        <small class="field-note">A race still going after ${state.rounds} rounds is called, and the racers furthest along take the open places. You are warned as it gets close.</small>
+        <small class="field-note">${ROUND_NOTES[state.rounds]}</small>
       </div>`;
 }
 

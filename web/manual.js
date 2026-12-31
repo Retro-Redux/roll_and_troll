@@ -10,7 +10,7 @@ const TRACKS = { sunny: "Sunny Sprint", tangle: "Tangle Trail", wildcard: "Wildc
 const RACE_POINTS = [[3, 1], [4, 2], [4, 2], [5, 3]];
 export const HAND_SIZE = 4;
 export const DRAFT_PICKS = 2;
-const STALL_ROUNDS = 40;
+const STALL_ROUNDS = 15;
 
 // The approved paintings in web/assets/manual, by page id: what each one shows, for people who cannot see it.
 const PAINTED = {
@@ -224,7 +224,7 @@ function pages(cast, wildcards) {
         <li><b>Nobody goes behind Start.</b> A move or warp that would end before Start ends on Start instead.</li>
         <li><b>Copied powers behave like the original.</b> ${name(cast, "copycat")}, ${name(cast, "egg")} and ${name(cast, "twin")} use the copied power exactly as its own card describes.</li>
         <li><b>Endless loops are cut off.</b> If powers keep setting each other off without the board changing, the game stops the loop and play moves on.</li>
-        <li><b>A race that runs too long is called.</b> At the round limit set on the main menu, the racers furthest along take the open places. You are warned when 10, 5, 2 and 1 rounds are left.</li>
+        <li><b>A race that runs too long is called.</b> At the round limit set on the main menu, the racers furthest along take the open places. You are warned when 3, 2 and 1 rounds are left.</li>
       </ul>`,
     scene("odds")),
 
