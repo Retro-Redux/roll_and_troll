@@ -126,9 +126,10 @@ async function checkBeast(browser) {
   }
   assert.ok(shown, "the Beast takes the stage for its own move");
   assert.equal(await page.locator(".onstage-star.beast .onstage-name").textContent(), "The Beast");
-  // The next racer takes the stage back.
-  for (let tries = 0; tries < 40 && await page.locator(".onstage-star.beast").count(); tries += 1) { await answer(page); await page.waitForTimeout(300); }
-  assert.equal(await page.locator(".onstage-star.beast").count(), 0, "the next racer takes the stage back from the Beast");
+  // The next racer takes the stage back, unless the Beast's move was the last of the race.
+  const over = () => page.locator(".podium-card").count();
+  for (let tries = 0; tries < 40 && await page.locator(".onstage-star.beast").count() && !(await over()); tries += 1) { await answer(page); await page.waitForTimeout(300); }
+  assert.ok(await over() || !(await page.locator(".onstage-star.beast").count()), "the next racer takes the stage back from the Beast");
   assert.deepEqual(errors, [], "the Beast: no script errors");
   await context.close();
 }
