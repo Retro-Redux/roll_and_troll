@@ -476,9 +476,11 @@ function renderRace(view) {
   app.innerHTML = `${topbar(view)}<main class="race" style="background-image:url('assets/boards/${BACKDROPS[view.race.track] ?? "standard"}.webp')">
     <section class="table">
       <div class="board-wrap${uprightPhone.matches ? " tall" : ""}">${boardSvg(view.race)}
+        <!-- The two prizes sit in the empty space above the finish line. A click or tap says what they are. -->
+        <button class="prizes" aria-expanded="false" aria-controls="prizes-note" aria-label="Prizes for this race: 1st place ${view.race.rewards[0]} points, 2nd place ${view.race.rewards[1]} ${view.race.rewards[1] === 1 ? "point" : "points"}">${chip("gold", view.race.rewards[0])}${chip("silver", view.race.rewards[1])}</button>
+        <p class="prizes-note" id="prizes-note" role="status" hidden><b>Prizes for this race</b>1st place wins ${view.race.rewards[0]} points. 2nd place wins ${view.race.rewards[1]}.</p>
         <div class="infield-ui">
-          <div class="infield-head"><h2><span class="race-no">Race ${view.race.number}<i>: </i></span>${esc(view.race.title)}</h2>
-            <span class="rewards">${chip("gold", view.race.rewards[0], `1st place: ${view.race.rewards[0]} points`)}${chip("silver", view.race.rewards[1], `2nd place: ${view.race.rewards[1]} points`)}</span></div>
+          <div class="infield-head"><h2><span class="race-no">Race ${view.race.number}<i>: </i></span>${esc(view.race.title)}</h2></div>
           <div class="infield-body"><div class="die" id="die">${dieHtml()}</div></div>
           ${stageHtml()}
         </div>
@@ -1364,6 +1366,16 @@ document.addEventListener("click", (event) => {
   // A racer or a space on the board: open the card of whoever is standing there.
   const piece = event.target.closest(".piece");
   const space = event.target.closest(".space");
+  // The prizes explain themselves for a few seconds; any other click puts the note away.
+  const prizes = event.target.closest(".prizes");
+  const note = document.getElementById("prizes-note");
+  if (note && (prizes || !note.hidden)) {
+    clearTimeout(note.timer);
+    note.hidden = !prizes || !note.hidden;
+    app.querySelector(".prizes")?.setAttribute("aria-expanded", String(!note.hidden));
+    if (!note.hidden) note.timer = setTimeout(() => { note.hidden = true; app.querySelector(".prizes")?.setAttribute("aria-expanded", "false"); }, 5000);
+    if (prizes) return sounds.click();
+  }
   // The racer on stage opens its card too.
   const starred = event.target.closest("[data-stage-card]");
   if (starred) return inspectRacer(Number(starred.dataset.stageCard));
