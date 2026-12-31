@@ -7,7 +7,7 @@ import { api } from "./backend.js";
 import { banner, cameo, clearOver, clearStage, duel, duelWinner, flashPower, mountStage, onStage, showBeast, showGrid, showRacer, stageHtml, stagePaused } from "./stage.js";
 import { creditsHtml } from "./help.js";
 import { manualHtml, wireManual } from "./manual.js";
-import { answerClaim, autoPlay, cleanCode, CODE_LENGTH, forgetSeat, friendNames, hostRoom, inStep, joinRoom, leaveRoom, MAX_PLAYERS, playFor, rejoinNow, removePlayer, reportShown, room, roomMatchOver, roomPlaying, roomToLobby, savedSeat, shareSettings, voteRematch } from "./room.js";
+import { answerClaim, autoPlay, cleanCode, CODE_LENGTH, forgetRoom, forgetSeat, friendNames, hostRoom, inStep, joinRoom, leaveRoom, MAX_PLAYERS, playFor, rejoinNow, removePlayer, reportShown, resumeRoom, room, roomChanged, roomMatchOver, roomPlaying, roomToLobby, savedRoom, savedSeat, shareSettings, voteRematch } from "./room.js";
 
 const app = document.getElementById("app");
 enablePortraits(document.body);
@@ -342,7 +342,7 @@ function renderMenu() {
       ${setupFields()}
       <button class="big-button" data-action="start">${lettered("Play")}</button>
       </div>
-      ${rejoinRow()}
+      ${resumeRow()}${rejoinRow()}
       <div class="friends-row"><span>Play with friends, each on their own device</span>
         <div class="stepper"><button data-action="host"${state.busy ? " disabled" : ""}>${state.busy === "host" ? "Opening a room…" : "Host a game"}</button><button data-action="join">Join with a code</button></div></div>
       <div class="menu-row"><button class="chip-button" data-action="help">How to play</button><button class="chip-button" data-action="gallery">Meet the racers</button>${speedButton()}<button class="link-button" data-action="credits">Credits</button></div>${volumeSliders()}
@@ -1537,6 +1537,7 @@ async function act(type, value) {
   for (const button of buttons) button.disabled = true;
   try {
     await api(`/api/match/${state.view.id}/act`, { body: { type, value } });
+    if (room.role === "host") roomChanged();
     if (type !== "select" && type !== "draft") say(`<p class="status">…</p>`);
   } catch (error) {
     addLog(error.message);
@@ -1625,6 +1626,34 @@ function renderLobby() {
     </section></main>`;
 }
 
+/** This device was hosting a game when its page closed: the way to open it again, on the menu. */
+function resumeRow() {
+  const kept = room.role ? null : savedRoom();
+  if (!kept) return "";
+  return `<div class="friends-row rejoin-row resume-row"><span>You were hosting game <b>${esc(kept.code)}</b>${kept.playing ? ". The match is saved on this device" : ""}</span>
+    <div class="stepper"><button data-action="resume-hosted"${state.busy ? " disabled" : ""}>${state.busy === "resume" ? "Opening the game…" : "Resume game"}</button><button data-action="forget-room">Forget it</button></div></div>`;
+}
+
+/** Open the room this device was hosting again, with its match where it stopped. */
+async function resumeHosted() {
+  if (state.busy) return;
+  state.error = ""; state.busy = "resume";
+  renderMenu();
+  try {
+    await resumeRoom(onRoom);
+    state.busy = "";
+    if (room.phase === "playing") {
+      dropMatch();
+      state.view = { id: room.matchId };
+      state.played = 0; state.shown = []; state.log = []; state.screen = "";
+      sync();
+    } else renderLobby();
+  } catch (error) {
+    state.busy = ""; state.error = error.message;
+    renderMenu();
+  }
+}
+
 /** This device still has a seat in a friends game: the way back in, on the menu. */
 function rejoinRow() {
   const kept = room.role ? null : savedSeat();
@@ -1646,6 +1675,13 @@ function noticeMarkup() {
       ${state.error ? `<p class="error" role="alert">${esc(state.error)}</p>` : ""}
       <div class="notice-buttons"><button class="big-button" data-action="rejoin-saved"${state.busy ? " disabled" : ""}>${state.busy ? "Rejoining…" : "Rejoin"}</button><button class="chip-button" data-action="welcome-no">Not now</button></div>` };
   }
+  if (state.absent && room.role) {
+    const who = list(state.absent);
+    return { key: `absent-${who}`, html: `<h2>${room.role === "host" ? "You are back" : `${esc(hostName)} is back`}</h2>
+      <p>${esc(who)} did not come back while the host was away. The game plays for ${state.absent.length > 1 ? "them" : esc(who)} from now on.</p>
+      <p class="notice-small">${state.absent.length > 1 ? "They" : esc(who)} can still rejoin with the code <b>${esc(room.code)}</b> and take over again.</p>
+      <div class="notice-buttons"><button class="big-button" data-action="absent-ok">OK</button></div>` };
+  }
   if (room.role === "guest" && room.link === "lost") {
     const long = Date.now() - room.lostAt > 60000;
     return { key: `lost-${long}-${state.rejoining ?? 0}`, html: `<h2>You lost the connection</h2>
@@ -1662,6 +1698,11 @@ function noticeMarkup() {
   }
   if (room.role && room.pause && state.view && state.view.status !== "finished") {
     const people = room.pause.people;
+    if (people.some((person) => person.why === "returning")) {
+      // The host has just come back and friends' devices are finding the room again.
+      const names = list(people.filter((person) => person.why === "returning").map((person) => person.name));
+      return { key: `returning-${names}`, html: `<h2>Game paused</h2><p>${room.role === "host" ? "The game is open again." : `${esc(hostName)} is back.`} Waiting a moment for ${esc(names)} to reconnect…</p>` };
+    }
     const said = { lost: (name) => `${name} lost the connection.`, away: (name) => `${name} stepped away from the game.`, left: (name) => `${name} left the game.`, removed: (name) => `${hostName} removed ${name} from the game.` };
     const lines = people.map((person) => `<p>${esc(said[person.why](person.name))}</p>`).join("");
     const out = people.filter((person) => person.why === "left" || person.why === "removed").map((person) => person.name);
@@ -1743,6 +1784,8 @@ function renderJoin() {
 /** The room changed: someone joined or left, the host started or ended a match, or the connection dropped. */
 function onRoom(event) {
   if (event.note) toast(event.note);
+  if (event.absent) state.absent = event.absent;
+  if (!room.role) state.absent = null;
   if (room.link !== "lost") state.rejoining = 0;
   renderNotice();
   markAuto();
@@ -1937,6 +1980,9 @@ document.addEventListener("click", (event) => {
   else if (action === "play-for") { target.disabled = true; playFor(Number(target.dataset.seat)); }
   else if (action === "host") openRoom();
   else if (action === "auto-play") autoPlay();
+  else if (action === "resume-hosted") resumeHosted();
+  else if (action === "forget-room") { forgetRoom(); renderMenu(); }
+  else if (action === "absent-ok") { state.absent = null; renderNotice(); }
   else if (action === "end-game") backToLobby();
   else if (action === "players") openLayer("players");
   else if (action === "leave-ask") openLayer("leave");

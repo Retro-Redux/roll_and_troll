@@ -91,14 +91,14 @@ let over = false;   // the match on the table has been played to its end
 
 /** Away from the table: disconnected, or connected with the game's page out of sight (another app, a locked phone). */
 const away = (seat) => !seat.online || seat.hidden;
-const why = (seat) => seat.kicked ? "removed" : seat.left ? "left" : seat.online ? "away" : "lost";
+const why = (seat) => seat.kicked ? "removed" : seat.returning ? "returning" : seat.left ? "left" : seat.online ? "away" : "lost";
 
 /** Who the game is waiting for: friends who are away from a running match and not played for yet.
  * A short blip pauses nobody. Someone who left or was removed pauses the game until the host decides. */
 function missing() {
   if (room.phase !== "playing" || over) return [];
   const now = Date.now();
-  return seats.filter((seat, index) => index && away(seat) && !seat.auto && (seat.left || seat.kicked || now - seat.since >= BLIP_MS));
+  return seats.filter((seat, index) => index && away(seat) && !seat.auto && (seat.left || seat.kicked || seat.returning || now - seat.since >= BLIP_MS));
 }
 
 function publish() {
@@ -107,13 +107,14 @@ function publish() {
   missingKey = gone.map((seat) => seats.indexOf(seat)).join();
   // The host decides at once about someone who left or was removed. For the others there is a wait first.
   // Clocks differ between devices, so the wait travels as time left, not as a time of day.
-  const waited = gone.filter((seat) => !seat.left && !seat.kicked);
+  const waited = gone.filter((seat) => !seat.returning && !seat.left && !seat.kicked);
   const left = waited.length ? Math.max(0, pauseLength() - (Date.now() - Math.max(...waited.map((seat) => seat.since)) - BLIP_MS)) : 0;
   const pause = gone.length ? { people: gone.map((seat) => ({ name: seat.name, why: why(seat) })), left } : null;
   room.pause = pause && { people: pause.people, until: Date.now() + left };
   seats.forEach((seat, index) => {
     if (index) send(seat.conn, { t: "room", code: room.code, phase: room.phase, players: room.players, settings: room.settings, you: index, matchId: room.matchId, pause });
   });
+  dirty = true;
   tell();
 }
 
@@ -226,7 +227,7 @@ function seatIn(seat, conn) {
     const back = seat.online === false;
     // Someone who comes back mid-race first watches what they missed. The game goes on without waiting for
     // their screen, and keeps playing for them, if it was, until they have caught up.
-    Object.assign(seat, { conn, online: true, heard: Date.now(), since: null, catching: back && room.phase === "playing", shown: 0, hidden: false, left: false });
+    Object.assign(seat, { conn, online: true, heard: Date.now(), since: null, catching: back && room.phase === "playing", shown: 0, hidden: false, left: false, returning: false });
     if (!seat.catching) seat.auto = false;
     publish();
     if (back) announce(`${seat.name} is back.`);
@@ -252,6 +253,7 @@ async function answer(conn, seat, index, message) {
       } else if (message.method === "POST" && /^\/api\/match\/[0-9a-f]+\/act$/.test(path)) {
         if (missing().length) throw new Error("The game is paused.");
         reply.body = await api(`/api/match/${room.matchId}/act`, { body: { type: String(message.body?.type), value: message.body?.value ?? null, player: index } });
+        dirty = true;
       } else throw new Error("Only the host can do that.");
     } catch (error) {
       reply.error = error.message;
@@ -311,6 +313,7 @@ async function answerFor(index) {
   const view = await api(`/api/match/${room.matchId}?since=1000000&viewer=${index}`);
   if (!view.pending?.mine || view.pending.type === "continue") return false;
   await api(`/api/match/${room.matchId}/act`, { body: { type: view.pending.type, value: standIn(view), player: index } });
+  dirty = true;
   return true;
 }
 
@@ -345,6 +348,8 @@ async function hostTick() {
   for (const seat of seats.slice(1)) if (seat.online && now - seat.heard > QUIET_MS) drop(seat, false, seat.heard);
   if (missing().map((seat) => seats.indexOf(seat)).join() !== missingKey) publish();   // a blip has become a wait
   if (peer?.disconnected && !peer.destroyed) peer.reconnect();   // lost the code server: get listed again so friends can rejoin
+  if (returnedAt && (now - returnedAt > RETURN_GRACE_MS || seats.every((seat, index) => !index || seat.online || !seat.returning))) settleReturn();
+  if (dirty) persist();
   if (room.phase !== "playing" || !room.matchId || standingIn) return;
   standingIn = true;
   try {
@@ -396,7 +401,14 @@ export async function hostRoom(name, settings, onChange) {
   peer = made;
   listener = onChange;
   seats = [{ name: String(name ?? "").trim().slice(0, 24) || "Player", online: true }];
+  banned.clear();
   Object.assign(room, { role: "host", code, phase: "lobby", settings, you: 0, matchId: null, link: "open", notice: "" });
+  listen();
+  publish();
+}
+
+/** Start serving the room on the connection that carries its code. */
+function listen() {
   peer.on("connection", (conn) => {
     conn.on("data", (raw) => { let message; try { message = JSON.parse(raw); } catch { return; } serve(conn, message); });
     conn.on("close", () => {
@@ -409,7 +421,113 @@ export async function hostRoom(name, settings, onChange) {
   peer.on("error", () => {});   // a friend's failed attempt must not take the room down
   timer = setInterval(hostTick, 1500);
   keepAwake();
+}
+
+// --- the host's own way back -----------------------------------------------------------------------
+// The room and its match are kept on the host's device after every choice. If the page closes, reloads
+// or the device restarts, opening the game again offers to resume under the same code.
+const HOSTED_KEY = "rollandtroll-hosted";
+const RETURN_GRACE_MS = 12000;   // how long friends get to reconnect to a returned host before the game plays for them
+let dirty = false;
+let saving = false;
+let canSave = true;
+let returnedAt = 0;
+
+/** Something about the match changed: keep the copy on this device up to date. */
+export function roomChanged() { dirty = true; }
+
+async function persist() {
+  if (room.role !== "host" || saving) return;
+  saving = true;
+  dirty = false;
+  try {
+    let match = null;
+    if (room.phase === "playing" && room.matchId && !over && canSave) {
+      try { match = await api(`/api/match/${room.matchId}/save`); } catch { canSave = false; }
+    }
+    if (room.role !== "host") return;
+    localStorage.setItem(HOSTED_KEY, JSON.stringify({
+      code: room.code, at: Date.now(), match, settings: room.settings, banned: [...banned],
+      seats: seats.map((seat) => ({ name: seat.name, token: seat.token ?? "", auto: Boolean(seat.auto), kicked: Boolean(seat.kicked), left: Boolean(seat.left) })),
+    }));
+  } catch { /* private browsing: nothing is kept */ } finally {
+    saving = false;
+  }
+}
+
+function hosted() {
+  try {
+    const kept = JSON.parse(localStorage.getItem(HOSTED_KEY));
+    if (kept && cleanCode(kept.code).length === CODE_LENGTH && Array.isArray(kept.seats) && kept.seats.length && Date.now() - kept.at < SEAT_KEPT_MS) return kept;
+  } catch { /* nothing kept */ }
+  return null;
+}
+
+/** The room this device was hosting, if its page closed without ending the game: { code, name, playing, friends }. */
+export function savedRoom() {
+  const kept = hosted();
+  return kept && { code: kept.code, name: kept.seats[0].name, playing: Boolean(kept.match), friends: kept.seats.length - 1 };
+}
+export function forgetRoom() {
+  try { localStorage.removeItem(HOSTED_KEY); } catch { /* nothing kept */ }
+}
+
+/** Open the saved room again under its code and play the match back to where it stopped.
+ * Friends' devices keep trying the code, so they come back by themselves. */
+export async function resumeRoom(onChange) {
+  const kept = hosted();
+  if (!kept) throw new Error("There is no game to resume on this device.");
+  reset();
+  let made = null;
+  const began = Date.now();
+  while (!made) {
+    try { made = await openPeer(PREFIX + kept.code); } catch (error) {
+      // The connection service can hold a code for a while after its device vanished.
+      if (error.type !== "unavailable-id") throw error;
+      if (Date.now() - began > 90000) throw new Error("The game's code is still held by the old connection. Wait a minute and try again.");
+      await new Promise((resolve) => setTimeout(resolve, 3000));
+    }
+  }
+  peer = made;
+  listener = onChange;
+  banned.clear();
+  for (const word of kept.banned ?? []) banned.add(word);
+  seats = kept.seats.map((seat, index) => index
+    ? { ...seat, online: false, since: Date.now(), returning: !seat.kicked }
+    : { name: seat.name, online: true });
+  Object.assign(room, { role: "host", code: kept.code, phase: "lobby", settings: kept.settings, you: 0, matchId: null, link: "open", notice: "" });
+  if (kept.match) {
+    let view;
+    try { view = await api("/api/match/restore", { body: { restore: kept.match } }); } catch (error) {
+      reset();
+      forgetRoom();
+      throw new Error(`The saved game could not be opened. ${error.message}`);
+    }
+    over = false;
+    hostShown = 0;
+    Object.assign(room, { phase: "playing", matchId: view.id });
+  }
+  returnedAt = Date.now();
+  listen();
   publish();
+}
+
+/** Friends who did not reconnect to a returned host in time: the game plays for them, and everyone is told. */
+function settleReturn() {
+  returnedAt = 0;
+  const absent = seats.filter((seat, index) => index && seat.returning && !seat.online);
+  for (const seat of seats) seat.returning = false;
+  if (room.phase === "lobby") {
+    seats = seats.filter((seat) => !absent.includes(seat));
+  } else {
+    for (const seat of absent) seat.auto = true;
+  }
+  publish();
+  if (absent.length && room.phase === "playing") {
+    const names = absent.map((seat) => seat.name);
+    seats.forEach((seat, index) => { if (index) send(seat.conn, { t: "absent", names }); });
+    tell({ absent: names });
+  }
 }
 
 export function shareSettings(settings) {
@@ -425,6 +543,7 @@ export function roomPlaying(matchId) {
   if (room.role !== "host") return;
   hostShown = 0;
   over = false;
+  canSave = true;
   for (const seat of seats) Object.assign(seat, { shown: 0, auto: false, catching: false, vote: null });
   Object.assign(room, { phase: "playing", matchId });
   publish();
@@ -479,17 +598,24 @@ function keepSeat(name) {
   } catch { /* private browsing: the seat lasts as long as the tab */ }
 }
 
-function failCalls() {
-  for (const call of calls.values()) call.reject(Object.assign(new Error("Reconnecting to the host…"), { offline: true }));
-  calls.clear();
+/** Requests that can no longer be answered: all of them, or those sent over one connection. */
+function failCalls(conn = null) {
+  for (const [id, call] of calls) {
+    if (conn && call.conn !== conn) continue;
+    calls.delete(id);
+    call.reject(Object.assign(new Error("Reconnecting to the host…"), { offline: true }));
+  }
 }
 
 function remoteApi(path, options) {
   return new Promise((resolve, reject) => {
     if (!hostConn?.open) return reject(Object.assign(new Error("Reconnecting to the host…"), { offline: true }));
     const id = nextCall++;
-    calls.set(id, { resolve, reject });
-    send(hostConn, { t: "rpc", id, method: options ? options.method ?? "POST" : "GET", path, body: options?.body });
+    const conn = hostConn;
+    calls.set(id, { resolve, reject, conn });
+    send(conn, { t: "rpc", id, method: options ? options.method ?? "POST" : "GET", path, body: options?.body });
+    // A host that vanished mid-answer never replies: the screen asks again instead of waiting for ever.
+    setTimeout(() => { if (calls.delete(id)) reject(Object.assign(new Error("Reconnecting to the host…"), { offline: true })); }, 8000);
   });
 }
 
@@ -542,6 +668,11 @@ function dial(name, first, claim = null) {
       tell({ note: message.note });
     } else if (message.t === "who") {
       if (first?.pending()) first.reject(Object.assign(new Error("Who are you?"), { seats: message.seats }));
+    } else if (message.t === "absent") {
+      tell({ absent: message.names });
+    } else if (message.t === "host-away") {
+      // The host's page closed or reloaded. The room is not over: the host can open it again.
+      if (hostConn === conn) { hostConn = null; failCalls(conn); conn.close(); lost(); }
     } else if (message.t === "removed") {
       end(REMOVED, true);
     } else if (message.t === "refused") {
@@ -550,7 +681,7 @@ function dial(name, first, claim = null) {
       end("The host ended the game.");
     }
   });
-  conn.on("close", () => { clearTimeout(giveUp); if (conn === hostConn) { hostConn = null; lost(); } });
+  conn.on("close", () => { clearTimeout(giveUp); failCalls(conn); if (conn === hostConn) { hostConn = null; lost(); } });
   conn.on("error", () => { clearTimeout(giveUp); dialling = false; });
 }
 
@@ -608,7 +739,12 @@ export function rejoinNow() {
 
 /** Leave the room. A host leaving closes it for everyone. A friend whose page only closed keeps their seat. */
 export function leaveRoom(keep = false) {
-  if (room.role === "host") for (const seat of seats.slice(1)) send(seat.conn, { t: "closed" });
+  if (room.role === "host") {
+    // Ending the game closes the room for good. A page that only closes keeps it on this device.
+    for (const seat of seats.slice(1)) send(seat.conn, { t: keep ? "host-away" : "closed" });
+    if (keep) { try { const kept = hosted(); if (kept) localStorage.setItem(HOSTED_KEY, JSON.stringify({ ...kept, at: Date.now() })); } catch { /* nothing kept */ } }
+    else forgetRoom();
+  }
   else if (room.role === "guest") { send(hostConn, { t: keep ? "away" : "leave" }); if (!keep) forgetSeat(); }
   failCalls();
   const closing = peer;
