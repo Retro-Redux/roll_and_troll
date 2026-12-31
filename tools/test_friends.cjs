@@ -32,7 +32,7 @@ async function open(browser, viewport) {
   pages.push(page);
   return page;
 }
-const shot = (page, name) => (shots ? page.screenshot({ path: `${shots}/${name}.png` }) : null);
+const shot = (page, name) => (shots ? page.screenshot({ path: `${shots}/${name}.png` }) : Promise.resolve());
 /** Nothing sticks out of its card, and a screen's title does not touch the line under it. */
 async function tidy(page, where) {
   const wrong = await page.evaluate(() => {
