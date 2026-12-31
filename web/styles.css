@@ -889,6 +889,9 @@ button.onstage-art:hover, button.onstage-art:focus-visible { rotate: 1deg; scale
 .status.waiting.aimed { padding: 8px 14px; border: 3px solid var(--ink); border-radius: 14px; background: var(--yellow); }
 .your-call { display: inline-block; margin-bottom: 4px; padding: 2px 12px; border-radius: 999px; background: var(--pink); color: #fff; }
 #prompt.nudge { animation: nudge 1s ease-in-out 3; }
+/* The reminder stays with the question until it is answered. */
+#prompt.nudge { outline: 4px solid var(--pink); outline-offset: 2px; }
+#prompt.nudge::before { content: "Everyone is waiting for you."; display: block; flex: 1 0 100%; margin-bottom: 6px; color: var(--pink); font-family: var(--display); font-size: 1.05rem; text-align: center; }
 @keyframes nudge { 0%, 100% { box-shadow: 0 0 0 0 #ff3d7f00; } 50% { box-shadow: 0 0 0 10px #ff3d7f88; } }
 @media (prefers-reduced-motion: reduce) { #prompt.nudge { animation: none; outline: 4px solid var(--pink); } }
 
@@ -938,3 +941,6 @@ button.onstage-art:hover, button.onstage-art:focus-visible { rotate: 1deg; scale
 .join .menu-title h1 { margin: 0; line-height: 1.05; padding-bottom: .12em; }
 .join .menu-title p { margin: 0; }
 .notice, .notice * { min-width: 0; overflow-wrap: break-word; }
+
+/* Lobby: the time a player may sit on their turn. */
+.idle-row small { display: block; font-weight: 600; }

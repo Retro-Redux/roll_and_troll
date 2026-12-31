@@ -26,6 +26,7 @@ async function open(browser, viewport) {
     window.RTCPeerConnection = function (...args) { const pc = new Real(...args); if (cut) pc.close(); else made.push(pc); return pc; };
     window.RTCPeerConnection.prototype = Real.prototype;
     window.cutConnections = () => { cut = true; for (const pc of made) pc.close(); };
+    window.mendConnections = () => { cut = false; };
   });
   const page = await context.newPage();
   page.on("pageerror", (error) => errors.push(error.message));
@@ -170,7 +171,7 @@ async function step(page) {
     await shot(host, `${name}-auto-play-host`);
     await shot(phone, `${name}-auto-play-phone`);
   };
-  let stage = 0, since = 0, looked = false;
+  let stage = 0, since = 0, looked = false, hostCut = false;
   let dropped = false, waits = 0, sawWaiting = false, sawNames = false, sawCall = false;
   const deadline = Date.now() + 9 * 60 * 1000;
   for (;;) {
@@ -195,6 +196,17 @@ async function step(page) {
       await shot(host, "stepped-away-host");
       await look("visible");
       await host.waitForSelector("#notice-layer", { state: "detached", timeout: 15000 });
+    }
+    // The host's own connection fails for a moment. The host is told it is theirs, not that every friend dropped.
+    if (!hostCut && looked && !dropped) {
+      hostCut = true;
+      await host.evaluate(() => window.cutConnections());
+      await noticed(host, "You lost the connection.*Your friends are waiting for you");
+      assert.equal(await host.locator('#notice-layer [data-action="auto-play"]').count(), 0);
+      await tidy(host, "host offline notice");
+      await shot(host, "host-offline");
+      await host.evaluate(() => window.mendConnections());
+      for (const page of people) await page.waitForSelector("#notice-layer", { state: "detached", timeout: 60000 });
     }
     // Part way through the first race the laptop's window closes. Nobody should get stuck.
     if (!dropped && sawWaiting && waits > 12) {
@@ -342,8 +354,19 @@ async function step(page) {
   assert.equal(await phone.locator(".rejoin-row").count(), 0, "someone who left is not offered the way back on the menu");
   await noticed(host, "Game paused.*Pho left the game.*Continue.*End game");
   await shot(host, "left-host");
+  // Ending the game for everyone asks first, and then shows the scores so far.
   await host.click('[data-action="end-game"]');
+  await noticed(host, "End the game for everyone\\?.*The scores so far will be shown.*Keep playing.*End game");
+  await tidy(host, "end game question");
+  await shot(host, "end-ask");
+  await host.click('[data-action="end-no"]');
+  await noticed(host, "Game paused.*Pho left the game");
+  await host.click('[data-action="end-game"]');
+  await host.click('[data-action="end-yes"]');
   await host.waitForSelector(".lobby-players", { timeout: 20000 });
+  await noticed(host, "The game was ended.*You ended the game for everyone.*Scores so far.*Hattie");
+  await shot(host, "ended-scores");
+  await host.click('[data-action="ended-ok"]');
   await host.waitForFunction(() => document.querySelectorAll(".lobby-players li:not(.cpu):not(.open)").length === 1);
   assert.equal(await host.locator("#notice-layer").count(), 0);
   // The room is still open under the same code: the friend can come in again for another game.
@@ -351,6 +374,41 @@ async function step(page) {
   await phone.fill("#code", code);
   await phone.click("#join-form button");
   await phone.waitForSelector(".lobby-players", { timeout: 30000 });
+  // The host picks how long a player may sit on their turn. Someone who sits past it is asked "Still there?";
+  // a tap keeps them in, and without one the game plays for them, without a pause, until they are back.
+  await host.waitForFunction(() => document.querySelectorAll(".lobby-players li:not(.cpu):not(.open)").length === 2);
+  assert.match(await host.textContent(".idle-row"), /Time to answer.*2 min/s);
+  await host.click('[data-action="idle-limit"]');
+  assert.match(await host.textContent(".idle-row"), /5 min/);
+  await tidy(host, "lobby with the time to answer");
+  await shot(host, "lobby-time-to-answer");
+  await phone.evaluate(() => localStorage.setItem("rollandtroll-test-idle", "4000"));
+  await host.click('[data-action="start"]');
+  await phone.waitForSelector("button.card.pick", { timeout: 60000 });
+  await noticed(phone, "Still there\\?.*It is your turn.*The game starts playing for you in \\d+ s.*I'm here");
+  await tidy(phone, "still there notice");
+  await shot(phone, "still-there");
+  await phone.mouse.click(12, 12);   // any tap shows they are there
+  await phone.waitForSelector("#notice-layer", { state: "detached", timeout: 15000 });
+  await noticed(phone, "Still there\\?");
+  await noticed(phone, "The game is playing for you.*I'm back");
+  await shot(phone, "playing-for-you");
+  await told(host, "The game plays for Pho until they are back");
+  assert.equal(await host.locator("#notice-layer").count(), 0, "nobody else is paused");
+  await phone.evaluate(() => localStorage.removeItem("rollandtroll-test-idle"));
+  await phone.click('[data-action="idle-back"]');
+  await phone.waitForSelector("#notice-layer", { state: "detached", timeout: 15000 });
+  await told(host, "Pho is playing again");
+  // The host's menu has End game, with the same question first.
+  await host.click('[data-action="pause"]');
+  await host.click('[data-action="end-ask"]');
+  await host.waitForFunction(() => /End the game for everyone\?.*scores so far/s.test(document.querySelector(".sheet")?.textContent ?? ""));
+  await tidy(host, "end game question in the menu");
+  await host.click('[data-action="end-yes"]');
+  await host.waitForSelector(".lobby-players", { timeout: 20000 });
+  await noticed(phone, "The game was ended.*Hattie ended the game for everyone");
+  await shot(phone, "ended-phone");
+  for (const page of [host, phone]) { await page.click('[data-action="ended-ok"]'); await page.waitForSelector("#notice-layer", { state: "detached", timeout: 15000 }); }
   // When the host closes the room, the friend is told and lands on the main menu.
   await host.click('[data-action="menu"]');
   await noticed(phone, "The game is over.*The host ended the game.*Main menu");
