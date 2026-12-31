@@ -1,19 +1,46 @@
-// Credits. How to play is the illustrated manual in manual.js.
+// Credits, laid out like a page of the manual. How to play is the illustrated manual in manual.js.
 import { GAME_NAME } from "./config.js";
+import { rainbow } from "./manual.js";
+import { portrait } from "./portraits.js";
 
 const esc = (text) => String(text).replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch]));
+const link = (href, text) => `<a href="${href}" target="_blank" rel="noopener">${text}</a>`;
 
-export function creditsHtml() {
-  return `<h2>Credits</h2>
-  <section><h3>${esc(GAME_NAME)}</h3>
-    <p>Name, racers, card text, artwork, music, sounds and screens are original to this project, made by Retro Redux.</p></section>
-  <section><h3>Rules engine</h3>
-    <p>Races are run by <a href="https://github.com/pschonev/magsim" target="_blank" rel="noopener">magsim</a> by Philipp Schoneville, used under the MIT license. <a href="magsim-LICENSE.txt" target="_blank" rel="noopener">License text</a>.</p>
-    <p>The engine runs in your browser with <a href="https://pyodide.org" target="_blank" rel="noopener">Pyodide</a> (Mozilla Public License 2.0).</p>
-    <p>Games with friends connect your devices with <a href="https://peerjs.com" target="_blank" rel="noopener">PeerJS</a> (MIT license). <a href="peerjs-LICENSE.txt" target="_blank" rel="noopener">License text</a>.</p></section>
-  <section><h3>Fonts</h3>
-    <p>Headings and buttons are set in Fredoka and the rest in Nunito, both under the SIL Open Font License 1.1. The words on the start, Play, Roll, Get up, Next race, Final scores, Play again and Main menu buttons are pictures drawn with Super Sense and Super Feel by All Super Font.</p>
-    <p>The title screen's alternate fonts are used under the SIL Open Font License 1.1: Shrikhand, Monoton, Bungee Shade, Righteous, Lobster, Rye, Modak and Fascinate, by their respective designers.</p></section>
-  <section><h3>Source</h3>
-    <p><a href="https://github.com/Retro-Redux/roll_and_troll" target="_blank" rel="noopener">github.com/Retro-Redux/roll_and_troll</a></p></section>`;
+// Set to true once the painted curtain call is in web/assets/ui (credits.webp, 900 x 900, and credits-tall.webp,
+// 1000 x 700, for upright phones). Until then three racers picked at random take the bow.
+const PAINTED = false;
+const PAINTED_ALT = "A handful of racers take a wobbly bow on a small stage while one of them holds the curtain rope.";
+
+function curtainCall(cast) {
+  if (PAINTED) {
+    return `<picture><source media="(orientation: portrait) and (max-width: 600px)" srcset="assets/ui/credits-tall.webp" width="1000" height="700" />
+      <img class="credits-painted" src="assets/ui/credits.webp" width="900" height="900" alt="${PAINTED_ALT}" decoding="async" /></picture>`;
+  }
+  const ids = Object.keys(cast ?? {});
+  const bowing = [];
+  while (bowing.length < 3 && ids.length) bowing.push(ids.splice(Math.floor(Math.random() * ids.length), 1)[0]);
+  return `<div class="credits-bow">${bowing.map((id) => `<figure>${portrait(id)}<figcaption>${esc(cast[id].name)}</figcaption></figure>`).join("")}</div>
+    <p class="credits-thanks">Thanks for playing!</p>`;
+}
+
+export function creditsHtml(cast, back) {
+  return `<div class="sheet credits" role="dialog" aria-modal="true" aria-label="Credits">
+    <div class="credits-words">
+      <h2 class="manual-heading">${rainbow("Credits")}</h2>
+      <dl>
+        <dt>${esc(GAME_NAME)}</dt>
+        <dd>Made by Retro Redux. The racers, art, words, music and sounds are our own.</dd>
+        <dt>Rules engine</dt>
+        <dd>${link("https://github.com/pschonev/magsim", "magsim")} by Philipp Schoneville (${link("magsim-LICENSE.txt", "MIT")}), run in your browser by ${link("https://pyodide.org", "Pyodide")} (MPL 2.0).</dd>
+        <dt>Play with friends</dt>
+        <dd>${link("https://peerjs.com", "PeerJS")} (${link("peerjs-LICENSE.txt", "MIT")}).</dd>
+        <dt>Lettering</dt>
+        <dd>Fredoka, Nunito and the title screen's guest fonts (SIL Open Font License). Button words drawn with Super Sense and Super Feel by All Super Font.</dd>
+        <dt>Source</dt>
+        <dd>${link("https://github.com/Retro-Redux/roll_and_troll", "github.com/Retro-Redux/roll_and_troll")}</dd>
+      </dl>
+    </div>
+    <div class="credits-side">${curtainCall(cast)}</div>
+    <div class="credits-close">${back}</div>
+  </div>`;
 }

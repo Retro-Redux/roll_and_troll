@@ -6,7 +6,7 @@ import { dieHtml, diceFaces, repaintDice, setDie, setDiceFaces, throwDice } from
 import { api } from "./backend.js";
 import { banner, cameo, clearOver, clearStage, duel, duelWinner, flashPower, mountStage, onStage, showBeast, showGrid, showRacer, stageHtml, stagePaused } from "./stage.js";
 import { creditsHtml } from "./help.js";
-import { manualHtml, wireManual } from "./manual.js";
+import { DRAFT_PICKS, HAND_SIZE, manualHtml, wireManual } from "./manual.js";
 import { answerClaim, autoPlay, cleanCode, CODE_LENGTH, forgetSeat, friendNames, hostRoom, inStep, joinRoom, leaveRoom, MAX_PLAYERS, playFor, rejoinNow, removePlayer, reportShown, room, roomMatchOver, roomPlaying, roomToLobby, savedSeat, shareSettings, voteRematch } from "./room.js";
 
 const app = document.getElementById("app");
@@ -128,8 +128,7 @@ function drawLayer() {
     layer.innerHTML = manualHtml(state.cast, state.wildcards, layerStack.length > 1 ? "Back" : "Close");
     wireManual(layer, state.cast);
   } else {
-    layer.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-label="Credits"><div class="sheet-top">${back}</div>
-      <div class="sheet-body">${creditsHtml()}</div></div>`;
+    layer.innerHTML = creditsHtml(state.cast, back);
   }
   layer.querySelector(".big-button, .chip-button")?.focus();
 }
@@ -198,9 +197,19 @@ window.addEventListener("keydown", (event) => {
   else if (state.view && state.screen !== "final" && state.screen !== "title") openLayer("pause");
 });
 
+// REVIEW ONLY, remove before merging: ?menu=c or ?menu=d in the address shows the two other layouts of the menu's lower rows.
+const MENU_STYLE = new URLSearchParams(location.search).get("menu") ?? "b";
+const SOUND_ICONS = {
+  music: `<path d="M9 4.5v10.2a3.2 3.2 0 1 0 2 3V8.6l7-1.6v5.7a3.2 3.2 0 1 0 2 3V3L9 4.5z" fill="currentColor"/>`,
+  sound: `<path d="M3 9.5v5h3.6l5.4 4.6V4.9L6.6 9.5H3z" fill="currentColor"/><path d="M15.5 8.6a4.6 4.6 0 0 1 0 6.8M18 5.8a8.4 8.4 0 0 1 0 12.4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>`,
+};
+/** Each volume is a long, low wedge that fills with the rainbow as it is turned up. */
 function volumeSliders() {
-  const slider = (kind, label) => `<label class="volume"><span>${label}</span><input type="range" min="0" max="100" step="5" value="${volume[kind]}" data-volume="${kind}" aria-label="${label}" /><output>${volume[kind]}</output></label>`;
-  return `<div class="volumes">${slider("music", "Music volume")}${slider("sound", "Effects volume")}</div>`;
+  const slider = (kind, label, short) => {
+    const toggle = `<button class="chip-button sound-toggle" data-action="${kind}" data-icon aria-pressed="${state[kind]}" aria-label="${short}" title="${short} on or off"><svg aria-hidden="true" viewBox="0 0 24 24" width="24" height="24">${SOUND_ICONS[kind]}<path class="off" d="M4 3l16 18" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></button>`;
+    return `<div class="volume">${MENU_STYLE === "b" ? `<span>${label}</span>` : toggle}<span class="wedge" style="--v:${volume[kind] / 100}"><input type="range" min="0" max="100" step="5" value="${volume[kind]}" data-volume="${kind}" aria-label="${label}" /></span><output>${volume[kind]}</output></div>`;
+  };
+  return `<div class="volumes">${slider("music", "Music volume", "Music")}${slider("sound", "Effects volume", "Sound")}</div>`;
 }
 
 function onVolume(event) {
@@ -209,7 +218,7 @@ function onVolume(event) {
   volume[kind] = Number(event.target.value);
   (kind === "music" ? setMusicVolume : setSoundVolume)(volume[kind] / 100);
   store.set(`rollandtroll-${kind}-volume`, String(volume[kind]));
-  for (const input of document.querySelectorAll(`[data-volume="${kind}"]`)) { input.value = volume[kind]; input.nextElementSibling.textContent = volume[kind]; }
+  for (const input of document.querySelectorAll(`[data-volume="${kind}"]`)) { input.value = volume[kind]; input.parentElement.style.setProperty("--v", volume[kind] / 100); input.parentElement.nextElementSibling.textContent = volume[kind]; }
   // Letting go of the effects slider plays a sample so the level can be judged.
   if (event.type === "change" && kind === "sound") sounds.point();
 }
@@ -217,7 +226,9 @@ document.addEventListener("input", onVolume);
 document.addEventListener("change", onVolume);
 
 function speedButton() {
-  return `<button class="chip-button" data-action="music" aria-pressed="${state.music}">Music: ${state.music ? "on" : "off"}</button><button class="chip-button" data-action="sound" aria-pressed="${state.sound}">Sound: ${state.sound ? "on" : "off"}</button><button class="chip-button" data-action="speed" aria-pressed="${state.fast}">Speed: ${state.fast ? "fast" : "normal"}</button>`;
+  const speed = `<button class="chip-button" data-action="speed" aria-pressed="${state.fast}">Speed: ${state.fast ? "fast" : "normal"}</button>`;
+  if (MENU_STYLE !== "b") return speed;
+  return `<button class="chip-button" data-action="music" aria-pressed="${state.music}">Music: ${state.music ? "on" : "off"}</button><button class="chip-button" data-action="sound" aria-pressed="${state.sound}">Sound: ${state.sound ? "on" : "off"}</button>${speed}`;
 }
 
 // --- screens -----------------------------------------------------------------
@@ -334,7 +345,7 @@ function renderMenu() {
   // Two halves, so narrow screens can break the line in the middle instead of leaving one word alone.
   const tagline = () => { const words = TAGLINE.split(" "), half = Math.ceil(words.length / 2); return `<span>${esc(words.slice(0, half).join(" "))}</span> <span>${esc(words.slice(half).join(" "))}</span>`; };
   const heading = `<h1 class="menu-logo"><img src="assets/${logos[state.racers]}" alt="${esc(setNames[state.racers])}" width="1500" height="500" /></h1>`;
-  app.innerHTML = `<main class="menu main-menu">
+  app.innerHTML = `<main class="menu main-menu menu-${MENU_STYLE}">
     <header class="menu-title">${heading}<p class="tagline">${tagline()}</p></header>
     <section class="menu-panel">
       <div class="menu-fields">
@@ -345,7 +356,7 @@ function renderMenu() {
       ${rejoinRow()}
       <div class="friends-row"><span>Play with friends, each on their own device</span>
         <div class="stepper"><button data-action="host"${state.busy ? " disabled" : ""}>${state.busy === "host" ? "Opening a room…" : "Host a game"}</button><button data-action="join">Join with a code</button></div></div>
-      <div class="menu-row"><button class="chip-button" data-action="help">How to play</button><button class="chip-button" data-action="gallery">Meet the racers</button>${speedButton()}<button class="link-button" data-action="credits">Credits</button></div>${volumeSliders()}
+      <div class="menu-foot"><div class="menu-row"><button class="chip-button" data-action="help">How to play</button><button class="chip-button" data-action="gallery">Meet the racers</button>${speedButton()}<button class="chip-button" data-action="credits">Credits</button></div>${volumeSliders()}</div>
       ${state.error ? `<p class="error" role="alert">${esc(state.error)}</p>` : ""}
     </section>
   </main>`;
@@ -368,6 +379,7 @@ function setupFields(people = 1) {
       </div>
       <div class="field"><span>Getting your racers</span>
         <div class="stepper" role="group" aria-label="Getting your racers"><button data-draft="on" aria-pressed="${state.draft}">Draft them</button><button data-draft="off" aria-pressed="${!state.draft}">Quick deal</button></div>
+        <small class="field-note">${state.draft ? `Racers are laid out face up, twice. Each time, everyone takes turns picking ${DRAFT_PICKS}, for a team of ${HAND_SIZE}.` : `Everyone is dealt ${HAND_SIZE} racers at random, and you go straight to the first race.`}</small>
       </div>
       <div class="field"><span>Racers</span>
         <div class="stepper" role="group" aria-label="Racers">${SET_CHOICES.map((set) => `<button data-racers="${set}" aria-pressed="${set === state.racers}">${esc(racerLabels[set])}</button>`).join("")}</div>
@@ -1947,7 +1959,7 @@ document.addEventListener("click", (event) => {
     store.set("rollandtroll-sound", state.sound ? "on" : "off");
     for (const button of document.querySelectorAll('[data-action="sound"]')) {
       button.setAttribute("aria-pressed", String(state.sound));
-      button.textContent = `Sound: ${state.sound ? "on" : "off"}`;
+      if (!("icon" in button.dataset)) button.textContent = `Sound: ${state.sound ? "on" : "off"}`;
     }
   } else if (action === "music") {
     state.music = !state.music;

@@ -562,10 +562,38 @@ button.tray-die:disabled { cursor: default; opacity: .6; }
 .final .menu-title h1.title-word > span { display: inline-block; white-space: nowrap; }
 
 /* ---------- volume sliders ---------- */
-.volumes { display: flex; flex-wrap: wrap; gap: 8px 22px; justify-content: center; }
-.volume { display: flex; align-items: center; gap: 8px; font-size: .85rem; font-weight: 700; }
-.volume input { width: 130px; height: 24px; accent-color: var(--pink); cursor: pointer; }
+.volumes { display: flex; flex-wrap: wrap; gap: 8px 26px; justify-content: center; }
+.volume { display: flex; align-items: center; gap: 10px; font-size: .9rem; font-weight: 700; }
+.volume > span:first-child { white-space: nowrap; }
 .volume output { min-width: 2.2em; text-align: right; font-variant-numeric: tabular-nums; opacity: .75; }
+/* A long, low wedge: thin where it is quiet, tall where it is loud, filled with the rainbow up to the knob. */
+.wedge { --knob: 16px; position: relative; display: block; flex: none; width: 190px; height: 30px; }
+.wedge::before, .wedge::after { content: ""; position: absolute; clip-path: polygon(0 100%, 100% 0, 100% 100%); }
+.wedge::before { inset: 3px 0; background: var(--ink); }
+.wedge::after { inset: 10px 3px 6px 22px; --fill: calc((var(--knob) / 2 - 22px) + (100% + 25px - var(--knob)) * var(--v));
+  background: linear-gradient(90deg, #0000 var(--fill), #e8e2cf var(--fill)), linear-gradient(90deg, var(--pink) 0 18%, var(--orange) 18% 36%, var(--yellow) 36% 54%, var(--green) 54% 70%, var(--blue) 70% 85%, #a45cff 85%); }
+.wedge input { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; margin: 0; background: none; cursor: pointer; -webkit-appearance: none; appearance: none; }
+.wedge input::-webkit-slider-runnable-track { height: 100%; background: none; }
+.wedge input::-moz-range-track { height: 100%; background: none; }
+.wedge input::-webkit-slider-thumb { -webkit-appearance: none; box-sizing: border-box; width: var(--knob); height: 100%; border: 3px solid var(--ink); border-radius: 999px; background: var(--cream); box-shadow: 0 3px 0 var(--ink); }
+.wedge input::-moz-range-thumb { box-sizing: border-box; width: var(--knob); height: 100%; border: 3px solid var(--ink); border-radius: 999px; background: var(--cream); box-shadow: 0 3px 0 var(--ink); }
+.wedge input:focus-visible { outline: 3px solid var(--blue); outline-offset: 3px; border-radius: 8px; }
+.sound-toggle { display: grid; place-items: center; flex: none; width: 44px; min-height: 44px; padding: 0 !important; }
+.sound-toggle .off { display: none; }
+.sound-toggle[aria-pressed="false"] svg { opacity: .55; }
+.sound-toggle[aria-pressed="false"] .off { display: inline; }
+/* The main menu's lower rows: a little bigger than the chips elsewhere. */
+.main-menu .menu-row .chip-button { min-height: 44px; padding: 0 20px; font-size: 1rem; }
+.main-menu .volume { font-size: 1rem; }
+.main-menu .wedge { width: 220px; height: 34px; }
+@media (max-width: 760px) { .main-menu .volumes { flex-direction: column; align-items: center; } .main-menu .wedge { width: min(200px, 40vw); } .main-menu .menu-row .chip-button { padding: 0 16px; } }
+/* REVIEW ONLY, remove before merging: layout d, the lower rows on an ink band with coloured buttons. */
+.menu-d .menu-foot { display: grid; gap: 14px; margin: 0 -24px -20px; padding: 18px 24px 22px; border-radius: 0 0 22px 22px; background: var(--ink); color: var(--cream); }
+.menu-d .menu-foot .chip-button { border-color: var(--cream); }
+.menu-d .menu-foot .menu-row .chip-button:nth-child(1) { background: var(--pink); color: #fff; } .menu-d .menu-foot .menu-row .chip-button:nth-child(2) { background: var(--orange); }
+.menu-d .menu-foot .menu-row .chip-button:nth-child(3) { background: var(--green); } .menu-d .menu-foot .menu-row .chip-button:nth-child(4) { background: var(--blue); }
+.menu-d .wedge::before { background: var(--cream); } .menu-d .wedge::after { background: linear-gradient(90deg, #0000 var(--fill), #3a3a55 var(--fill)), linear-gradient(90deg, var(--pink) 0 18%, var(--orange) 18% 36%, var(--yellow) 36% 54%, var(--green) 54% 70%, var(--blue) 70% 85%, #a45cff 85%); }
+.menu-c .menu-foot, .menu-b .menu-foot { display: contents; }
 
 /* A surprise card that asks a question: the card stays up, with the racers to choose between as full cards. */
 .wild-choice { position: fixed; inset: 0; z-index: 40; display: grid; place-items: safe center; padding: 16px; overflow: auto; background: #1b1b2fcc; animation: wild-dim .3s ease-out; }
@@ -594,7 +622,7 @@ button, summary, input, .card, .board .space, .board .piece { touch-action: mani
 @media (pointer: coarse) {
   .chip-button { min-height: 44px; padding: 0 16px; }
   .link-button { min-height: 44px; padding: 0 10px; }
-  .volume input[type="range"] { min-height: 44px; }
+  .wedge { height: 44px; }
   .sheet-body a { display: inline-block; padding: 4px 0; }
   /* A card lifts while it is pressed, and does not stay lifted after the finger has gone. */
   button.card:hover:not(:active):not(:focus-visible) { transform: none; }
@@ -920,3 +948,29 @@ button.onstage-art:hover, button.onstage-art:focus-visible { rotate: 1deg; scale
 .votes { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin: 0; padding: 0; list-style: none; }
 .votes li { padding: 4px 12px; border: 3px solid var(--ink); border-radius: 999px; background: var(--paper); font-weight: 700; }
 .votes li.yes { background: var(--green); } .votes li.no { background: #ffb3c7; }
+
+/* ---------- credits: one page in the manual's colours ---------- */
+.sheet.credits { position: relative; grid-template-rows: none; grid-template-columns: minmax(0, 1.15fr) minmax(0, .85fr); gap: 28px; align-items: center; width: min(940px, 100%); padding: 34px 38px; border-color: var(--cream); background: var(--ink); color: var(--cream); box-shadow: 0 10px 0 #0008; overflow-y: auto; font-size: 1.05rem; line-height: 1.4; }
+.credits .manual-heading { font-size: clamp(2.6rem, 6vw, 3.9rem); margin-bottom: .3em; }
+.credits dl { display: grid; gap: 2px; margin: 0; }
+.credits dt { margin-top: 12px; color: var(--yellow); font-family: var(--display); font-size: 1.25em; line-height: 1.15; }
+.credits dd { margin: 0; }
+.credits a { color: #7fd6ff; font-weight: 700; overflow-wrap: anywhere; }
+.credits-close { position: absolute; top: 14px; right: 14px; }
+.credits-side { display: grid; justify-items: center; gap: 14px; }
+.credits-painted { display: block; width: 100%; height: auto; border-radius: 18px; }
+/* Three racers take a bow on a rainbow floor. */
+.credits-bow { display: flex; justify-content: center; align-items: end; width: 100%; padding: 26px 0 16px; border-radius: 22px; background: radial-gradient(120% 90% at 50% 118%, var(--pink) 0 30%, var(--orange) 30% 40%, var(--yellow) 40% 50%, var(--green) 50% 60%, var(--blue) 60% 70%, #a45cff 70% 80%, #0000 80.5%); }
+.credits-bow figure { flex: 0 0 30%; margin: 0 -1.5%; text-align: center; rotate: -7deg; animation: credits-bow 2.6s ease-in-out infinite alternate; }
+.credits-bow figure:nth-child(2) { z-index: 1; flex-basis: 34%; rotate: 0deg; translate: 0 -8%; animation-delay: -.9s; }
+.credits-bow figure:nth-child(3) { rotate: 7deg; animation-delay: -1.7s; }
+.credits-bow .portrait { width: 100%; height: auto; aspect-ratio: 1; border: 4px solid var(--cream); border-radius: 16px; box-shadow: 0 5px 0 #0007; }
+.credits-bow figcaption { display: inline-block; margin-top: 2px; padding: 2px 10px; border: 3px solid var(--ink); border-radius: 999px; background: var(--cream); color: var(--ink); font-weight: 800; font-size: .78rem; white-space: nowrap; }
+.credits-thanks { margin: 0; color: var(--yellow); font-family: var(--display); font-size: 1.6rem; rotate: -3deg; }
+@keyframes credits-bow { from { transform: translateY(0) rotate(-2deg); } to { transform: translateY(-7px) rotate(3deg); } }
+@media (prefers-reduced-motion: reduce) { .credits-bow figure { animation: none; } }
+@media (max-width: 760px) {
+  .sheet.credits { grid-template-columns: minmax(0, 1fr); align-items: start; gap: 18px; padding: 22px 18px 24px; }
+  .credits-side { order: 2; }
+  .credits-bow { width: min(100%, 360px); }
+}
