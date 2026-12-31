@@ -1912,8 +1912,8 @@ function setAudio(music, sound) {
   setMusic(music); setSound(sound);
   store.set("rollandtroll-music", music ? "on" : "off");
   store.set("rollandtroll-sound", sound ? "on" : "off");
-  for (const button of document.querySelectorAll('[data-action="music"]')) { button.setAttribute("aria-pressed", String(music)); button.textContent = `Music: ${music ? "on" : "off"}`; }
-  for (const button of document.querySelectorAll('[data-action="sound"]')) { button.setAttribute("aria-pressed", String(sound)); button.textContent = `Sound: ${sound ? "on" : "off"}`; }
+  for (const button of document.querySelectorAll('[data-action="music"]')) { button.setAttribute("aria-pressed", String(music)); if (!("icon" in button.dataset)) button.textContent = `Music: ${music ? "on" : "off"}`; }
+  for (const button of document.querySelectorAll('[data-action="sound"]')) { button.setAttribute("aria-pressed", String(sound)); if (!("icon" in button.dataset)) button.textContent = `Sound: ${sound ? "on" : "off"}`; }
   for (const button of document.querySelectorAll('[data-action="mute"]')) { button.setAttribute("aria-pressed", String(music || sound)); button.setAttribute("aria-label", music || sound ? "Mute music and sound" : "Turn sound back on"); }
 }
 
