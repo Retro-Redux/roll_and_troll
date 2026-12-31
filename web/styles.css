@@ -920,3 +920,12 @@ button.onstage-art:hover, button.onstage-art:focus-visible { rotate: 1deg; scale
 .votes { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin: 0; padding: 0; list-style: none; }
 .votes li { padding: 4px 12px; border: 3px solid var(--ink); border-radius: 999px; background: var(--paper); font-weight: 700; }
 .votes li.yes { background: var(--green); } .votes li.no { background: #ffb3c7; }
+/* A person's seat the game is playing for: label, muted row, dashed ring on the token. */
+.auto-tag { display: inline-block; justify-self: start; align-self: center; width: max-content; margin: 2px 0; padding: 1px 8px; border: 2px dashed var(--ink); border-radius: 999px; background: #e9e4f5; color: var(--ink); font-family: var(--body); font-size: .62em; font-weight: 800; letter-spacing: .02em; text-transform: uppercase; vertical-align: middle; white-space: nowrap; }
+.seat.auto > summary { background-image: repeating-linear-gradient(135deg, #1b1b2f12 0 8px, transparent 8px 16px); }
+.seat.auto > summary > i { opacity: .45; border-style: dashed; }
+.seat.auto > summary strong, .seat.auto > summary small { color: #5b5870; }
+.seat.auto .portrait, .seat.auto summary img { filter: saturate(.45); }
+.piece.auto .piece-ring { stroke: #fff; stroke-width: 7; stroke-dasharray: 13 9; fill-opacity: .55; }
+.piece.auto .piece-jag { opacity: .45; }
+.piece.auto .piece-art { filter: saturate(.5); }

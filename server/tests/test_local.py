@@ -288,3 +288,10 @@ def test_a_friend_guesses_the_secret_die_and_everyone_else_is_told_who_is_guessi
         told = [frame["text"] for frame in match.frames if frame.get("guess")]
         assert all("Host guesses" in text for text in told)
     assert asked
+
+
+def test_a_computer_player_never_shares_a_name_with_a_person():
+    match = LocalMatch("dot", 5, 3, friends=["FIZZ"])
+    names = [player.name.lower() for player in match.players]
+    assert len(names) == 6 and len(set(names)) == 6
+    assert [player.name for player in LocalMatch("Ann", 5, 3).players][1:] == ["Dot", "Fizz", "Moxie", "Pip", "Juno"]

@@ -132,6 +132,13 @@ async function step(page) {
     await shot(host, `${name}-host-after-wait`).catch(() => {});
     await told(phone, "The game plays for Zed until they are back");
     for (const page of [host, phone]) await page.waitForSelector("#notice-layer", { state: "detached", timeout: 15000 });
+    // Everyone can see which player the game is playing for: a label in the list and a marked token.
+    for (const page of [host, phone]) {
+      await page.waitForFunction(() => document.querySelectorAll("#lineup .seat.auto .auto-tag").length === 1 && document.querySelectorAll(".piece.auto").length === 1, null, { timeout: 15000 });
+      assert.match(await page.textContent("#lineup .seat.auto"), /Zed/);
+    }
+    await shot(host, `${name}-auto-play-host`);
+    await shot(phone, `${name}-auto-play-phone`);
   };
   let stage = 0, since = 0, looked = false;
   let dropped = false, waits = 0, sawWaiting = false, sawNames = false, sawCall = false;
@@ -187,6 +194,7 @@ async function step(page) {
       // They watch what they missed; the game keeps playing for them until their screen has caught up.
       await host.waitForFunction(() => /Zed is playing again/.test(document.getElementById("toast")?.textContent ?? ""), null, { timeout: 120000 });
       people[2] = back;
+      assert.equal(await host.locator(".seat.auto, .piece.auto, .auto-tag").count(), 0, "the mark goes when they play again");
       // Nobody is missing now, so a newcomer with the code is turned away: a game in progress can't be joined.
       const late = await open(browser, { width: 800, height: 700 });
       await late.goto(`${base}/?join=${code}`);
@@ -280,6 +288,27 @@ async function step(page) {
   await host.click('[data-action="again"]');
   await phone.waitForSelector(".lobby-players", { timeout: 20000 });
   await host.waitForFunction(() => document.querySelectorAll(".lobby-players li:not(.cpu):not(.open)").length === 2);
+  // In the next game the friend leaves on purpose, from the menu. Everyone is told on a pause screen
+  // and the host chooses how it goes on: here, the game ends and the room is back in the lobby.
+  await host.click('[data-action="start"]');
+  for (const page of [host, phone]) await page.waitForSelector("button.card.pick", { timeout: 60000 });
+  await phone.click('[data-action="pause"]');
+  await phone.click('[data-action="leave-ask"]');
+  await shot(phone, "leave-ask");
+  await phone.click('.sheet [data-action="quit"]');
+  await phone.waitForSelector(".main-menu", { timeout: 20000 });
+  assert.equal(await phone.locator(".rejoin-row").count(), 0, "someone who left is not offered the way back on the menu");
+  await noticed(host, "Game paused.*Pho left the game.*Continue.*End game");
+  await shot(host, "left-host");
+  await host.click('[data-action="end-game"]');
+  await host.waitForSelector(".lobby-players", { timeout: 20000 });
+  await host.waitForFunction(() => document.querySelectorAll(".lobby-players li:not(.cpu):not(.open)").length === 1);
+  assert.equal(await host.locator("#notice-layer").count(), 0);
+  // The room is still open under the same code: the friend can come in again for another game.
+  await phone.click('[data-action="join"]');
+  await phone.fill("#code", code);
+  await phone.click("#join-form button");
+  await phone.waitForSelector(".lobby-players", { timeout: 30000 });
   // When the host closes the room, the friend is told and lands on the main menu.
   await host.click('[data-action="menu"]');
   await phone.waitForSelector(".main-menu .error", { timeout: 20000 });
