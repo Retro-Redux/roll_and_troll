@@ -564,7 +564,6 @@ button.tray-die:disabled { cursor: default; opacity: .6; }
 /* ---------- volume sliders ---------- */
 .volumes { display: flex; flex-wrap: wrap; gap: 8px 26px; justify-content: center; }
 .volume { display: flex; align-items: center; gap: 10px; font-size: .9rem; font-weight: 700; }
-.volume > span:first-child { white-space: nowrap; }
 .volume output { min-width: 2.2em; text-align: right; font-variant-numeric: tabular-nums; opacity: .75; }
 /* A long, low wedge: thin where it is quiet, tall where it is loud, filled with the rainbow up to the knob. */
 .wedge { --knob: 16px; position: relative; display: block; flex: none; width: 190px; height: 30px; }
@@ -586,14 +585,13 @@ button.tray-die:disabled { cursor: default; opacity: .6; }
 .main-menu .menu-row .chip-button { min-height: 44px; padding: 0 20px; font-size: 1rem; }
 .main-menu .volume { font-size: 1rem; }
 .main-menu .wedge { width: 220px; height: 34px; }
-@media (max-width: 760px) { .main-menu .volumes { flex-direction: column; align-items: stretch; } .main-menu .volume { justify-content: center; min-width: 0; } .main-menu .wedge { flex: 0 1 200px; min-width: 60px; width: auto; } .main-menu .menu-row .chip-button { padding: 0 16px; } }
-/* REVIEW ONLY, remove before merging: layout d, the lower rows on an ink band with coloured buttons. */
-.menu-d .menu-foot { display: grid; gap: 14px; margin: 0 -24px -20px; padding: 18px 24px 22px; border-radius: 0 0 22px 22px; background: var(--ink); color: var(--cream); }
-.menu-d .menu-foot .chip-button { border-color: var(--cream); }
-.menu-d .menu-foot .menu-row .chip-button:nth-child(1) { background: var(--pink); color: #fff; } .menu-d .menu-foot .menu-row .chip-button:nth-child(2) { background: var(--orange); }
-.menu-d .menu-foot .menu-row .chip-button:nth-child(3) { background: var(--green); } .menu-d .menu-foot .menu-row .chip-button:nth-child(4) { background: var(--blue); }
-.menu-d .wedge::before { background: var(--cream); } .menu-d .wedge::after { background: linear-gradient(90deg, #0000 var(--fill), #3a3a55 var(--fill)), linear-gradient(90deg, var(--pink) 0 18%, var(--orange) 18% 36%, var(--yellow) 36% 54%, var(--green) 54% 70%, var(--blue) 70% 85%, #a45cff 85%); }
-.menu-c .menu-foot, .menu-b .menu-foot { display: contents; }
+@media (max-width: 760px) { .main-menu .volumes { flex-direction: column; align-items: stretch; } .main-menu .menu-row .chip-button { padding: 0 16px; } }
+/* On the main menu the lower buttons and the two volume rows run the full width of the panel. */
+.main-menu .menu-row .chip-button { flex: 1 1 0; white-space: nowrap; }
+.main-menu .volumes { flex-wrap: nowrap; gap: 28px; }
+.main-menu .volume { flex: 1 1 0; min-width: 0; }
+.main-menu .volume .wedge { flex: 1 1 0; width: auto; min-width: 60px; }
+@media (max-width: 760px) { .main-menu .menu-row .chip-button { flex: 1 1 40%; } .main-menu .volumes { gap: 8px; } }
 
 /* A surprise card that asks a question: the card stays up, with the racers to choose between as full cards. */
 .wild-choice { position: fixed; inset: 0; z-index: 40; display: grid; place-items: safe center; padding: 16px; overflow: auto; background: #1b1b2fcc; animation: wild-dim .3s ease-out; }

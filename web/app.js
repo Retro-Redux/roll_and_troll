@@ -206,12 +206,10 @@ window.addEventListener("keydown", (event) => {
   else if (state.view && state.screen !== "final" && state.screen !== "title") openLayer("pause");
 });
 
-// REVIEW ONLY, remove before merging: ?menu=c or ?menu=d in the address shows the two other layouts of the menu's lower rows.
 // The three painted logos are fetched and decoded up front, so switching Racers on the menu never shows the name in plain text first.
 const LOGOS = { base: "logo.png", second: "logo-second-spin.png", both: "logo-full-troll.png" };
 const logoImages = Object.values(LOGOS).map((file) => { const image = new Image(); image.src = `assets/${file}`; image.decode?.().catch(() => {}); return image; });
 
-const MENU_STYLE = new URLSearchParams(location.search).get("menu") ?? "b";
 const SOUND_ICONS = {
   music: `<path d="M9 4.5v10.2a3.2 3.2 0 1 0 2 3V8.6l7-1.6v5.7a3.2 3.2 0 1 0 2 3V3L9 4.5z" fill="currentColor"/>`,
   sound: `<path d="M3 9.5v5h3.6l5.4 4.6V4.9L6.6 9.5H3z" fill="currentColor"/><path d="M15.5 8.6a4.6 4.6 0 0 1 0 6.8M18 5.8a8.4 8.4 0 0 1 0 12.4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>`,
@@ -220,7 +218,7 @@ const SOUND_ICONS = {
 function volumeSliders() {
   const slider = (kind, label, short) => {
     const toggle = `<button class="chip-button sound-toggle" data-action="${kind}" data-icon aria-pressed="${state[kind]}" aria-label="${short}" title="${short} on or off"><svg aria-hidden="true" viewBox="0 0 24 24" width="24" height="24">${SOUND_ICONS[kind]}<path class="off" d="M4 3l16 18" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></button>`;
-    return `<div class="volume">${MENU_STYLE === "b" ? `<span>${label}</span>` : toggle}<span class="wedge" style="--v:${volume[kind] / 100}"><input type="range" min="0" max="100" step="5" value="${volume[kind]}" data-volume="${kind}" aria-label="${label}" /></span><output>${volume[kind]}</output></div>`;
+    return `<div class="volume">${toggle}<span class="wedge" style="--v:${volume[kind] / 100}"><input type="range" min="0" max="100" step="5" value="${volume[kind]}" data-volume="${kind}" aria-label="${label}" /></span><output>${volume[kind]}</output></div>`;
   };
   return `<div class="volumes">${slider("music", "Music volume", "Music")}${slider("sound", "Effects volume", "Sound")}</div>`;
 }
@@ -239,9 +237,7 @@ document.addEventListener("input", onVolume);
 document.addEventListener("change", onVolume);
 
 function speedButton() {
-  const speed = `<button class="chip-button" data-action="speed" aria-pressed="${state.fast}">Speed: ${state.fast ? "fast" : "normal"}</button>`;
-  if (MENU_STYLE !== "b") return speed;
-  return `<button class="chip-button" data-action="music" aria-pressed="${state.music}">Music: ${state.music ? "on" : "off"}</button><button class="chip-button" data-action="sound" aria-pressed="${state.sound}">Sound: ${state.sound ? "on" : "off"}</button>${speed}`;
+  return `<button class="chip-button" data-action="speed" aria-pressed="${state.fast}">Speed: ${state.fast ? "fast" : "normal"}</button>`;
 }
 
 // --- screens -----------------------------------------------------------------
@@ -357,7 +353,7 @@ function renderMenu() {
   // Two halves, so narrow screens can break the line in the middle instead of leaving one word alone.
   const tagline = () => { const words = TAGLINE.split(" "), half = Math.ceil(words.length / 2); return `<span>${esc(words.slice(0, half).join(" "))}</span> <span>${esc(words.slice(half).join(" "))}</span>`; };
   const heading = `<h1 class="menu-logo"><img src="assets/${LOGOS[state.racers]}" alt="${esc(setNames[state.racers])}" width="1500" height="500" /></h1>`;
-  app.innerHTML = `<main class="menu main-menu menu-${MENU_STYLE}">
+  app.innerHTML = `<main class="menu main-menu">
     <header class="menu-title">${heading}<p class="tagline">${tagline()}</p></header>
     <section class="menu-panel">
       <div class="menu-fields">
@@ -368,7 +364,7 @@ function renderMenu() {
       ${rejoinRow()}
       <div class="friends-row"><span>Play with friends, each on their own device</span>
         <div class="stepper"><button data-action="host"${state.busy ? " disabled" : ""}>${state.busy === "host" ? "Opening a room…" : "Host a game"}</button><button data-action="join">Join with a code</button></div></div>
-      <div class="menu-foot"><div class="menu-row"><button class="chip-button" data-action="help">How to play</button><button class="chip-button" data-action="gallery">Meet the racers</button>${speedButton()}<button class="chip-button" data-action="credits">Credits</button></div>${volumeSliders()}</div>
+      <div class="menu-row"><button class="chip-button" data-action="help">How to play</button><button class="chip-button" data-action="gallery">Meet the racers</button>${speedButton()}<button class="chip-button" data-action="credits">Credits</button></div>${volumeSliders()}
       ${state.error ? `<p class="error" role="alert">${esc(state.error)}</p>` : ""}
     </section>
   </main>`;
