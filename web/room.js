@@ -507,7 +507,10 @@ function dial(name, first, claim = null) {
   if (dialling || !peer || peer.destroyed) return;
   if (peer.disconnected) { peer.reconnect(); return; }
   dialling = true;
-  const conn = peer.connect(PREFIX + room.code, { reliable: true });
+  let conn;
+  // The browser can refuse a new connection outright while the network is down: try again on the next round.
+  try { conn = peer.connect(PREFIX + room.code, { reliable: true }); } catch { conn = null; }
+  if (!conn) { dialling = false; return; }
   const giveUp = setTimeout(() => { if (!conn.open) { dialling = false; conn.close(); } }, 8000);
   conn.on("open", () => {
     clearTimeout(giveUp);

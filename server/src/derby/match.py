@@ -101,7 +101,7 @@ DRAFT_PICKS = HAND_SIZE // DRAFT_ROUNDS
 TURN_QUESTIONS = frozenset({"LongLegs", "CheatahSleightOfPaw"})
 STATS = {entry["racer_name"]: entry for entry in json.loads(
     (Path(__file__).resolve().parents[1] / "magsim" / "data" / "racer_stats.json").read_text())}
-CPU_NAMES = ("Dot", "Fizz", "Moxie", "Pip", "Juno")
+CPU_NAMES = ("Dot", "Fizz", "Moxie", "Pip", "Juno", "Tango", "Bix", "Olive", "Rex", "Wren")
 MAX_PLAYERS = 6
 # Saying no to these is told by what happens next (the roll, the move), so no line of its own.
 QUIET_PASSES = frozenset({"LongLegs", "CheatahSleightOfPaw", "ShowOffGuysWatch", "MoleTunnel"})
@@ -181,7 +181,10 @@ class Match:
         people = [human_name or "Player", *(str(name) or "Player" for name in friends)][:MAX_PLAYERS]
         self.players = [Player(seat, name, human=True) for seat, name in enumerate(people)]
         cpus = max(1 if len(people) == 1 else 0, min(MAX_PLAYERS - len(people), opponents))
-        self.players += [Player(len(people) + i, CPU_NAMES[i], human=False) for i in range(cpus)]
+        # No two players share a name: a computer player steps aside for a person called the same.
+        taken = {name.strip().lower() for name in people}
+        spare = [name for name in CPU_NAMES if name.lower() not in taken]
+        self.players += [Player(len(people) + i, spare[i], human=False) for i in range(cpus)]
         self._picks: dict[int, str] = {}  # racers picked for the next race while others are still choosing
         # Several people at one table: captions say whose racer it is, and choices nobody else saw are announced.
         self.friends = len(people) > 1

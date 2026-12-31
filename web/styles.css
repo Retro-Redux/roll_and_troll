@@ -975,3 +975,19 @@ button.onstage-art:hover, button.onstage-art:focus-visible { rotate: 1deg; scale
   .credits-bow { width: min(100%, 360px); }
 }
 @media (max-width: 400px) { .main-menu .menu-row { gap: 8px; } .main-menu .menu-row .chip-button { padding: 0 12px; font-size: .92rem; } }
+/* A person's seat the game is playing for: label, muted row, dashed ring on the token. */
+.auto-tag { display: inline-block; justify-self: start; align-self: center; width: max-content; margin: 2px 0; padding: 1px 8px; border: 2px dashed var(--ink); border-radius: 999px; background: #e9e4f5; color: var(--ink); font-family: var(--body); font-size: .62em; font-weight: 800; letter-spacing: .02em; text-transform: uppercase; vertical-align: middle; white-space: nowrap; }
+.seat.auto > summary { background-image: repeating-linear-gradient(135deg, #1b1b2f12 0 8px, transparent 8px 16px); }
+.seat.auto > summary > i { opacity: .45; border-style: dashed; }
+.seat.auto > summary strong, .seat.auto > summary small { color: #5b5870; }
+.seat.auto .portrait, .seat.auto summary img { filter: saturate(.45); }
+.piece.auto .piece-ring { stroke: #fff; stroke-width: 7; stroke-dasharray: 13 9; fill-opacity: .55; }
+.piece.auto .piece-jag { opacity: .45; }
+.piece.auto .piece-art { filter: saturate(.5); }
+/* Friends screens: a card's columns never grow past the card, whatever width a browser gives an empty field. */
+.lobby .menu-panel, .join .menu-panel, .join-fields, .join-fields .field, .lobby-fields, .who-list { grid-template-columns: minmax(0, 1fr); }
+.join-fields input, .join-fields .big-button, .who-list .big-button { box-sizing: border-box; width: 100%; min-width: 0; max-width: 100%; }
+.join .menu-title { display: grid; justify-items: center; gap: clamp(14px, 2.4vh, 26px); }
+.join .menu-title h1 { margin: 0; line-height: 1.05; padding-bottom: .12em; }
+.join .menu-title p { margin: 0; }
+.notice, .notice * { min-width: 0; overflow-wrap: break-word; }
