@@ -75,11 +75,11 @@ function reset() {
   lock = null;
   setRemote(null);
   // The room is put away first: closing the connection below must not look like a drop to the screens.
-  Object.assign(room, { role: null, code: "", phase: "lobby", players: [], settings: null, you: 0, matchId: null, link: "open", pause: null, lostAt: 0, claims: [], wait: null });
+  Object.assign(room, { seated: false, role: null, code: "", phase: "lobby", players: [], settings: null, you: 0, matchId: null, link: "open", pause: null, lostAt: 0, claims: [], wait: null });
   claims.clear();
   closeMesh();
   wait = null;
-  amStandby = false; copy = null; heldKey = null; gen = 0; hasStandby = false; standby = null; copyKey = null; aloneSince = 0;
+  amStandby = false; copy = null; heldKey = null; gen = 0; hasStandby = false; between = false; standby = null; copyKey = null; aloneSince = 0;
   try { peer?.destroy(); } catch { /* already gone */ }
   peer = null;
 }
@@ -126,6 +126,8 @@ function publish() {
   const pause = gone.length ? { people: gone.map((seat) => ({ name: seat.name, why: why(seat) })), left } : null;
   room.pause = pause && { people: pause.people, until: Date.now() + left };
   room.alone = alone();
+  room.moved = takeover > 0 && !seats[self]?.first;        // a guest host is running the game
+  room.canPass = Boolean(standby?.online && hadStandby);   // another device is ready to carry the game on
   seats.forEach((seat, index) => {
     if (index !== self) send(seat.conn, { t: "room", code: room.code, phase: room.phase, players: room.players, settings: room.settings, you: index, matchId: room.matchId, pause, peers: seats.map((each, at) => at === self ? null : each.conn?.peer ?? null), gen: takeover, key: standby && seat !== standby ? copyKey?.text ?? null : null, standby: Boolean(standby && standby !== seat) });
   });
@@ -177,6 +179,7 @@ async function serve(conn, message) {
   if (message.t === "away") return drop(seat);   // their page closed or reloaded: they can come back
   if (message.t === "vote") { seat.vote = Boolean(message.yes); return publish(); }
   if (message.t === "idle") return idle(seat, Boolean(message.on));
+  if (message.t === "taken") return void passed?.(seat, Number(message.gen));
   if (message.t === "hidden" && !seat.hidden) {
     // Their page is out of sight. Nothing happens for a few seconds; then the game waits for them.
     Object.assign(seat, { hidden: true, since: Date.now() });
@@ -284,6 +287,8 @@ async function answer(conn, seat, index, message) {
 // so a question can wait until everyone connected has seen the move it follows.
 let hostShown = 0;
 export function reportShown(count) { hostShown = count; }
+/** For the checks: what this device knows about the room. */
+export function roomDebug() { return JSON.stringify({ role: room.role, link: room.link, you: room.you, self, takeover, gen, hostShown, between, standby: standby?.name ?? null, seats: seats.map((seat) => ({ name: seat.name, online: seat.online, shown: seat.shown, catching: seat.catching, auto: seat.auto, returning: seat.returning, hidden: seat.hidden, first: seat.first })) }); }
 export function inStep(frameCount) {
   if (room.role !== "host") return true;
   return hostShown >= frameCount && seats.every((seat, index) => index === self || away(seat) || seat.catching || (seat.shown ?? 0) >= frameCount);
@@ -383,6 +388,7 @@ async function hostTick() {
   if (returnedAt && (now - returnedAt > RETURN_GRACE_MS || seats.every((seat, index) => index === self || seat.online || !seat.returning))) settleReturn();
   pickStandby();
   watchForGuestHost();
+  if (between && room.moved && standby?.first && room.canPass && !missing().length) passOn(false).then((done) => { if (done) tell({ steppedDown: true }); });
   if (dirty) persist();
   if (room.phase !== "playing" || !room.matchId || standingIn) return;
   standingIn = true;
@@ -434,7 +440,7 @@ export async function hostRoom(name, settings, onChange) {
   }
   peer = made;
   listener = onChange;
-  seats = [{ name: String(name ?? "").trim().slice(0, 24) || "Player", online: true, token: seatToken() }];
+  seats = [{ name: String(name ?? "").trim().slice(0, 24) || "Player", online: true, token: seatToken(), first: true }];
   self = 0; takeover = 0; standby = null; copyKey = null; hadStandby = false;
   banned.clear();
   Object.assign(room, { role: "host", code, phase: "lobby", settings, you: 0, matchId: null, link: "open", notice: "" });
@@ -444,7 +450,10 @@ export async function hostRoom(name, settings, onChange) {
 
 /** Start serving the room on the connection that carries its code. */
 function listen() {
+  const mine = peer;
   peer.on("connection", (conn) => {
+    // An address this device has given up must not answer any more.
+    if (room.role !== "host" || peer !== mine) return void conn.on("open", () => conn.close());
     conn.on("data", (raw) => { let message; try { message = JSON.parse(raw); } catch { return; } serve(conn, message); });
     conn.on("close", () => {
       const seat = seats[seatOf(conn)];
@@ -471,6 +480,13 @@ let returnedAt = 0;
 /** Something about the match changed: keep the copy on this device up to date. */
 export function roomChanged() { dirty = true; }
 
+function recordOf(match) {
+  return {
+    code: room.code, at: Date.now(), match, settings: room.settings, banned: [...banned], self, takeover, standby: Boolean(standby),
+    seats: seats.map((seat) => ({ name: seat.name, token: seat.token ?? "", auto: Boolean(seat.auto), kicked: Boolean(seat.kicked), left: Boolean(seat.left), big: Boolean(seat.big), first: Boolean(seat.first) })),
+  };
+}
+
 async function persist() {
   if (room.role !== "host" || saving) return;
   saving = true;
@@ -481,10 +497,7 @@ async function persist() {
       try { match = await api(`/api/match/${room.matchId}/save`); } catch { canSave = false; }
     }
     if (room.role !== "host") return;
-    const record = {
-      code: room.code, at: Date.now(), match, settings: room.settings, banned: [...banned], self, takeover, standby: Boolean(standby),
-      seats: seats.map((seat) => ({ name: seat.name, token: seat.token ?? "", auto: Boolean(seat.auto), kicked: Boolean(seat.kicked), left: Boolean(seat.left), big: Boolean(seat.big) })),
-    };
+    const record = recordOf(match);
     try { localStorage.setItem(HOSTED_KEY, JSON.stringify(record)); } catch { /* private browsing: nothing is kept */ }
     if (match && standby?.online) await sendCopy(record);
   } catch { /* private browsing: nothing is kept */ } finally {
@@ -572,6 +585,7 @@ function settleReturn() {
     tell({ absent: names, moved: moved ? seats[self].name : null });
   }
   movedFrom = false;
+  if (settleNote) { announce(settleNote); tell({ note: settleNote }); settleNote = ""; }
 }
 
 // --- a guest host ---------------------------------------------------------------------------------
@@ -581,12 +595,13 @@ function settleReturn() {
 // from the code. The copy tells future dice and hidden cards, so it travels locked; the other friends
 // hold the key and hand it over only once they have lost the host themselves.
 const TAKEOVER_MS = 10000;   // how long the host must be gone before the standby takes the game over
-const GUEST_HOSTS = 3;       // how many times a game can move on to another device
+const GUEST_HOSTS = 6;       // how many times a game can move on to another device
 let takeover = 0;            // how many times this game has moved: 0 on the first host's device
 let standby = null;          // host: the seat of the standby
 let copyKey = null;          // host: { key, text } that locks the standby's copy
 let hadStandby = false;      // host: a standby has had a copy, so the game may go on elsewhere
 let movedFrom = false;       // host: this device has just taken the game over
+let settleNote = "";         // host: what to tell everyone once they have found the new host
 let aloneSince = 0;
 let looking = false;
 
@@ -605,9 +620,9 @@ function pickStandby() {
   const fit = (seat, index) => index !== self && seat.online && !seat.hidden && !seat.kicked && !seat.auto && !seat.catching;
   let next = null;
   if (room.phase === "playing" && room.matchId && !over && canSave && takeover < GUEST_HOSTS && globalThis.crypto?.subtle) {
-    if (standby && fit(standby, seats.indexOf(standby))) return;
     const able = seats.filter(fit);
-    next = able.find((seat) => seat.big) ?? able[0] ?? null;
+    // The first host, once back, is the one the game should return to.
+    next = able.find((seat) => seat.first) ?? (standby && fit(standby, seats.indexOf(standby)) ? standby : null) ?? able.find((seat) => seat.big) ?? able[0] ?? null;
   }
   if (next === standby) return;
   send(standby?.conn, { t: "standby", on: false });
@@ -633,6 +648,53 @@ async function sendCopy(record) {
     } else send(target.conn, { t: "copy", locked: false, record });
     hadStandby = true;
   } catch { /* no copy this round */ }
+}
+
+let between = false;
+let passing = false;
+let passed = null;
+/** The app says whether the match stands between two races: the moment the game can move without anyone noticing. */
+export function roomBetweenRaces(yes) { between = Boolean(yes); }
+
+/** Hand the running game to the standby on purpose: the host leaves for good, or a guest host gives the
+ * game back to the first host. Resolves true once the other device has it. */
+export async function passOn(leaving) {
+  if (room.role !== "host" || !standby?.online || passing || !room.matchId || over) return false;
+  passing = true;
+  try {
+    const target = standby;
+    const match = await api(`/api/match/${room.matchId}/save`);
+    const record = recordOf(match);
+    if (leaving) Object.assign(record.seats[self], { left: true, auto: true });
+    const gen = await new Promise((resolve) => {
+      passed = (seat, taken) => { if (seat === target) resolve(taken); };
+      setTimeout(() => resolve(0), 20000);
+      send(target.conn, { t: "take", record, leaving: Boolean(leaving) });
+    });
+    passed = null;
+    if (!gen || room.role !== "host") return false;
+    seats.forEach((seat, index) => { if (index !== self && seat !== target) send(seat.conn, { t: "moved", gen }); });
+    const onChange = listener;
+    const closing = peer;
+    peer = null;
+    forgetRoom();
+    seats = [];
+    reset();
+    // The word that the game has moved gets a moment to go out; then the old address is gone for good.
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    try { closing?.destroy(); } catch { /* gone */ }
+    if (!leaving) {
+      // Back to being a player in the same seat, on the device that hosts now.
+      try { await stepDown({ code: record.code, self: record.self, seats: record.seats }, onChange); } catch (error) {
+        room.notice = `The game moved to another device, and this one could not follow. ${error.message}`;
+        onChange({ closed: true });
+      }
+    }
+    return true;
+  } catch (error) { console.warn("[room] passOn failed", error?.message, error?.stack); return false; } finally {
+    passing = false;
+    passed = null;
+  }
 }
 
 /** Is a guest host running this game? Resolves with how often the game has moved, or 0. */
@@ -683,7 +745,7 @@ function watchForGuestHost() {
     seats = [];
     reset();
     try { closing?.destroy(); } catch { /* gone */ }
-    try { await stepDown(kept, onChange); onChange({ steppedDown: true }); } catch (error) { room.notice = error.message; onChange({ closed: true }); }
+    try { await stepDown(kept, onChange); onChange({ steppedDown: true, found: true }); } catch (error) { room.notice = error.message; onChange({ closed: true }); }
   }).finally(() => { looking = false; });
 }
 
@@ -712,17 +774,18 @@ async function openCopy(key) {
 }
 
 /** The standby carries the game on: same seats, same match, on this device from now on. */
-async function takeOver(key) {
+async function takeOver(key, given = null) {
   if (taking || room.role !== "guest") return;
   taking = true;
   try {
-    const record = await openCopy(key);
+    const record = given?.record ?? await openCopy(key);
     const me = room.you;
     if (!record?.match || !record.seats?.[me] || (record.takeover ?? 0) >= GUEST_HOSTS) return;
     const next = (record.takeover ?? 0) + 1;
     const view = await api("/api/match/restore", { body: { restore: record.match } });
     const made = await openPeer(address(record.code, next));
-    if (room.role !== "guest" || room.link !== "lost") { made.destroy(); return; }   // the host came back meanwhile
+    if (room.role !== "guest" || (!given && room.link !== "lost")) { made.destroy(); return; }   // the host came back meanwhile
+    if (given) { send(hostConn, { t: "taken", gen: next }); await new Promise((resolve) => setTimeout(resolve, 300)); }
     const links = [...mesh.values()];
     for (const entry of links) send(entry.conn, { ...meshState(), moved: next });
     mesh.clear();
@@ -738,10 +801,12 @@ async function takeOver(key) {
     listener = onChange;
     banned.clear();
     for (const word of record.banned ?? []) banned.add(word);
-    self = me; takeover = next; standby = null; copyKey = null; hadStandby = false; movedFrom = true;
+    self = me; takeover = next; standby = null; copyKey = null; hadStandby = false; movedFrom = !given;
+    const from = record.seats[record.self ?? 0]?.name ?? "";
+    settleNote = !given ? "" : given.leaving ? `${from} left the game. ${record.seats[self].name} is hosting now.` : `${record.seats[self].name} is hosting again.`;
     seats = record.seats.map((seat, index) => index !== self
-      ? { ...seat, online: false, since: Date.now(), returning: !seat.kicked }
-      : { name: seat.name, online: true, token: seat.token || seatToken(), big: seat.big });
+      ? { ...seat, online: false, since: Date.now(), returning: !seat.kicked && !seat.left }
+      : { name: seat.name, online: true, token: seat.token || seatToken(), big: seat.big, first: seat.first });
     over = false;
     canSave = true;
     Object.assign(room, { role: "host", code: record.code, phase: "playing", settings: record.settings, you: self, matchId: view.id, link: "open", notice: "" });
@@ -750,7 +815,7 @@ async function takeOver(key) {
     listen();
     publish();
     tell({ tookOver: true });
-  } catch { /* another round, or the waiting clock decides */ } finally {
+  } catch (error) { console.warn("[room] takeOver failed", error?.message, error?.stack); /* another round, or the waiting clock decides */ } finally {
     taking = false;
   }
 }
@@ -1018,7 +1083,7 @@ function dialAt(at, name, first, claim) {
       if (wait) { wait = null; closeMesh(); }
       room.wait = null;
       const pause = message.pause && { people: message.pause.people, until: Date.now() + message.pause.left };
-      Object.assign(room, { phase: message.phase, players: message.players, settings: message.settings, you: message.you, matchId: message.matchId, link: "open", pause, lostAt: 0 });
+      Object.assign(room, { seated: true, phase: message.phase, players: message.players, settings: message.settings, you: message.you, matchId: message.matchId, link: "open", pause, lostAt: 0 });
       keepSeat(message.players[message.you]?.name ?? name);
       if (document.visibilityState === "hidden") send(conn, { t: "hidden" });
       first?.resolve();
@@ -1033,6 +1098,12 @@ function dialAt(at, name, first, claim) {
       amStandby = Boolean(message.on);
       if (!amStandby) copy = null;
       else api("/api/cast").catch(() => {});   // loads the game engine in the background
+    } else if (message.t === "take") {
+      // The host hands the game over on purpose. The engine was loaded when this device became the standby.
+      if (message.record) takeOver(null, { record: message.record, leaving: Boolean(message.leaving) });
+    } else if (message.t === "moved") {
+      // The game goes on at another device's address.
+      if (Number.isInteger(message.gen) && message.gen > gen) { gen = message.gen; hasStandby = true; hostConn = null; failCalls(conn); conn.close(); lost(); dialling.clear(); redial?.(); }
     } else if (message.t === "copy") {
       if (amStandby) { copy = message; hasStandby = true; }
     } else if (message.t === "who") {
