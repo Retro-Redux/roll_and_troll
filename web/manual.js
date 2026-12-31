@@ -38,6 +38,8 @@ const name = (cast, id) => esc(cast[id]?.name ?? id);
 const tileIcon = (icon, fill, mark = "") => `<span class="manual-tile" style="background:${fill}"><img src="assets/tiles/${icon}.webp" alt="" />${mark ? `<b>${mark}</b>` : ""}</span>`;
 const die = (face) => `<img class="manual-die" src="assets/dice/die-${face}.webp" alt="A die showing ${face}" />`;
 
+// The same test as the tall track and the tall surprise card (app.js, styles.css, manual.css).
+const UPRIGHT_PHONE = "(orientation: portrait) and (max-width: 600px)";
 const painting = (id, size) => `<img class="manual-painted" src="assets/manual/${id}.webp" width="${size[0]}" height="${size[1]}" alt="${esc(PAINTED[id])}" decoding="async" />`;
 // The square picture on a rule page.
 const scene = (id) => painting(id, [900, 900]);
@@ -45,7 +47,9 @@ const scene = (id) => painting(id, [900, 900]);
 // The big picture pages that open the book: one sentence, one painting. The painting is always shown whole.
 // `lede` is what goes with the painting (the sentence, or the cover's logo) and `extra` is anything laid over it.
 function panel(id, title, lede, extra = "") {
-  return { id, title, kind: `panel ${id}`, ground: GROUND[id], html: `${lede}<figure class="manual-plate">${painting(id, [1600, 1000])}</figure>${extra}` };
+  // An upright phone gets the tall painting of the same scene; the browser swaps the two when the phone is turned.
+  const tall = `<source media="${UPRIGHT_PHONE}" srcset="assets/manual/${id}-tall.webp" width="1000" height="1600" />`;
+  return { id, title, kind: `panel ${id}`, ground: GROUND[id], html: `${lede}<figure class="manual-plate"><picture>${tall}${painting(id, [1600, 1000])}</picture></figure>${extra}` };
 }
 const headline = (text) => `<h3 class="manual-headline">${text}</h3>`;
 

@@ -10,7 +10,7 @@ const shots = process.argv[4];
 const PAINTED = ["cover", "chaos", "roll", "powers", "four-races", "setup", "race", "example", "final", "second", "odds"];
 const FULL_PAGE = PAINTED.slice(0, 5);
 const SCROLLS = ["wildcards", "racers-base", "racers-second", "notes"];
-const SIZES = [[1440, 900], [1366, 768], [1024, 768], [1018, 811], [768, 1024], [430, 932], [390, 844], [375, 667], [320, 568], [844, 390]];
+const SIZES = [[1440, 900], [1366, 768], [1024, 768], [1018, 811], [768, 1024], [430, 932], [393, 852], [390, 844], [375, 667], [320, 568], [844, 390]];
 
 (async () => {
   const browser = await playwright[browserName].launch();
@@ -61,14 +61,20 @@ const SIZES = [[1440, 900], [1366, 768], [1024, 768], [1018, 811], [768, 1024], 
         await art.scrollIntoViewIfNeeded();
         await page.waitForFunction((one) => one.complete && one.naturalWidth > 0, await art.elementHandle());
         const drawn = await art.boundingBox();
-        const wanted = FULL_PAGE.includes(id) ? 1.6 : 1;
+        // Upright phones get the approved tall paintings of the five picture pages; every other screen keeps the wide ones.
+        const upright = width <= 600 && height > width;
+        const tallArt = upright && FULL_PAGE.includes(id);
+        assert.equal(/-tall\.webp$/.test(await art.evaluate((one) => one.currentSrc)), tallArt, `${id} shows the ${tallArt ? "tall" : "wide"} painting at ${width}x${height}`);
+        const wanted = tallArt ? 0.625 : FULL_PAGE.includes(id) ? 1.6 : 1;
         assert.ok(Math.abs(drawn.width / drawn.height - wanted) < 0.02, `${id} keeps its shape at ${width}x${height}: ${drawn.width}x${drawn.height}`);
         assert.equal(await art.evaluate((one) => getComputedStyle(one).objectFit), "fill", `${id} is not cropped by object-fit`);
         const pageBox = await sheet.boundingBox();
         assert.ok(drawn.x >= pageBox.x - 1 && drawn.x + drawn.width <= pageBox.x + pageBox.width + 1, `${id} is whole from side to side at ${width}x${height}`);
         // Whole from top to bottom too, once any scrolling inside the page is counted.
         assert.ok(await sheet.evaluate((one, image) => { const top = image.getBoundingClientRect().top - one.getBoundingClientRect().top + one.scrollTop; return top >= -1 && top + image.offsetHeight <= one.scrollHeight + 1; }, await art.elementHandle()), `${id} is whole from top to bottom`);
-        assert.ok(drawn.width >= (FULL_PAGE.includes(id) ? Math.min(width, 420) * 0.95 : 150), `${id} is not a miniature at ${width}x${height}: ${drawn.width}`);
+        // A tall painting is as large as the page allows: it reaches the page's sides or its top and bottom.
+        if (tallArt) assert.ok(drawn.width >= pageBox.width * 0.97 || drawn.height >= pageBox.height * 0.97, `${id} fills the page one way at ${width}x${height}: ${drawn.width}x${drawn.height}`);
+        else assert.ok(drawn.width >= (FULL_PAGE.includes(id) ? Math.min(width, 420) * 0.95 : 150), `${id} is not a miniature at ${width}x${height}: ${drawn.width}`);
         assert.ok((await art.getAttribute("alt")).length > 20);
       }
       // Nothing is cut off above the top of a page that scrolls.
@@ -79,10 +85,21 @@ const SIZES = [[1440, 900], [1366, 768], [1024, 768], [1018, 811], [768, 1024], 
         assert.deepEqual(captions, ["banana", "legs", "gunk"].map((racer) => `${cast[racer].name} ${cast[racer].summary}`));
         assert.ok(await sheet.locator(".manual-headline").isVisible());
         const boxes = await sheet.locator(".manual-captions li").evaluateAll((all) => all.map((one) => { const box = one.getBoundingClientRect(); return [box.left, box.top, box.right, box.bottom, parseFloat(getComputedStyle(one).fontSize)]; }));
-        for (const [, , , , size] of boxes) assert.ok(size >= 12.5, `powers captions are readable at ${width}x${height}: ${size}px`);
+        const stacked = width <= 600 && height > width;
+        for (const [, , , , size] of boxes) assert.ok(size >= (stacked ? 10.5 : 12.5), `powers captions are readable at ${width}x${height}: ${size}px`);
         const art = await sheet.locator(".manual-painted").boundingBox();
+        if (stacked) {
+          // The tall painting stacks its three scenes: the headline stays in the plain top, and each caption in its own scene.
+          const headline = await sheet.locator(".manual-headline").boundingBox();
+          assert.ok(headline.y >= art.y - 1 && headline.y + headline.height <= art.y + art.height * 0.22 + 1, `the powers headline stays in the plain top of the tall painting at ${width}x${height}`);
+          const bands = [0.22, 0.48, 0.725, 1];
+          boxes.forEach(([left, top, right, bottom], index) => {
+            assert.ok(top >= art.y + art.height * bands[index] - 1 && bottom <= art.y + art.height * bands[index + 1] + 1, `caption ${index + 1} stays in its own scene at ${width}x${height}`);
+            assert.ok(left >= art.x - 1 && right <= art.x + art.width + 1, `caption ${index + 1} stays on the painting at ${width}x${height}`);
+          });
+        }
         const overlaid = boxes[0][1] < art.y + art.height - 2 && boxes[0][1] > art.y && boxes[0][2] > art.x && boxes[0][0] < art.x + art.width;
-        if (overlaid) {
+        if (overlaid && !stacked) {
           // Laid over the painting: each caption stays in its own third and below the racers, on the striped floor.
           boxes.forEach(([left, top, right], index) => {
             const edges = [0, 0.326, 0.652, 1];

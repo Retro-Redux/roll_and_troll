@@ -218,3 +218,26 @@
   .manual-zoom-box { grid-template-columns: 150px minmax(0, 1fr); align-items: start; }
   .manual-zoom-text h3 { font-size: 1.4rem; } .manual-zoom-text p { font-size: .95rem; margin-bottom: 8px; } .manual-zoom-text .chip-button { font-size: .9rem; }
 }
+
+/* An upright phone: each picture page shows the tall painting of its scene, whole and as large as the page allows.
+   The top 22% of every tall painting is plain, and the sentence (or the cover's logo) sits there. */
+@media (orientation: portrait) and (max-width: 600px) {
+  .manual-plate picture { display: contents; }
+  .manual-page.panel { --plate-w: min(100cqw, 62.5cqh); --plate-h: calc(var(--plate-w) * 1.6); --plate-top: calc((100cqh - var(--plate-h)) / 2);
+    display: grid; gap: 0; padding: 0; overflow: hidden; }
+  .manual-page.panel > * { grid-area: 1 / 1; flex: none; margin: 0; }
+  .manual-page.panel > :first-child, .manual-page.panel > :last-child { margin-top: 0; margin-bottom: 0; }
+  .manual-page.panel > .manual-plate { place-self: center; width: var(--plate-w); height: var(--plate-h); aspect-ratio: auto; margin: 0; }
+  .manual-page.panel > .manual-headline { place-self: start center; z-index: 1; display: grid; align-content: center; width: calc(var(--plate-w) * .92); max-height: calc(var(--plate-h) * .2);
+    margin: calc(var(--plate-top) + var(--plate-h) * .012) 0 0; padding: calc(var(--plate-w) * .025) calc(var(--plate-w) * .04); border-width: 3px; border-radius: 14px; box-shadow: 0 4px 0 var(--ink);
+    font-size: calc(var(--plate-w) * .054); line-height: 1.12; overflow: hidden; }
+  .manual-page.panel > .manual-cover { place-self: start center; width: var(--plate-w); height: calc(var(--plate-h) * .22); margin: var(--plate-top) 0 0; padding: calc(var(--plate-h) * .015) 0 0; }
+  .manual-page.panel > .manual-cover img { max-width: 90%; max-height: 100%; }
+  /* The powers painting stacks its three scenes; each caption sits in the open corner of its own scene. */
+  .manual-page.panel > .manual-captions { place-self: center; position: relative; display: block; width: var(--plate-w); height: var(--plate-h); margin: 0; }
+  .manual-captions li { position: absolute; margin: 0; padding: calc(var(--plate-w) * .014) calc(var(--plate-w) * .022); border-width: 2px; border-radius: 10px; box-shadow: 0 3px 0 var(--ink);
+    font-size: calc(var(--plate-w) * .038); line-height: 1.18; text-align: left; }
+  .manual-captions li:nth-child(1) { right: 3%; top: 23.2%; width: 50%; }
+  .manual-captions li:nth-child(2) { right: 3%; top: 49.2%; width: 38%; }
+  .manual-captions li:nth-child(3) { left: 3%; top: 73.6%; width: 44%; }
+}

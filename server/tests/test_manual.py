@@ -38,10 +38,28 @@ PAINTINGS = {
     "setup": "4b07b8a18b522170de3eaa653676d8c97e99318158c6473a5b1ec447c6336236",
 }
 
+# The tall paintings an upright phone shows on the picture pages, and the other tall art approved with them.
+TALL = {
+    "cover": "76169778cce28e4e9fd34c1b05e9d47f4fe32ac651a8dd4fc9c34178120ed944",
+    "roll": "052f90ecf54843ca1a3f6b3120ee016aac0f4f11c1be0b8f837ca80ff08fd906",
+    "chaos": "f7f12dc8749e0340ecd64e3647f1de70857c737eaf82e09cd8798b75e32ab4c4",
+    "powers": "2846a1d2d43eec707ecf66eaa4a1a42c9b7f400a237cf17ca828342872927ce3",
+    "four-races": "bd3f92fcb4b8feefa7a84c0b9840701ace1b9df92ea4f6a4d3d25a990f8ac46a",
+}
+TALL_ART = {
+    "cards/wildcard-frame-tall": "63a8acd654523751116584b58a1c3a43fbe2a8997b40d012417aab4909ca3740",
+    "cards/wildcard-back-tall": "7e3a64199b26aec9b2f51f834d070f549e8e521aea956d379eb40d659157c481",
+    "ui/confetti-tall": "1857557e9f3b96cf5ca7a05f4420c1c555b14931bbb24c9bed5d026863e642ff",
+}
+
 
 def test_the_approved_paintings_are_untouched_and_all_used():
     folder = Path(__file__).resolve().parents[2] / "web" / "assets" / "manual"
-    assert sorted(path.name for path in folder.iterdir()) == sorted(f"{name}.webp" for name in PAINTINGS)
+    assert sorted(path.name for path in folder.iterdir()) == sorted([f"{name}.webp" for name in PAINTINGS] + [f"{name}-tall.webp" for name in TALL])
+    for name, digest in TALL.items():
+        assert hashlib.sha256((folder / f"{name}-tall.webp").read_bytes()).hexdigest() == digest, f"{name}-tall"
+    for name, digest in TALL_ART.items():
+        assert hashlib.sha256((folder.parent / f"{name}.webp").read_bytes()).hexdigest() == digest, name
     for name, digest in PAINTINGS.items():
         assert hashlib.sha256((folder / f"{name}.webp").read_bytes()).hexdigest() == digest, name
     described = re.search(r"const PAINTED = \{(.+?)\n\};", MANUAL, re.S).group(1)

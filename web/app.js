@@ -440,17 +440,26 @@ async function showWildcard(frame) {
   const show = document.createElement("div");
   show.className = "wildcard-show";
   show.innerHTML = `<div class="wild-card"><div class="wild-face wild-back"></div>
-    <div class="wild-face wild-front">${art ? `<img class="wild-art" src="${art}" alt="" />` : ""}<img class="wild-frame" src="assets/cards/wildcard-frame.webp" alt="" />
+    <div class="wild-face wild-front">${art ? `<img class="wild-art" src="${art}" alt="" />` : ""}<picture class="wild-frame-box"><source media="(orientation: portrait) and (max-width: 600px)" srcset="assets/cards/wildcard-frame-tall.webp" /><img class="wild-frame" src="assets/cards/wildcard-frame.webp" alt="" /></picture>
       <b class="wild-title">${esc(frame.title)}</b><span class="wild-rule">${esc(frame.rule)}</span></div></div>`;
   document.body.appendChild(show);
-  for (const label of show.querySelectorAll(".wild-title, .wild-rule")) {
-    for (let step = 0; step < 14 && (label.scrollWidth > label.clientWidth || label.scrollHeight > label.clientHeight); step++) {
-      label.style.fontSize = `${parseFloat(getComputedStyle(label).fontSize) * 0.94}px`;
+  // Shrink the title and the rule until they fit their places on the card. Turning the phone swaps the card for
+  // its other shape while it is up, so the words are fitted again.
+  const fit = () => {
+    for (const label of show.querySelectorAll(".wild-title, .wild-rule")) {
+      label.style.removeProperty("font-size");
+      for (let step = 0; step < 18 && (label.scrollWidth > label.clientWidth || label.scrollHeight > label.clientHeight); step++) {
+        label.style.fontSize = `${parseFloat(getComputedStyle(label).fontSize) * 0.94}px`;
+      }
     }
-  }
+  };
+  fit();
+  uprightPhone.addEventListener("change", fit);
+  document.fonts.ready.then(fit);
   sounds.power(4);
   await wait(4200);
   show.remove();
+  uprightPhone.removeEventListener("change", fit);
   say(`<div class="wildcard-card">${art ? `<img src="${art}" alt="" />` : ""}<div><small>Surprise card</small><b>${esc(frame.title)}</b><span>${esc(frame.rule)}</span></div></div>`);
 }
 
