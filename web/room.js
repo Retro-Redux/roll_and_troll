@@ -476,6 +476,7 @@ const RETURN_GRACE_MS = 12000;   // how long friends get to reconnect to a retur
 let dirty = false;
 let saving = false;
 let canSave = true;
+let saveMisses = 0;
 let returnedAt = 0;
 
 /** Something about the match changed: keep the copy on this device up to date. */
@@ -495,7 +496,13 @@ async function persist() {
   try {
     let match = null;
     if (room.phase === "playing" && room.matchId && !over && canSave) {
-      try { match = await api(`/api/match/${room.matchId}/save`); } catch { canSave = false; }
+      // One failed attempt says little: a request cut off by a closing page fails too, and must not
+      // replace the good copy on this device with an empty one.
+      try { match = await api(`/api/match/${room.matchId}/save`); saveMisses = 0; } catch {
+        if (++saveMisses >= 3) canSave = false;
+        dirty = true;
+        return;
+      }
     }
     if (room.role !== "host") return;
     const record = recordOf(match);
