@@ -18,9 +18,32 @@ function art(card) {
   return portrait(card).replace("</svg>", `${sheet}</svg>`);
 }
 
+const touch = matchMedia("(hover: none)");
+let tapped = false, rollUntil = 0;
+/** A roll: on a touch screen the racer on stage moves for a moment. */
+export function stageRoll() { rollUntil = Date.now() + 2000; }
+/** A tap on the racer on stage. On a touch screen it turns the animation on or off; says whether it took the tap. */
+export function stageTap() {
+  if (!touch.matches) return false;
+  const moving = tapped || Date.now() < rollUntil;
+  tapped = !moving;
+  rollUntil = 0;
+  return true;
+}
+
 function tick() {
-  if (reduced.matches || document.hidden || isPaused()) return;
+  const held = isPaused();
+  // The rays behind the racer stop with everything else while a window or a pause is up.
+  document.getElementById("stage")?.classList.toggle("held", held);
+  if (reduced.matches || document.hidden || held) return;
   for (const sheet of document.querySelectorAll(".stage-sheet[data-ready]")) {
+    // The racer whose turn it is is a still picture until asked: with a mouse it moves under the pointer
+    // (or with keyboard focus on it), on a touch screen for a moment after a roll or after a tap.
+    const button = sheet.closest("button.onstage-art");
+    if (button && !(touch.matches ? tapped || Date.now() < rollUntil : button.matches(":hover, :focus-visible"))) {
+      if (sheet.dataset.frame !== "0") { sheet.dataset.frame = 0; sheet.setAttribute("x", 0); sheet.setAttribute("y", 0); }
+      continue;
+    }
     const frame = (Number(sheet.dataset.frame ?? 0) + 1) % 8;
     sheet.dataset.frame = frame;
     sheet.setAttribute("x", -512 * (frame % 4));
