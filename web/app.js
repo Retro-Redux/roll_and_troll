@@ -292,6 +292,11 @@ function renderTitle() {
 const SET_CHOICES = ["base", "second", "both"];
 const SET_NAMES = { base: GAME_NAME, second: SECOND_SET_NAME, both: MIX_NAME };
 // The square logos for the top bar, scaled down from the 1024 pixel art beside them.
+// Four buttons wear groovier lettering than the game's text font. Each is a picture of the word (width / height
+// beside it), tinted with the button's own text color; the word itself stays in the page for screen readers.
+const LETTERING = { "Roll": ["roll", 3.63], "Main menu": ["main-menu", 7.77], "Play again": ["play-again", 7.13], "Next race": ["next-race", 7.695] };
+const lettered = (word) => { const [file, ratio] = LETTERING[word];
+  return `<span class="lettering" aria-hidden="true" style="--word: url('assets/lettering/${file}.webp'); --ratio: ${ratio}"></span><span class="spoken">${word}</span>`; };
 const BAR_LOGOS = { base: "logo-square-192.webp", second: "logo-second-spin-square-192.webp", both: "logo-full-troll-square-192.webp" };
 const pickSet = (value) => (SET_CHOICES.includes(value) ? value : "base");
 function setCount(set) { return Object.values(state.cast).filter((racer) => set === "both" || racer.set === set).length; }
@@ -303,12 +308,14 @@ function renderMenu() {
   // The title follows the racer choice: the first set, the second set, or both under one roof.
   const setNames = { base: GAME_NAME, second: SECOND_SET_NAME, both: MIX_NAME };
   const logos = { base: "logo.png", second: "logo-second-spin.png", both: "logo-full-troll.png" };
+  // Two halves, so narrow screens can break the line in the middle instead of leaving one word alone.
+  const tagline = () => { const words = TAGLINE.split(" "), half = Math.ceil(words.length / 2); return `<span>${esc(words.slice(0, half).join(" "))}</span> <span>${esc(words.slice(half).join(" "))}</span>`; };
   const heading = `<h1 class="menu-logo"><img src="assets/${logos[state.racers]}" alt="${esc(setNames[state.racers])}" width="1500" height="500" /></h1>`;
   const racerLabels = { base: GAME_NAME, second: SECOND_SET_NAME, both: MIX_NAME };
   const trackLabels = { base: "First two", second: SECOND_SET_NAME, both: "All four" };
   const trackNotes = { base: "Sunny Sprint, then Tangle Trail, then both again.", second: "Wildcard Way, then Portal Parade, then both again.", both: "One race on each of the four tracks." };
   app.innerHTML = `<main class="menu main-menu">
-    <header class="menu-title">${heading}<p>${esc(TAGLINE)}</p></header>
+    <header class="menu-title">${heading}<p class="tagline">${tagline()}</p></header>
     <section class="menu-panel">
       <div class="menu-fields">
       <label class="field"><span>Your name</span><input id="name" maxlength="24" placeholder="Player" value="${esc(state.name)}" /></label>
@@ -567,7 +574,7 @@ function finalMarkup(view) {
     <section class="menu-panel wide"><table class="breakdown"><thead><tr><th>Player</th>${view.history.map((race) => `<th>Race ${race.race}</th>`).join("")}<th>Total</th></tr></thead>
       <tbody>${ranked.map((player) => `<tr class="${winners.includes(player) ? "winner" : ""}"><th><i style="background:${PLAYER_COLORS[player.id]}"></i>${esc(player.name)}${player.human ? " (you)" : ""}${shared && winners.includes(player) ? ' <b class="winner-tag">Winner</b>' : ""}</th>${view.history.map((race) => cell(player, race)).join("")}<td class="total">${player.score}</td></tr>`).join("")}</tbody></table>
     <p class="hint">Bonus points come from star spaces and racer powers.</p>
-    <div class="menu-row"><button class="big-button" data-action="again">Play again</button><button class="chip-button" data-action="menu">Main menu</button></div></section></main>`;
+    <div class="menu-row"><button class="big-button" data-action="again">${lettered("Play again")}</button><button class="chip-button" data-action="menu">${lettered("Main menu")}</button></div></section></main>`;
 }
 
 /** Draw the final standings. `instant` shows everything at once; otherwise the rows count up from last place. */
@@ -1093,7 +1100,7 @@ function showPending(view) {
   const pending = view.pending;
   if (!pending) return;
   if (pending.type === "roll") {
-    say(`<p class="status">Your turn${pending.tripped ? ". You tripped, so you get back up instead of moving" : ""}.</p><button class="big-button" data-action="roll">${pending.tripped ? "Get up" : "Roll"}</button>`);
+    say(`<p class="status">Your turn${pending.tripped ? ". You tripped, so you get back up instead of moving" : ""}.</p><button class="big-button" data-action="roll">${pending.tripped ? "Get up" : lettered("Roll")}</button>`);
   } else if (pending.type === "decision") {
     // A poll can return the same unanswered choice. Preserve its focus and animation.
     if (app.querySelector("#prompt .choices")) return;
@@ -1182,7 +1189,7 @@ function showPodium(view) {
         <strong>${esc(state.cast[row.card].name)}</strong><small>${esc(player.name)}${player.human ? " (you)" : ""}${where}</small>
         <span class="podium-points">${awards(row)}</span></div>`;
     }).join("")}</div>
-    <button class="big-button" data-action="continue" hidden>${view.race.number < view.race.of ? "Next race" : "Final scores"}</button></div>`;
+    <button class="big-button" data-action="continue" hidden>${view.race.number < view.race.of ? lettered("Next race") : "Final scores"}</button></div>`;
   document.querySelector("main.race").appendChild(overlay);
   say("");
   presentRace(overlay);

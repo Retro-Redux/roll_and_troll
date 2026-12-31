@@ -681,3 +681,28 @@ button, summary, input, .card, .board .space, .board .piece { touch-action: mani
     clip-path: polygon(0 0, 0 16%, 27% 16%, 27% 84%, 0 84%, 0 100%, 100% 100%, 100% 0); }
   @supports (width: 100dvh) { .final::before { width: 100dvh; } }
 }
+
+/* --- Groovy lettering on four buttons ----------------------------------------------------------
+   Roll, Main menu, Play again and Next race are pictures of the words (assets/lettering), tinted with the
+   button's text color. The height is set in em, so each still follows its button's font size. */
+.lettering { display: inline-block; flex: none; width: calc(var(--tall, 1.18em) * var(--ratio)); max-width: 100%; height: auto; aspect-ratio: var(--ratio); vertical-align: middle; background: currentColor;
+  -webkit-mask: var(--word) center / contain no-repeat; mask: var(--word) center / contain no-repeat; }
+.spoken { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+button:has(> .lettering) { position: relative; }
+[data-action="roll"] .lettering { --tall: 1.3em; }
+[data-action="continue"] .lettering { --tall: 1.3em; }
+.final .menu-row button:has(> .lettering) { display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; min-width: 0; }
+.final .menu-panel .chip-button .lettering { --tall: 1.5em; }
+@media (max-width: 600px) {
+  .final .menu-row { flex-wrap: nowrap; }
+  .final .menu-row button:has(> .lettering) { flex: 1 1 0; padding-inline: .45em; }
+  .final .menu-row .big-button:has(> .lettering) { flex-grow: 1.15; }
+}
+
+/* The menu's subtitle breaks in the middle on upright phones, and the logo sits higher with a smaller gap below. */
+@media (orientation: portrait) and (max-width: 600px) {
+  .main-menu { padding-top: 28px; }
+  .main-menu .menu-logo img { width: min(560px, 86vw); height: auto; }
+  .main-menu .menu-title p { margin-top: 14px; padding: 7px 20px; border-radius: 28px; line-height: 1.25; }
+  .tagline span { display: block; }
+}
