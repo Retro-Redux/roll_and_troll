@@ -15,6 +15,14 @@ jobs:
       - uses: astral-sh/setup-uv@v5
       - run: cd server && uv run --extra dev pytest -q
 
+  # The rule tests of the engine we started from, fetched at a fixed commit and run against our copy.
+  upstream-rules:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: tools/upstream_rule_tests.sh
+
   # Cards, portraits and hover loops in real browsers, against the running game.
   portraits:
     runs-on: ubuntu-latest

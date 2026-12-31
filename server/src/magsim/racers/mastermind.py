@@ -19,10 +19,11 @@ from magsim.core.events import (
     TurnStartEvent,
 )
 from magsim.core.state import ActiveRacerState
-from magsim.engine.flow import mark_finished
+from magsim.engine.flow import mark_finished, rank_reward
 from magsim.racers import get_all_racer_stats
 
 if TYPE_CHECKING:
+    from magsim.core.state import RacerState
     from magsim.core.types import AbilityName, RacerName, RacerStat
     from magsim.engine.game_engine import GameEngine
 
@@ -61,7 +62,8 @@ class AbilityMastermindPredict(Ability, SelectionDecisionMixin[ActiveRacerState]
                     event=event,
                     game_state=engine.state,
                     source_racer_idx=owner.idx,
-                    options=engine.get_active_racers(except_racer_idx=owner.idx),
+                    # The racer may name itself: winning then pays both places.
+                    options=engine.get_active_racers(),
                 ),
             )
 
@@ -88,6 +90,12 @@ class AbilityMastermindPredict(Ability, SelectionDecisionMixin[ActiveRacerState]
         # ---------------------------------------------------------------------
         elif isinstance(event, RacerFinishedEvent):
             if event.finishing_position != 1:
+                return "skip_trigger"
+            # Powers resolve in turn order and the race ends on the first correct call,
+            # so a second racer with this power finds 2nd place already taken.
+            if not engine.state.race_active or any(
+                r.finish_position == 2 for r in engine.state.racers
+            ):
                 return "skip_trigger"
 
             if self.prediction is None:
@@ -131,6 +139,24 @@ class AbilityMastermindPredict(Ability, SelectionDecisionMixin[ActiveRacerState]
 
         return "skip_trigger"
 
+    def on_owner_finished(
+        self,
+        engine: GameEngine,
+        owner: RacerState | ActiveRacerState,
+        rank: int,
+    ) -> bool:
+        """The owner predicted itself and won: it takes the 2nd place award too and the race ends."""
+        if rank != 1 or self.prediction is None or self.prediction.idx != owner.idx:
+            return False
+        if any(r.finish_position == 2 for r in engine.state.racers):
+            return False
+        bonus = rank_reward(engine.state, 2)
+        owner.victory_points += bonus
+        engine.log_info(
+            f"{owner.repr} predicted its own win and takes 2nd place's {bonus} VP as well!",
+        )
+        return True
+
     @override
     def get_baseline_selection_decision(
         self,
@@ -158,17 +184,18 @@ class AbilityMastermindPredict(Ability, SelectionDecisionMixin[ActiveRacerState]
         """
         AI Logic: Predict the racer with the best early-game stats or position.
         """
+        others = [r for r in ctx.options if r.idx != ctx.source_racer_idx] or list(
+            ctx.options,
+        )
         candidates: list[RacerStat] = [
             stats
             for name, stats in get_all_racer_stats().items()
-            if name in [get_effective_racer_name(r) for r in ctx.options]
+            if name in [get_effective_racer_name(r) for r in others]
         ]
         highest_winrate_racer: RacerName = max(
             candidates,
             key=lambda r: r.winrate,
         ).racer_name
         return next(
-            r
-            for r in ctx.options
-            if get_effective_racer_name(r) == highest_winrate_racer
+            r for r in others if get_effective_racer_name(r) == highest_winrate_racer
         )

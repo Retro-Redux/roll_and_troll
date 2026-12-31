@@ -1,5 +1,4 @@
 // Each portrait has a square viewport, including the ones inside the SVG board.
-// A racer with no painted portrait yet shows its drawn stand-in (the .svg) instead.
 // The idle stays underneath so a missing or slow sheet never blanks the card.
 // Where each racer's face is in its 512px portrait (the first frame of its animation): [centre x, centre y, size of the square to show].
 // Small round spots (board pieces, the racer list) zoom in on this so the racer is recognisable.
@@ -40,7 +39,7 @@ export function portrait(id, { label, token = false, face = token } = {}) {
   const access = label ? 'tabindex="0" role="img"' : 'aria-hidden="true"';
   return `<svg class="portrait" data-racer="${id}" viewBox="${face ? faceBox(id) : "0 0 512 512"}" ${position} ${access}>
     ${label ? `<title>${label}</title>` : ""}
-    <image href="assets/racers/${id}-idle.webp" width="512" height="512" onerror="this.onerror=null;this.setAttribute('href','assets/racers/${id}.svg')"/>
+    <image href="assets/racers/${id}-idle.webp" width="512" height="512"/>
   </svg>`;
 }
 
