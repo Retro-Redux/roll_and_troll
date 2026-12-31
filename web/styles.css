@@ -586,7 +586,7 @@ button.tray-die:disabled { cursor: default; opacity: .6; }
 .main-menu .menu-row .chip-button { min-height: 44px; padding: 0 20px; font-size: 1rem; }
 .main-menu .volume { font-size: 1rem; }
 .main-menu .wedge { width: 220px; height: 34px; }
-@media (max-width: 760px) { .main-menu .volumes { flex-direction: column; align-items: center; } .main-menu .wedge { width: min(200px, 40vw); } .main-menu .menu-row .chip-button { padding: 0 16px; } }
+@media (max-width: 760px) { .main-menu .volumes { flex-direction: column; align-items: stretch; } .main-menu .volume { justify-content: center; min-width: 0; } .main-menu .wedge { flex: 0 1 200px; min-width: 60px; width: auto; } .main-menu .menu-row .chip-button { padding: 0 16px; } }
 /* REVIEW ONLY, remove before merging: layout d, the lower rows on an ink band with coloured buttons. */
 .menu-d .menu-foot { display: grid; gap: 14px; margin: 0 -24px -20px; padding: 18px 24px 22px; border-radius: 0 0 22px 22px; background: var(--ink); color: var(--cream); }
 .menu-d .menu-foot .chip-button { border-color: var(--cream); }
@@ -974,3 +974,4 @@ button.onstage-art:hover, button.onstage-art:focus-visible { rotate: 1deg; scale
   .credits-side { order: 2; }
   .credits-bow { width: min(100%, 360px); }
 }
+@media (max-width: 400px) { .main-menu .menu-row { gap: 8px; } .main-menu .menu-row .chip-button { padding: 0 12px; font-size: .92rem; } }
