@@ -7,7 +7,7 @@ import { api } from "./backend.js";
 import { banner, cameo, clearOver, clearStage, duel, duelWinner, flashPower, mountStage, onStage, showBeast, showGrid, showRacer, stageHtml, stagePaused } from "./stage.js";
 import { creditsHtml } from "./help.js";
 import { DRAFT_PICKS, HAND_SIZE, manualHtml, wireManual } from "./manual.js";
-import { answerClaim, autoPlay, cleanCode, CODE_LENGTH, forgetSeat, friendNames, hostRoom, inStep, joinRoom, leaveRoom, MAX_PLAYERS, playFor, rejoinNow, removePlayer, reportShown, room, roomMatchOver, roomPlaying, roomToLobby, savedSeat, shareSettings, voteRematch } from "./room.js";
+import { passOn, roomBetweenRaces, setIdle, addMinute, answerClaim, autoPlay, cleanCode, CODE_LENGTH, forgetRoom, forgetSeat, friendNames, hostRoom, inStep, joinRoom, leaveRoom, MAX_PLAYERS, playFor, rejoinNow, removePlayer, reportShown, resumeRoom, room, roomChanged, roomMatchOver, roomPlaying, roomToLobby, savedRoom, savedSeat, shareSettings, voteRematch } from "./room.js";
 
 const app = document.getElementById("app");
 enablePortraits(document.body);
@@ -115,20 +115,29 @@ function drawLayer() {
     layer.innerHTML = `<div class="sheet small" role="dialog" aria-modal="true" aria-label="Game menu"><h2>${room.role ? "Menu" : "Paused"}</h2>${room.role ? `<p class="field-note">The game goes on for everyone else while this is open.</p>` : ""}
       <div class="sheet-buttons">${speedButton()}<button class="chip-button" data-action="faces" aria-label="Dice faces: ${diceFaces()}">Dice faces: ${diceFaces()}</button></div>${volumeSliders()}
       <button class="big-button" data-action="layer-back">Resume</button>
-      <div class="sheet-buttons"><button class="chip-button" data-action="help">How to play</button><button class="chip-button" data-action="credits">Credits</button>${room.role === "host" && room.players.length > 1 ? `<button class="chip-button" data-action="players">Players</button>` : ""}<button class="chip-button" data-action="${room.role === "guest" ? "leave-ask" : "quit"}">${room.role === "host" ? "End the game for everyone" : room.role ? "Leave game" : "Quit to main menu"}</button></div></div>`;
+      <div class="sheet-buttons"><button class="chip-button" data-action="help">How to play</button><button class="chip-button" data-action="credits">Credits</button>${room.role === "host" && room.players.length > 1 ? `<button class="chip-button" data-action="players">Players</button><button class="chip-button" data-action="idle-limit">Time to answer: ${idleWords(idleChoice())}</button>` : ""}${room.role === "host" && (room.moved || room.canPass) && inMatch ? `<button class="chip-button" data-action="host-leave-ask">Leave game</button>` : ""}${room.role === "host" && room.moved && inMatch ? "" : `<button class="chip-button" data-action="${room.role === "guest" ? "leave-ask" : room.role === "host" ? "end-ask" : "quit"}">${room.role === "host" ? "End game" : room.role ? "Leave game" : "Quit to main menu"}</button>`}</div></div>`;
   } else if (kind === "players") {
     // The host can take someone out of the game. They cannot come back with this code.
     layer.innerHTML = `<div class="sheet small" role="dialog" aria-modal="true" aria-label="Players"><h2>Players</h2>
-      <ul class="player-list">${room.players.map((player, seat) => `<li><i style="background:${PLAYER_COLORS[seat]}"></i><strong>${esc(player.name)}</strong>${seat === 0 ? "<small>host, you</small>" : player.gone ? "<small>no longer playing</small>" : `<small>${player.online ? (player.auto ? "auto-play" : "") : "not connected"}</small><button class="chip-button" data-action="remove-ask" data-seat="${seat}">Remove</button>`}</li>`).join("")}</ul>
+      <ul class="player-list">${room.players.map((player, seat) => `<li><i style="background:${PLAYER_COLORS[seat]}"></i><strong>${esc(player.name)}</strong>${player.host ? "<small>host, you</small>" : player.gone ? "<small>no longer playing</small>" : `<small>${player.online ? (player.auto ? "auto-play" : "") : "not connected"}</small><button class="chip-button" data-action="remove-ask" data-seat="${seat}">Remove</button>`}</li>`).join("")}</ul>
       ${back}</div>`;
   } else if (kind.startsWith("remove:")) {
     const name = room.players[Number(kind.slice(7))]?.name ?? "this player";
     layer.innerHTML = `<div class="sheet small" role="alertdialog" aria-modal="true" aria-label="Remove ${esc(name)}"><h2>Remove ${esc(name)}?</h2>
       <p>${esc(name)} is taken out of this game and cannot come back with this code. Everyone is told. ${room.phase === "playing" ? "You then choose whether the game plays their racers or ends." : ""}</p>
       <div class="sheet-buttons"><button class="chip-button" data-action="layer-back">Keep ${esc(name)}</button><button class="big-button" data-action="remove-yes" data-seat="${Number(kind.slice(7))}">Remove</button></div></div>`;
+  } else if (kind === "end") {
+    layer.innerHTML = `<div class="sheet small" role="alertdialog" aria-modal="true" aria-label="End game"><h2>End the game for everyone?</h2>
+      <p>The scores so far will be shown, and everyone goes back to the lobby.</p>
+      <div class="sheet-buttons"><button class="chip-button" data-action="layer-back">Keep playing</button><button class="big-button" data-action="end-yes">End game</button></div></div>`;
+  } else if (kind === "host-leave") {
+    // A host who leaves does not end the game: it moves to another player's device.
+    layer.innerHTML = `<div class="sheet small" role="alertdialog" aria-modal="true" aria-label="Leave game"><h2>Leave game?</h2>
+      <p>${room.canPass ? "The game moves to another player's device and goes on without you. The game plays your racers, and everyone is told." : "Nobody else's device is ready to run the game right now, so everyone waits for you to come back. The game is saved on this device."}</p>
+      <div class="sheet-buttons"><button class="chip-button" data-action="layer-back">Stay</button><button class="big-button" data-action="host-leave-yes"${state.busy === "passing" ? " disabled" : ""}>${state.busy === "passing" ? "Leaving…" : "Leave game"}</button></div></div>`;
   } else if (kind === "leave") {
     layer.innerHTML = `<div class="sheet small" role="alertdialog" aria-modal="true" aria-label="Leave game"><h2>Leave game?</h2>
-      <p>Everyone is told that you left. ${esc(room.players[0]?.name ?? "The host")} then chooses whether the game plays your racers or ends.</p>
+      <p>Everyone is told that you left. ${esc(room.players.find((player) => player.host)?.name ?? "The host")} then chooses whether the game plays your racers or ends.</p>
       <div class="sheet-buttons"><button class="chip-button" data-action="layer-back">Stay</button><button class="big-button" data-action="quit">Leave game</button></div></div>`;
   } else if (kind.startsWith("card:") || kind.startsWith("space:")) {
     layer.innerHTML = inspectHtml(kind, back);
@@ -361,7 +370,7 @@ function renderMenu() {
       ${setupFields()}
       <button class="big-button" data-action="start">${lettered("Play")}</button>
       </div>
-      ${rejoinRow()}
+      ${resumeRow()}${rejoinRow()}
       <div class="friends-row"><span>Play with friends, each on their own device</span>
         <div class="stepper"><button data-action="host"${state.busy ? " disabled" : ""}>${state.busy === "host" ? "Opening a room…" : "Host a game"}</button><button data-action="join">Join with a code</button></div></div>
       <div class="menu-row"><button class="chip-button" data-action="help">How to play</button><button class="chip-button" data-action="gallery">Meet the racers</button>${speedButton()}<button class="chip-button" data-action="credits">Credits</button></div>${volumeSliders()}
@@ -675,7 +684,7 @@ function finalMarkup(view) {
       <tbody>${ranked.map((player) => `<tr class="${winners.includes(player) ? "winner" : ""}"><th><i style="background:${PLAYER_COLORS[player.id]}"></i>${esc(player.name)}${isMe(player) ? " (you)" : ""}${shared && winners.includes(player) ? ' <b class="winner-tag">Winner</b>' : ""}</th>${view.history.map((race) => cell(player, race)).join("")}<td class="total">${player.score}</td></tr>`).join("")}</tbody></table>
     <p class="hint">Bonus points come from star spaces and racer powers.</p>
     ${room.role ? `<div class="rematch" id="rematch">${rematchMarkup()}</div>` : ""}
-    <div class="menu-row">${room.role === "guest" ? `<p class="status">Only ${esc(room.players[0]?.name ?? "the host")} can start the rematch.</p><button class="chip-button" data-action="menu">Leave</button>`
+    <div class="menu-row">${room.role === "guest" ? `<p class="status">Only ${esc(room.players.find((player) => player.host)?.name ?? "the host")} can start the rematch.</p><button class="chip-button" data-action="menu">Leave</button>`
       : `<button class="big-button" data-action="again">${room.role ? "Rematch" : lettered("Play again")}</button><button class="chip-button" data-action="menu">${room.role ? "Close the room" : lettered("Main menu")}</button>`}</div></section></main>`;
 }
 
@@ -1505,7 +1514,8 @@ async function sync() {
   } catch (error) {
     if (state.view !== asked) return;
     // A friend's device keeps trying while the room is open: it reconnects by itself, and says so if it gives up.
-    if (room.role === "guest") { state.timer = setTimeout(sync, 1000); return; }
+    // The same goes for a request that was on its way when the game moved to another device.
+    if (room.role === "guest" || error.offline) { state.timer = setTimeout(sync, 1000); return; }
     state.error = error.message;
     state.view = null;
     if (room.role) leaveRoom();
@@ -1514,6 +1524,7 @@ async function sync() {
   // Racers can change hands mid-race. The screen follows the trades it has shown so far, not the ones still to come.
   if (state.lineup?.race === view.race.number && view.status !== "select") view.lineup = state.lineup.seats;
   state.view = view;
+  if (room.role === "host") roomBetweenRaces(view.status === "select");
   if (room.role) queueMicrotask(markAuto);
   if (view.status === "error") { state.error = `The game hit a problem: ${view.error}`; state.view = null; if (room.role) leaveRoom(); return renderMenu(); }
   if (view.status === "finished") return renderFinal(view);
@@ -1557,6 +1568,7 @@ async function act(type, value) {
   for (const button of buttons) button.disabled = true;
   try {
     await api(`/api/match/${state.view.id}/act`, { body: { type, value } });
+    if (room.role === "host") roomChanged();
     if (type !== "select" && type !== "draft") say(`<p class="status">…</p>`);
   } catch (error) {
     addLog(error.message);
@@ -1589,7 +1601,33 @@ async function startMatch() {
 }
 
 // --- playing with friends: the lobby, joining by code, and what the room tells this screen -----------
-const matchChoices = () => ({ opponents: state.opponents, draft: state.draft, racers: state.racers, tracks: state.tracks, rounds: state.rounds });
+const matchChoices = () => ({ opponents: state.opponents, draft: state.draft, racers: state.racers, tracks: state.tracks, rounds: state.rounds, idle: idleChoice() });
+
+// How long someone whose game is open may sit on their turn before the game asks "Still there?" and then
+// plays for them. The host picks it; 0 is no limit.
+const IDLE_CHOICES = [1, 2, 5, 0];
+const idleChoice = () => { const kept = Number(store.get("rollandtroll-idle", "2")); return IDLE_CHOICES.includes(kept) ? kept : 2; };
+const idleWords = (minutes) => (minutes ? `${minutes} min` : "No limit");
+const STILL_MS = 15000;
+function idleLimit() {
+  const test = ["localhost", "127.0.0.1"].includes(location.hostname) && Number(store.get("rollandtroll-test-idle", "0"));
+  return test || (room.settings?.idle ?? 2) * 60000;
+}
+/** Runs every second while a friends match is open: has this device's player sat on their turn too long? */
+function idleWatch() {
+  if (!room.role || !state.call || state.idleOut || !idleLimit() || room.pause || room.link === "lost") { if (state.still && !state.idleOut) { state.still = null; renderNotice(); } return; }
+  const now = Date.now();
+  if (!state.still && now - state.call.at > idleLimit()) { state.still = { until: now + STILL_MS }; sounds.card(); renderNotice(); }
+  else if (state.still && now > state.still.until) { state.still = null; state.idleOut = true; setIdle(true); renderNotice(); }
+}
+setInterval(idleWatch, 1000);
+/** Any tap or key shows that the player is there. */
+function stirred() {
+  if (state.call && !state.idleOut) { state.call.at = Date.now(); state.call.stirred = true; }
+  if (state.still) { state.still = null; renderNotice(); }
+}
+addEventListener("pointerdown", stirred, true);
+addEventListener("keydown", stirred, true);
 const inviteLink = () => `${location.origin}${location.pathname}?join=${room.code}`;
 
 function toast(text) {
@@ -1636,6 +1674,8 @@ function renderLobby() {
         ${Array.from({ length: cpus }, (_, n) => `<li class="cpu"><i style="background:${PLAYER_COLORS[people.length + n]}"></i><strong>Computer player</strong></li>`).join("")}
         ${people.length + cpus < MAX_PLAYERS ? `<li class="open"><i></i><strong>Waiting for friends…</strong></li>` : ""}</ol>
       ${hosting ? `<div class="lobby-fields">${setupFields(people.length)}</div>
+        <div class="friends-row idle-row"><span>Time to answer<small class="field-note"> After that the game asks "Still there?" and then plays for that player until they are back.</small></span>
+          <div class="stepper"><button data-action="idle-limit" aria-label="Time to answer: ${idleWords(idleChoice())}. Change">${idleWords(idleChoice())}</button></div></div>
         <button class="big-button" data-action="start">${people.length > 1 ? "Start the game" : "Start without friends"}</button>
         <p class="field-note lobby-warning">The game runs on this device. Keep this page open and the screen on: if you close it, the game ends for everyone.</p>`
       : `<p class="lobby-how">${esc(setNames[choices.racers])} racers on ${esc(trackNames[choices.tracks])}. ${choices.draft ? "You draft your racers." : "Racers are dealt."}</p>
@@ -1643,6 +1683,35 @@ function renderLobby() {
       ${state.error ? `<p class="error" role="alert">${esc(state.error)}</p>` : ""}
       <div class="menu-row"><button class="chip-button" data-action="help">How to play</button><button class="chip-button" data-action="menu">${hosting ? "Close the room" : "Leave"}</button></div>
     </section></main>`;
+}
+
+/** This device was hosting a game when its page closed: the way to open it again, on the menu. */
+function resumeRow() {
+  const kept = room.role ? null : savedRoom();
+  if (!kept) return "";
+  return `<div class="friends-row rejoin-row resume-row"><span>You were hosting game <b>${esc(kept.code)}</b>${kept.playing ? ". The match is saved on this device" : ""}</span>
+    <div class="stepper"><button data-action="resume-hosted"${state.busy ? " disabled" : ""}>${state.busy === "resume" ? "Opening the game…" : "Resume game"}</button><button data-action="forget-room">Forget it</button></div></div>`;
+}
+
+/** Open the room this device was hosting again, with its match where it stopped. */
+async function resumeHosted() {
+  if (state.busy) return;
+  state.error = ""; state.busy = "resume";
+  renderMenu();
+  try {
+    await resumeRoom(onRoom);
+    state.busy = "";
+    if (room.role === "guest") state.backNote = true;   // another device carried the game on meanwhile
+    if (room.phase === "playing") {
+      dropMatch();
+      state.view = { id: room.matchId };
+      state.played = 0; state.shown = []; state.log = []; state.screen = "";
+      sync();
+    } else renderLobby();
+  } catch (error) {
+    state.busy = ""; state.error = error.message;
+    renderMenu();
+  }
 }
 
 /** This device still has a seat in a friends game: the way back in, on the menu. */
@@ -1659,12 +1728,77 @@ const AUTO_NOTE = (who, they) => `Auto-play rolls for ${who} and turns down ${th
 
 function noticeMarkup() {
   const hostName = room.players.find((player) => player.host)?.name ?? "the host";
+  if (state.closed && !room.role) {
+    const removed = /removed you/.test(state.closed);
+    return { key: "closed", html: `<h2>${removed ? "You were removed" : /ended the game/.test(state.closed) ? "The game is over" : /rejoin|seat/.test(state.closed) ? "Could not rejoin" : "The game is closed"}</h2>
+      <p>${esc(state.closed)}</p>
+      <div class="notice-buttons"><button class="big-button" data-action="closed-ok">Main menu</button></div>` };
+  }
+  if (state.ended && room.role) {
+    const ended = state.ended;
+    return { key: "ended", html: `<h2>The game was ended</h2><p>${esc(ended.by)} ended the game for everyone.</p>
+      ${ended.scores.length ? `<p><b>Scores so far</b></p><ul class="votes">${ended.scores.map((entry) => `<li><strong>${esc(entry.name)}</strong> <span>${entry.score}</span></li>`).join("")}</ul>` : ""}
+      <div class="notice-buttons"><button class="big-button" data-action="ended-ok">OK</button></div>` };
+  }
+  if (state.idleOut && room.role) {
+    return { key: "idle-out", html: `<h2>The game is playing for you</h2><p>You did not answer in time, so the game rolls for you and turns down your optional powers. Nobody had to wait.</p>
+      <div class="notice-buttons"><button class="big-button" data-action="idle-back">I'm back</button></div>` };
+  }
+  if (state.still && room.role) {
+    const left = Math.max(0, Math.ceil((state.still.until - Date.now()) / 1000));
+    return { key: "still", count: left, html: `<h2>Still there?</h2><p>It is your turn, and everyone is waiting.</p>
+      <p class="notice-count" role="timer">The game starts playing for you <span class="together">in <b>${left}</b> s</span></p>
+      <div class="notice-buttons"><button class="big-button" data-action="still-here">I'm here</button></div>` };
+  }
   if (state.welcome) {
     const { code, name } = state.welcome;
     return { key: `welcome-${state.busy}`, html: `<h2>Welcome back, ${esc(name)}</h2>
       <p>This device has your seat in game <b>${esc(code)}</b>. If the game has been playing for you, you take over again as soon as you are in.</p>
       ${state.error ? `<p class="error" role="alert">${esc(state.error)}</p>` : ""}
       <div class="notice-buttons"><button class="big-button" data-action="rejoin-saved"${state.busy ? " disabled" : ""}>${state.busy ? "Rejoining…" : "Rejoin"}</button><button class="chip-button" data-action="welcome-no">Not now</button></div>` };
+  }
+  if (state.waitOver) {
+    const over = state.waitOver;
+    return { key: "wait-over", html: `<h2>The game is over</h2>
+      <p>${esc(over.host)} was hosting and did not come back in time.</p>
+      ${over.scores.length ? `<p><b>Scores so far</b></p><ul class="votes">${over.scores.map((entry) => `<li><strong>${esc(entry.name)}</strong> <span>${entry.score}</span></li>`).join("")}</ul>` : ""}
+      <p class="notice-small">The match is saved on ${esc(over.host)}'s device. If they open the game again, you can rejoin from the main menu.</p>
+      <div class="notice-buttons"><button class="big-button" data-action="wait-ok">Main menu</button></div>` };
+  }
+  if (room.role === "guest" && room.link === "lost" && room.wait) {
+    // The host is the one who is gone. Everyone still here waits on one shared clock.
+    const wait = room.wait;
+    const left = Math.max(0, Math.ceil((wait.until - Date.now()) / 1000));
+    const clock = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
+    const told = [
+      ...wait.adds.map((name) => `${name} added a minute.`),
+      ...wait.gone.map((name) => `${name} left the game.`),
+      ...wait.dropped.map((name) => `${name} dropped out.`),
+    ];
+    if (wait.moving) {
+      return { key: "wait-moving", html: `<h2>${esc(hostName)} lost the connection</h2>
+        <p>The game is moving to another player's device. One moment…</p>
+        <div class="notice-buttons"><button class="chip-button" data-action="quit">Leave game</button></div>` };
+    }
+    return { key: `wait-${told.join("|")}`, count: clock, html: `<h2>${esc(hostName)} lost the connection</h2>
+      <p>${esc(hostName)} is hosting, so the game waits. It is saved on ${esc(hostName)}'s device and goes on when they open the game again.</p>
+      <p class="notice-count" role="timer">The game ends in <b>${clock}</b></p>
+      <div class="notice-buttons"><button class="big-button" data-action="add-minute">Add a minute</button><button class="chip-button" data-action="quit">Leave game</button></div>
+      <p class="notice-small" role="status">${told.map(esc).join("<br>")}</p>` };
+  }
+  if (state.backNote && room.role === "guest" && room.link !== "lost") {
+    return { key: "back-note", html: `<h2>You're back</h2>
+      <p>${esc(hostName)}'s device is running the game now. You have your seat back, and the game moves back to your device between races.</p>
+      <div class="notice-buttons"><button class="big-button" data-action="back-ok">OK</button></div>` };
+  }
+  if (state.absent && room.role) {
+    const who = list(state.absent);
+    const head = state.movedTo ? (room.role === "host" ? "You are hosting now" : `${esc(hostName)} is hosting now`) : room.role === "host" ? "You are back" : `${esc(hostName)} is back`;
+    const what = state.movedTo ? `The game moved to ${room.role === "host" ? "your" : `${esc(hostName)}'s`} device, and ${esc(who)} did not reconnect.` : `${esc(who)} did not come back while the host was away.`;
+    return { key: `absent-${who}`, html: `<h2>${head}</h2>
+      <p>${what} The game plays for ${state.absent.length > 1 ? "them" : esc(who)} from now on.</p>
+      <p class="notice-small">${state.absent.length > 1 ? "They" : esc(who)} can still rejoin with the code <b>${esc(room.code)}</b> and take over again.</p>
+      <div class="notice-buttons"><button class="big-button" data-action="absent-ok">OK</button></div>` };
   }
   if (room.role === "guest" && room.link === "lost") {
     const long = Date.now() - room.lostAt > 60000;
@@ -1682,6 +1816,11 @@ function noticeMarkup() {
   }
   if (room.role && room.pause && state.view && state.view.status !== "finished") {
     const people = room.pause.people;
+    if (people.some((person) => person.why === "returning")) {
+      // The host has just come back and friends' devices are finding the room again.
+      const names = list(people.filter((person) => person.why === "returning").map((person) => person.name));
+      return { key: `returning-${names}`, html: `<h2>Game paused</h2><p>${room.role === "host" ? "The game is open again." : `${esc(hostName)} is back.`} Waiting a moment for ${esc(names)} to reconnect…</p>` };
+    }
     const said = { lost: (name) => `${name} lost the connection.`, away: (name) => `${name} stepped away from the game.`, left: (name) => `${name} left the game.`, removed: (name) => `${hostName} removed ${name} from the game.` };
     const lines = people.map((person) => `<p>${esc(said[person.why](person.name))}</p>`).join("");
     const out = people.filter((person) => person.why === "left" || person.why === "removed").map((person) => person.name);
@@ -1690,19 +1829,28 @@ function noticeMarkup() {
     const left = Math.ceil((room.pause.until - Date.now()) / 1000);
     const back = waited.every((person) => person.why === "away") ? `The game goes on by itself when ${who} ${waited.length > 1 ? "are" : "is"} back on the page.` : `The game goes on when ${who} ${waited.length > 1 ? "rejoin" : "rejoins"}.`;
     let foot;
+    if (state.endAsk && room.role === "host") {
+      return { key: "end-ask", html: `<h2>End the game for everyone?</h2><p>The scores so far will be shown, and everyone goes back to the lobby.</p>
+        <div class="notice-buttons"><button class="chip-button" data-action="end-no">Keep playing</button><button class="big-button" data-action="end-yes">End game</button></div>` };
+    }
+    if (room.role === "host" && room.alone) {
+      // Everyone went quiet at once, or the connection service is out of reach: it is this device that is offline.
+      return { key: "alone", html: `<h2>You lost the connection</h2><p>Your friends are waiting for you. The game goes on by itself when your connection is back.</p>
+        <p class="notice-small">If it does not come back, check your internet connection. Your friends keep their seats.</p>` };
+    }
     if (out.length) {
       // Someone is out for good: the host says how the game goes on, with no wait.
       foot = room.role === "host"
-        ? `<div class="notice-buttons"><button class="big-button" data-action="auto-play">Continue</button><button class="chip-button" data-action="end-game">End game</button></div><p class="notice-small">Continue: the game rolls for ${esc(list(out))} and turns down their optional powers for the rest of this game. End game: everyone goes back to the lobby.</p>`
+        ? `<div class="notice-buttons"><button class="big-button" data-action="auto-play">Continue</button>${room.moved ? "" : `<button class="chip-button" data-action="end-game">End game</button>`}</div><p class="notice-small">Continue: the game rolls for ${esc(list(out))} and turns down their optional powers for the rest of this game.${room.moved ? "" : " End game: everyone goes back to the lobby."}</p>`
         : `<p class="notice-count">Waiting for ${esc(hostName)} to continue or end the game.</p>`;
     } else if (left > 0) {
-      foot = `<p>${esc(back)}</p><p class="notice-count" role="timer">${room.role === "host" ? "You can turn on auto-play" : `${esc(hostName)} can turn on auto-play`} in <b>${left}</b> s</p>`;
+      foot = `<p>${esc(back)}</p><p class="notice-count" role="timer">${room.role === "host" ? "You can turn on auto-play" : `${esc(hostName)} can turn on auto-play`} <span class="together">in <b>${left}</b> s</span></p>`;
     } else if (room.role === "host") {
       foot = `<p>${esc(back)}</p><div class="notice-buttons"><button class="big-button" data-action="auto-play">Auto-play</button></div><p class="notice-small">${esc(AUTO_NOTE(who, "their"))} Or keep waiting.</p>`;
     } else {
       foot = `<p>${esc(back)}</p><p class="notice-count">Waiting for ${esc(who)}, or for ${esc(hostName)} to turn on auto-play.</p><p class="notice-small">${esc(AUTO_NOTE(who, "their"))}</p>`;
     }
-    return { key: `pause-${people.map((person) => person.name + person.why).join("|")}-${Math.min(left, 0)}`, count: left, html: `<h2>Game paused</h2>${lines}${foot}` };
+    return { key: `pause-${people.map((person) => person.name + person.why).join("|")}-${left > 0}`, count: Math.max(left, 0), html: `<h2>Game paused</h2>${lines}${foot}` };
   }
   return null;
 }
@@ -1728,7 +1876,7 @@ function renderNotice() {
     layer.firstElementChild.innerHTML = made.html;
     layer.querySelector("h2").id = "notice-title";
     layer.querySelector("button")?.focus();
-  } else if (made.count > 0) {
+  } else if (made.count) {
     const count = layer.querySelector(".notice-count b");
     if (count && count.textContent !== String(made.count)) count.textContent = made.count;
   }
@@ -1763,6 +1911,20 @@ function renderJoin() {
 /** The room changed: someone joined or left, the host started or ended a match, or the connection dropped. */
 function onRoom(event) {
   if (event.note) toast(event.note);
+  const hosting = room.players.find((player) => player.host)?.name;
+  if (hosting) state.hostWas = hosting;
+  if (event.absent) { state.absent = event.absent; state.movedTo = event.moved ?? null; }
+  if (event.found) state.backNote = true;
+  if (event.waitOver) {
+    // Nobody waits for the host any longer. The table is cleared; the scores so far are shown once.
+    const players = state.view?.players ?? [];
+    state.waitOver = { host: state.hostWas ?? players[0]?.name ?? "The host", scores: players.filter((player) => player.score != null).map((player) => ({ name: player.name, score: player.score })).sort((a, b) => b.score - a.score) };
+    dropMatch();
+    state.error = "";
+    renderMenu();
+    return renderNotice();
+  }
+  if (!room.role) { state.backNote = false; state.absent = null; state.ended = null; state.endAsk = false; state.still = null; state.idleOut = false; }
   if (room.link !== "lost") state.rejoining = 0;
   renderNotice();
   markAuto();
@@ -1773,8 +1935,11 @@ function onRoom(event) {
     // The room is gone: the host ended it, or the connection could not be brought back.
     toast.sticky = false; toast("");
     dropMatch();
-    state.error = room.notice;
-    return renderMenu();
+    // Why the game is gone is said in the same box as every other message, not in a line under the menu.
+    state.error = "";
+    state.closed = room.notice || null;
+    renderMenu();
+    return renderNotice();
   }
   if (room.role === "guest") {
     if (room.phase === "playing" && state.view?.id !== room.matchId) {
@@ -1783,7 +1948,8 @@ function onRoom(event) {
       state.played = 0; state.shown = []; state.log = []; state.screen = "";
       return sync();
     }
-    if (room.phase === "lobby" && state.view) dropMatch();
+    // Only what the host has said counts: a device that is still finding its way to the host knows nothing yet.
+    if (room.phase === "lobby" && state.view && room.seated) { scoresSoFar(room.players.find((player) => player.host)?.name ?? "The host"); dropMatch(); }
   }
   if (room.phase === "lobby" && !state.view && ["lobby", "join", "menu", "final", ""].includes(state.screen)) renderLobby();
 }
@@ -1845,13 +2011,34 @@ async function rejoinSaved() {
     state.busy = ""; state.welcome = null;
     // The game is over or its host is gone, or the seat went to another device: nothing to come back to.
     if (!error.seats) forgetSeat();
-    state.error = error.seats ? "This device no longer holds that seat. Join with the code to ask the host for it." : `Could not rejoin game ${kept.code}. ${error.message}`;
-    renderNotice();
+    state.error = "";
+    state.closed = error.seats ? "This device no longer holds that seat. Join with the code to ask the host for it." : `Could not rejoin game ${kept.code}. ${error.message}`;
     renderMenu();
+    renderNotice();
   }
 }
 document.addEventListener("submit", (event) => { event.preventDefault(); if (event.target.id === "join-form" && !state.busy) enterRoom(); });
 document.addEventListener("input", (event) => { if (event.target.id === "code") event.target.value = cleanCode(event.target.value); });
+
+/** The host leaves a running game. It moves to another device if one is ready; otherwise everyone waits. */
+async function hostLeaves() {
+  if (state.busy) return;
+  state.busy = "passing";
+  drawLayer();
+  const passedOn = await passOn(true);
+  state.busy = "";
+  if (!passedOn && !room.moved) { drawLayer(); return toast("The game could not be moved right now. Try again in a moment."); }
+  if (!passedOn) leaveRoom(true);   // a guest host with nobody to take over: the game waits on this device
+  skipReveal = null;
+  document.querySelector(".rainbow-wipe")?.remove();
+  closeLayer(true);
+  clearTimeout(state.timer);
+  callOver();
+  toast.sticky = false; toast("");
+  state.view = null; state.playing = false; state.error = "";
+  renderNotice();
+  renderMenu();
+}
 
 function quit() {
   skipReveal = null;
@@ -1871,7 +2058,17 @@ function quit() {
 }
 
 /** The host goes from the final scores back to the lobby, and everyone follows. */
+/** A match that stops before its end: what the scores were, shown once on every screen. */
+function scoresSoFar(by) {
+  const view = state.view;
+  if (!view?.players || view.status === "finished") return;
+  state.ended = { by, scores: view.players.filter((player) => player.score != null).map((player) => ({ name: player.name, score: player.score })).sort((a, b) => b.score - a.score) };
+  queueMicrotask(renderNotice);
+}
+
 function backToLobby() {
+  scoresSoFar("You");
+  state.endAsk = false;
   if (state.view) api(`/api/match/${state.view.id}`, { method: "DELETE" }).catch(() => {});
   dropMatch();
   roomToLobby();
@@ -1957,7 +2154,27 @@ document.addEventListener("click", (event) => {
   else if (action === "play-for") { target.disabled = true; playFor(Number(target.dataset.seat)); }
   else if (action === "host") openRoom();
   else if (action === "auto-play") autoPlay();
-  else if (action === "end-game") backToLobby();
+  else if (action === "add-minute") { addMinute(); renderNotice(); }
+  else if (action === "wait-ok") { state.waitOver = null; renderNotice(); renderMenu(); }
+  else if (action === "resume-hosted") resumeHosted();
+  else if (action === "forget-room") { forgetRoom(); renderMenu(); }
+  else if (action === "absent-ok") { state.absent = null; renderNotice(); }
+  else if (action === "end-game") { state.endAsk = true; renderNotice(); }
+  else if (action === "end-no") { state.endAsk = false; renderNotice(); }
+  else if (action === "end-ask") openLayer("end");
+  else if (action === "back-ok") { state.backNote = false; renderNotice(); }
+  else if (action === "host-leave-ask") openLayer("host-leave");
+  else if (action === "host-leave-yes") hostLeaves();
+  else if (action === "still-here") stirred();
+  else if (action === "idle-back") { state.idleOut = false; if (state.call) state.call.at = Date.now(); setIdle(false); renderNotice(); }
+  else if (action === "idle-limit") {
+    const next = IDLE_CHOICES[(IDLE_CHOICES.indexOf(idleChoice()) + 1) % IDLE_CHOICES.length];
+    store.set("rollandtroll-idle", String(next));
+    shareSettings(matchChoices());
+    if (layerStack.length) drawLayer(); else renderLobby();
+  }
+  else if (action === "end-yes") { state.endAsk = false; closeLayer(true); backToLobby(); }
+  else if (action === "ended-ok") { state.ended = null; renderNotice(); }
   else if (action === "players") openLayer("players");
   else if (action === "leave-ask") openLayer("leave");
   else if (action === "remove-ask") openLayer(`remove:${target.dataset.seat}`);
@@ -1966,6 +2183,7 @@ document.addEventListener("click", (event) => {
   else if (action === "rejoin") { state.rejoining = Date.now(); rejoinNow(); renderNotice(); }
   else if (action === "rejoin-saved") rejoinSaved();
   else if (action === "forget-seat") { forgetSeat(); renderMenu(); }
+  else if (action === "closed-ok") { state.closed = null; renderNotice(); }
   else if (action === "welcome-no") { state.welcome = null; renderNotice(); }
   else if (action === "claim-yes" || action === "claim-no") { answerClaim(Number(target.dataset.seat), action === "claim-yes"); renderNotice(); }
   else if (action === "who") enterRoom(Number(target.dataset.seat));

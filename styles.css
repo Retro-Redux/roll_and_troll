@@ -915,6 +915,9 @@ button.onstage-art:hover, button.onstage-art:focus-visible { rotate: 1deg; scale
 .status.waiting.aimed { padding: 8px 14px; border: 3px solid var(--ink); border-radius: 14px; background: var(--yellow); }
 .your-call { display: inline-block; margin-bottom: 4px; padding: 2px 12px; border-radius: 999px; background: var(--pink); color: #fff; }
 #prompt.nudge { animation: nudge 1s ease-in-out 3; }
+/* The reminder stays with the question until it is answered. */
+#prompt.nudge { outline: 4px solid var(--pink); outline-offset: 2px; }
+#prompt.nudge::before { content: "Everyone is waiting for you."; display: block; flex: 1 0 100%; margin-bottom: 6px; color: var(--pink); font-family: var(--display); font-size: 1.05rem; text-align: center; }
 @keyframes nudge { 0%, 100% { box-shadow: 0 0 0 0 #ff3d7f00; } 50% { box-shadow: 0 0 0 10px #ff3d7f88; } }
 @media (prefers-reduced-motion: reduce) { #prompt.nudge { animation: none; outline: 4px solid var(--pink); } }
 
@@ -926,6 +929,8 @@ button.onstage-art:hover, button.onstage-art:focus-visible { rotate: 1deg; scale
 .notice .notice-small { font-size: .9rem; font-weight: 600; opacity: .85; }
 .notice .notice-small:empty { display: none; }
 .notice .notice-count { font-size: 1.15rem; font-weight: 800; }
+/* The number and its unit never part: "12 s" moves to the next line as one piece. */
+.notice .notice-count .together { white-space: nowrap; }
 .notice .notice-count b { display: inline-block; min-width: 1.2em; font-family: var(--display); font-size: 1.5em; font-variant-numeric: tabular-nums; }
 .notice-buttons { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; align-items: center; margin: 4px 0 12px; }
 .rejoin-row { border-color: var(--pink); }
@@ -987,3 +992,6 @@ button.onstage-art:hover, button.onstage-art:focus-visible { rotate: 1deg; scale
   .credits-side picture { position: absolute; top: 49px; right: 14px; bottom: 10px; width: 52%; }
   .credits-painted { width: 100%; height: 100%; object-fit: contain; object-position: right top; border-radius: 0; }
 }
+
+/* Lobby: the time a player may sit on their turn. */
+.idle-row small { display: block; font-weight: 600; }
