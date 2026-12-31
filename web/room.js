@@ -101,8 +101,18 @@ function missing() {
   return seats.filter((seat, index) => index && away(seat) && !seat.auto && (seat.left || seat.kicked || now - seat.since >= BLIP_MS));
 }
 
+/** Is it the host's own connection that is gone? Every friend went quiet at the same moment, or the
+ * connection service cannot be reached. One friend dropping alone says nothing about the host. */
+function alone() {
+  const friends = seats.filter((seat, index) => index && !seat.kicked && !seat.left && !seat.auto);
+  if (!friends.length || friends.some((seat) => seat.online)) return false;
+  if (peer?.disconnected || navigator.onLine === false) return true;
+  const times = friends.map((seat) => seat.since ?? 0);
+  return friends.length > 1 && Math.max(...times) - Math.min(...times) < 4000;
+}
+
 function publish() {
-  room.players = seats.map((seat, index) => ({ name: seat.name, online: index === 0 || (seat.online && !seat.kicked), host: index === 0, auto: Boolean(index && seat.auto), vote: seat.vote ?? null, gone: Boolean(seat.kicked || seat.left) }));
+  room.players = seats.map((seat, index) => ({ name: seat.name, online: index === 0 || (seat.online && !seat.kicked), host: index === 0, auto: Boolean((index || seat.idle) && seat.auto), vote: seat.vote ?? null, gone: Boolean(seat.kicked || seat.left) }));
   const gone = missing();
   missingKey = gone.map((seat) => seats.indexOf(seat)).join();
   // The host decides at once about someone who left or was removed. For the others there is a wait first.
@@ -111,6 +121,7 @@ function publish() {
   const left = waited.length ? Math.max(0, pauseLength() - (Date.now() - Math.max(...waited.map((seat) => seat.since)) - BLIP_MS)) : 0;
   const pause = gone.length ? { people: gone.map((seat) => ({ name: seat.name, why: why(seat) })), left } : null;
   room.pause = pause && { people: pause.people, until: Date.now() + left };
+  room.alone = alone();
   seats.forEach((seat, index) => {
     if (index) send(seat.conn, { t: "room", code: room.code, phase: room.phase, players: room.players, settings: room.settings, you: index, matchId: room.matchId, pause });
   });
@@ -159,6 +170,7 @@ async function serve(conn, message) {
   if (message.t === "leave") return drop(seat, true);
   if (message.t === "away") return drop(seat);   // their page closed or reloaded: they can come back
   if (message.t === "vote") { seat.vote = Boolean(message.yes); return publish(); }
+  if (message.t === "idle") return idle(seat, Boolean(message.on));
   if (message.t === "hidden" && !seat.hidden) {
     // Their page is out of sight. Nothing happens for a few seconds; then the game waits for them.
     Object.assign(seat, { hidden: true, since: Date.now() });
@@ -226,7 +238,7 @@ function seatIn(seat, conn) {
     const back = seat.online === false;
     // Someone who comes back mid-race first watches what they missed. The game goes on without waiting for
     // their screen, and keeps playing for them, if it was, until they have caught up.
-    Object.assign(seat, { conn, online: true, heard: Date.now(), since: null, catching: back && room.phase === "playing", shown: 0, hidden: false, left: false });
+    Object.assign(seat, { conn, online: true, idle: false, heard: Date.now(), since: null, catching: back && room.phase === "playing", shown: 0, hidden: false, left: false });
     if (!seat.catching) seat.auto = false;
     publish();
     if (back) announce(`${seat.name} is back.`);
@@ -314,6 +326,20 @@ async function answerFor(index) {
   return true;
 }
 
+/** Someone sat on their turn past the time allowed and did not answer "Still there?": the game plays for
+ * them, without pausing, until they say they are back. */
+function idle(seat, on) {
+  if (room.phase !== "playing" || Boolean(seat.idle) === on) return;
+  Object.assign(seat, { idle: on, auto: on });
+  publish();
+  announce(on ? `The game plays for ${seat.name} until they are back.` : `${seat.name} is playing again.`);
+}
+/** This device's own player has stopped answering, or is back. */
+export function setIdle(on) {
+  if (room.role === "host") idle(seats[0], Boolean(on));
+  else if (room.role === "guest") send(hostConn, { t: "idle", on: Boolean(on) });
+}
+
 /** The host lets the game play for everyone it is waiting for: until they are back, or for good if they left. */
 export function autoPlay() {
   const gone = missing();
@@ -344,12 +370,13 @@ async function hostTick() {
   // Silence for this long is a drop that began when they were last heard, so the short wait is already over.
   for (const seat of seats.slice(1)) if (seat.online && now - seat.heard > QUIET_MS) drop(seat, false, seat.heard);
   if (missing().map((seat) => seats.indexOf(seat)).join() !== missingKey) publish();   // a blip has become a wait
+  if (alone() !== room.alone) { room.alone = alone(); tell(); }
   if (peer?.disconnected && !peer.destroyed) peer.reconnect();   // lost the code server: get listed again so friends can rejoin
   if (room.phase !== "playing" || !room.matchId || standingIn) return;
   standingIn = true;
   try {
     for (const [index, seat] of seats.entries()) {
-      if (!index || !seat.auto || !(away(seat) || seat.catching)) continue;
+      if (!seat.auto || !(seat.idle || (index && (away(seat) || seat.catching)))) continue;
       await answerFor(index);
     }
   } catch { /* the match ended meanwhile */ } finally {
@@ -435,7 +462,7 @@ export function roomToLobby() {
   Object.assign(room, { phase: "lobby", matchId: null });
   for (const seat of seats.slice(1)) if (!seat.online) { seat.conn?.close(); }
   seats = seats.filter((seat, index) => !index || (seat.online && !seat.kicked));
-  for (const seat of seats) Object.assign(seat, { vote: null, auto: false, catching: false });
+  for (const seat of seats) Object.assign(seat, { vote: null, auto: false, catching: false, idle: false });
   publish();
 }
 

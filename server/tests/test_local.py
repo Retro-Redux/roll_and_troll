@@ -295,3 +295,28 @@ def test_a_computer_player_never_shares_a_name_with_a_person():
     names = [player.name.lower() for player in match.players]
     assert len(names) == 6 and len(set(names)) == 6
     assert [player.name for player in LocalMatch("Ann", 5, 3).players][1:] == ["Dot", "Fizz", "Moxie", "Pip", "Juno"]
+
+
+def test_a_pass_while_the_race_is_being_set_up_does_not_stop_the_match() -> None:
+    # A power can ask its question before the race exists. Turning it down is told to the others once it does.
+    for seed in (3, 11):
+        match = LocalMatch("Ann", 0, seed=seed, draft=False, friends=["Ben", "Cleo", "Dev"])
+        for _ in range(5000):
+            views = [match.view(10**6, player) for player in range(4)]
+            assert views[0]["status"] != "error", views[0].get("error")
+            if views[0]["status"] == "finished":
+                break
+            for player, view in enumerate(views):
+                pending = view.get("pending")
+                if not pending or not pending.get("mine"):
+                    continue
+                value = None
+                if pending["type"] == "decision":
+                    ids = [option["id"] for option in pending["options"]]
+                    value = "pass" if "pass" in ids else "no" if "no" in ids else ids[0]
+                elif pending["type"] == "select":
+                    value = next(card for card in view["hand"] if card not in view["players"][view["you"]]["used"])
+                match.act(pending["type"], value, player)
+                break
+        else:
+            raise AssertionError("the match did not finish")

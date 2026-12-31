@@ -43,6 +43,7 @@ h1, h2, p { margin: 0; }
 /* Top bar and pages */
 .topbar { display: flex; min-height: 58px; padding: 8px 18px; gap: 16px; align-items: center; justify-content: space-between; color: #fff; background: var(--ink); }
 .wordmark { display: flex; flex: none; font-family: var(--display); font-size: 1.25rem; color: var(--yellow); }
+.wordmark picture { display: contents; }
 .wordmark img { display: block; height: 48px; width: auto; margin: -3px 0; }
 .help-button b { display: none; }
 .race-pips { display: flex; gap: 6px; }
@@ -915,6 +916,9 @@ button.onstage-art:hover, button.onstage-art:focus-visible { rotate: 1deg; scale
 .status.waiting.aimed { padding: 8px 14px; border: 3px solid var(--ink); border-radius: 14px; background: var(--yellow); }
 .your-call { display: inline-block; margin-bottom: 4px; padding: 2px 12px; border-radius: 999px; background: var(--pink); color: #fff; }
 #prompt.nudge { animation: nudge 1s ease-in-out 3; }
+/* The reminder stays with the question until it is answered. */
+#prompt.nudge { outline: 4px solid var(--pink); outline-offset: 2px; }
+#prompt.nudge::before { content: "Everyone is waiting for you."; display: block; flex: 1 0 100%; margin-bottom: 6px; color: var(--pink); font-family: var(--display); font-size: 1.05rem; text-align: center; }
 @keyframes nudge { 0%, 100% { box-shadow: 0 0 0 0 #ff3d7f00; } 50% { box-shadow: 0 0 0 10px #ff3d7f88; } }
 @media (prefers-reduced-motion: reduce) { #prompt.nudge { animation: none; outline: 4px solid var(--pink); } }
 
@@ -926,6 +930,8 @@ button.onstage-art:hover, button.onstage-art:focus-visible { rotate: 1deg; scale
 .notice .notice-small { font-size: .9rem; font-weight: 600; opacity: .85; }
 .notice .notice-small:empty { display: none; }
 .notice .notice-count { font-size: 1.15rem; font-weight: 800; }
+/* The number and its unit never part: "12 s" moves to the next line as one piece. */
+.notice .notice-count .together { white-space: nowrap; }
 .notice .notice-count b { display: inline-block; min-width: 1.2em; font-family: var(--display); font-size: 1.5em; font-variant-numeric: tabular-nums; }
 .notice-buttons { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; align-items: center; margin: 4px 0 12px; }
 .rejoin-row { border-color: var(--pink); }
@@ -934,6 +940,7 @@ button.onstage-art:hover, button.onstage-art:focus-visible { rotate: 1deg; scale
 .music-button .off { display: none; }
 .music-button[aria-pressed="false"] svg { opacity: .55; }
 .music-button[aria-pressed="false"] .off { display: inline; }
+.music-button[aria-pressed="false"] .on { display: none; }
 @media (max-width: 420px) { .topbar { padding: 6px 8px; gap: 5px; } .topbar-actions { gap: 4px; } .topbar .chip-button { padding: 0 9px; } }
 .player-list { display: grid; gap: 8px; width: 100%; margin: 0; padding: 0; list-style: none; text-align: left; }
 .player-list li { display: flex; gap: 10px; align-items: center; font-weight: 800; }
@@ -987,3 +994,13 @@ button.onstage-art:hover, button.onstage-art:focus-visible { rotate: 1deg; scale
   .credits-side picture { position: absolute; top: 49px; right: 14px; bottom: 10px; width: 52%; }
   .credits-painted { width: 100%; height: 100%; object-fit: contain; object-position: right top; border-radius: 0; }
 }
+
+/* Lobby: the time a player may sit on their turn. */
+.idle-row small { display: block; font-weight: 600; }
+
+/* Nothing in the game is picked up by accident: text is not highlighted, pictures are not dragged, and a long
+   press on a phone opens no "save image" sheet. The boxes people type in keep working as usual. */
+/* Said for every element, not only inherited: Firefox does not hand this down the way other browsers do. */
+html, body, body *, body *::before, body *::after { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+img, svg, picture, canvas, a { -webkit-user-drag: none; user-drag: none; }
+body input, body textarea, body [contenteditable] { -webkit-user-select: text; user-select: text; }

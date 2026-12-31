@@ -7,7 +7,7 @@ import { api } from "./backend.js";
 import { banner, cameo, clearOver, clearStage, duel, duelWinner, flashPower, mountStage, onStage, showBeast, showGrid, showRacer, stageHtml, stagePaused } from "./stage.js";
 import { creditsHtml } from "./help.js";
 import { DRAFT_PICKS, HAND_SIZE, manualHtml, wireManual } from "./manual.js";
-import { answerClaim, autoPlay, cleanCode, CODE_LENGTH, forgetSeat, friendNames, hostRoom, inStep, joinRoom, leaveRoom, MAX_PLAYERS, playFor, rejoinNow, removePlayer, reportShown, room, roomMatchOver, roomPlaying, roomToLobby, savedSeat, shareSettings, voteRematch } from "./room.js";
+import { setIdle, answerClaim, autoPlay, cleanCode, CODE_LENGTH, forgetSeat, friendNames, hostRoom, inStep, joinRoom, leaveRoom, MAX_PLAYERS, playFor, rejoinNow, removePlayer, reportShown, room, roomMatchOver, roomPlaying, roomToLobby, savedSeat, shareSettings, voteRematch } from "./room.js";
 
 const app = document.getElementById("app");
 enablePortraits(document.body);
@@ -115,7 +115,7 @@ function drawLayer() {
     layer.innerHTML = `<div class="sheet small" role="dialog" aria-modal="true" aria-label="Game menu"><h2>${room.role ? "Menu" : "Paused"}</h2>${room.role ? `<p class="field-note">The game goes on for everyone else while this is open.</p>` : ""}
       <div class="sheet-buttons">${speedButton()}<button class="chip-button" data-action="faces" aria-label="Dice faces: ${diceFaces()}">Dice faces: ${diceFaces()}</button></div>${volumeSliders()}
       <button class="big-button" data-action="layer-back">Resume</button>
-      <div class="sheet-buttons"><button class="chip-button" data-action="help">How to play</button><button class="chip-button" data-action="credits">Credits</button>${room.role === "host" && room.players.length > 1 ? `<button class="chip-button" data-action="players">Players</button>` : ""}<button class="chip-button" data-action="${room.role === "guest" ? "leave-ask" : "quit"}">${room.role === "host" ? "End the game for everyone" : room.role ? "Leave game" : "Quit to main menu"}</button></div></div>`;
+      <div class="sheet-buttons"><button class="chip-button" data-action="help">How to play</button><button class="chip-button" data-action="credits">Credits</button>${room.role === "host" && room.players.length > 1 ? `<button class="chip-button" data-action="players">Players</button><button class="chip-button" data-action="idle-limit">Time to answer: ${idleWords(idleChoice())}</button>` : ""}<button class="chip-button" data-action="${room.role === "guest" ? "leave-ask" : room.role === "host" ? "end-ask" : "quit"}">${room.role === "host" ? "End game" : room.role ? "Leave game" : "Quit to main menu"}</button></div></div>`;
   } else if (kind === "players") {
     // The host can take someone out of the game. They cannot come back with this code.
     layer.innerHTML = `<div class="sheet small" role="dialog" aria-modal="true" aria-label="Players"><h2>Players</h2>
@@ -126,6 +126,10 @@ function drawLayer() {
     layer.innerHTML = `<div class="sheet small" role="alertdialog" aria-modal="true" aria-label="Remove ${esc(name)}"><h2>Remove ${esc(name)}?</h2>
       <p>${esc(name)} is taken out of this game and cannot come back with this code. Everyone is told. ${room.phase === "playing" ? "You then choose whether the game plays their racers or ends." : ""}</p>
       <div class="sheet-buttons"><button class="chip-button" data-action="layer-back">Keep ${esc(name)}</button><button class="big-button" data-action="remove-yes" data-seat="${Number(kind.slice(7))}">Remove</button></div></div>`;
+  } else if (kind === "end") {
+    layer.innerHTML = `<div class="sheet small" role="alertdialog" aria-modal="true" aria-label="End game"><h2>End the game for everyone?</h2>
+      <p>The scores so far will be shown, and everyone goes back to the lobby.</p>
+      <div class="sheet-buttons"><button class="chip-button" data-action="layer-back">Keep playing</button><button class="big-button" data-action="end-yes">End game</button></div></div>`;
   } else if (kind === "leave") {
     layer.innerHTML = `<div class="sheet small" role="alertdialog" aria-modal="true" aria-label="Leave game"><h2>Leave game?</h2>
       <p>Everyone is told that you left. ${esc(room.players[0]?.name ?? "The host")} then chooses whether the game plays your racers or ends.</p>
@@ -341,6 +345,9 @@ const LETTERING = { "Roll": ["roll", 3.63], "Main menu": ["main-menu", 7.77], "P
 const lettered = (word) => { const [file, ratio] = LETTERING[word];
   return `<span class="lettering" aria-hidden="true" style="--word: url('assets/lettering/${file}.webp'); --ratio: ${ratio}"></span><span class="spoken">${word}</span>`; };
 const BAR_LOGOS = { base: "logo-square-192.webp", second: "logo-second-spin-square-192.webp", both: "logo-full-troll-square-192.webp" };
+// Computers and tablets have room in the top bar for the wide logo; phones keep the square one.
+const BAR_WIDE_LOGOS = { base: ["logo-bar.webp", 596], second: ["logo-second-spin-bar.webp", 596], both: ["logo-full-troll-bar.webp", 596] };
+const BAR_WIDE_MEDIA = "(min-width: 601px) and (min-height: 521px)";
 const pickSet = (value) => (SET_CHOICES.includes(value) ? value : "base");
 function setCount(set) { return Object.values(state.cast).filter((racer) => set === "both" || racer.set === set).length; }
 
@@ -432,9 +439,9 @@ function scoreboard(view) {
 function topbar(view) {
   // The logo of the game being played: the first set, Second Spin, or both together.
   const set = pickSet(state.racers);
-  return `<header class="topbar"><strong class="wordmark"><img src="assets/${BAR_LOGOS[set]}" alt="${esc(SET_NAMES[set])}" width="192" height="192" /></strong>
+  return `<header class="topbar"><strong class="wordmark"><picture><source media="${BAR_WIDE_MEDIA}" srcset="assets/${BAR_WIDE_LOGOS[set][0]}" width="${BAR_WIDE_LOGOS[set][1]}" height="144" /><img src="assets/${BAR_LOGOS[set]}" alt="${esc(SET_NAMES[set])}" width="192" height="192" /></picture></strong>
     <span class="race-pips">${Array.from({ length: view.race.of }, (_, index) => `<i class="${index + 1 === view.race.number ? "now" : index + 1 < view.race.number ? "done" : ""}">${index + 1}</i>`).join("")}</span>
-    <span class="topbar-actions"><button class="chip-button music-button" data-action="music" data-icon aria-pressed="${state.music}" aria-label="Music" title="Music on or off"><svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22"><path d="M9 4.5v10.2a3.2 3.2 0 1 0 2 3V8.6l7-1.6v5.7a3.2 3.2 0 1 0 2 3V3L9 4.5z" fill="currentColor"/><path class="off" d="M4 3l16 18" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></button><button class="chip-button help-button" data-action="help" aria-label="How to play"><span>How to play</span><b aria-hidden="true">?</b></button><button class="chip-button" data-action="pause">Menu</button></span></header>`;
+    <span class="topbar-actions"><button class="chip-button music-button" data-action="mute" aria-pressed="${state.music || state.sound}" aria-label="${state.music || state.sound ? "Mute music and sound" : "Turn sound back on"}" title="Music and sound on or off"><svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22"><path d="M3 9.2h3.6L12 4.6v14.8l-5.4-4.6H3z" fill="currentColor"/><path class="on" d="M15.2 8.6a4.8 4.8 0 0 1 0 6.8M17.9 5.9a8.6 8.6 0 0 1 0 12.2" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path class="off" d="M15.5 9.2l5.6 5.6M21.1 9.2l-5.6 5.6" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button><button class="chip-button help-button" data-action="help" aria-label="How to play"><span>How to play</span><b aria-hidden="true">?</b></button><button class="chip-button" data-action="pause">Menu</button></span></header>`;
 }
 
 function renderDraft(view) {
@@ -1589,7 +1596,35 @@ async function startMatch() {
 }
 
 // --- playing with friends: the lobby, joining by code, and what the room tells this screen -----------
-const matchChoices = () => ({ opponents: state.opponents, draft: state.draft, racers: state.racers, tracks: state.tracks, rounds: state.rounds });
+const matchChoices = () => ({ opponents: state.opponents, draft: state.draft, racers: state.racers, tracks: state.tracks, rounds: state.rounds, idle: idleChoice() });
+
+// How long someone whose game is open may sit on their turn before the game asks "Still there?" and then
+// plays for them. The host picks it; 0 is no limit.
+const IDLE_CHOICES = [1, 2, 5, 0];
+const idleChoice = () => { const kept = Number(store.get("rollandtroll-idle", "2")); return IDLE_CHOICES.includes(kept) ? kept : 2; };
+const idleWords = (minutes) => (minutes ? `${minutes} min` : "No limit");
+const STILL_MS = 15000;
+function idleLimit() {
+  const test = ["localhost", "127.0.0.1"].includes(location.hostname) && Number(store.get("rollandtroll-test-idle", "0"));
+  return test || (room.settings?.idle ?? 2) * 60000;
+}
+/** Runs every second while a friends match is open: has this device's player sat on their turn too long? */
+function idleWatch() {
+  if (!room.role || !state.call || state.idleOut || !idleLimit() || room.pause || room.link === "lost") { if (state.still && !state.idleOut) { state.still = null; renderNotice(); } return; }
+  const now = Date.now();
+  if (!state.still && now - state.call.at > idleLimit()) { state.still = { until: now + STILL_MS }; sounds.card(); renderNotice(); }
+  else if (state.still && now > state.still.until) { state.still = null; state.idleOut = true; setIdle(true); renderNotice(); }
+}
+setInterval(idleWatch, 1000);
+/** Any tap or key shows that the player is there. */
+function stirred() {
+  if (state.call && !state.idleOut) { state.call.at = Date.now(); state.call.stirred = true; }
+  if (state.still) { state.still = null; renderNotice(); }
+}
+// Pictures and links are not dragged out of the game (Firefox needs this said in script).
+addEventListener("dragstart", (event) => { if (!event.target.closest?.("input, textarea")) event.preventDefault(); });
+addEventListener("pointerdown", stirred, true);
+addEventListener("keydown", stirred, true);
 const inviteLink = () => `${location.origin}${location.pathname}?join=${room.code}`;
 
 function toast(text) {
@@ -1636,6 +1671,8 @@ function renderLobby() {
         ${Array.from({ length: cpus }, (_, n) => `<li class="cpu"><i style="background:${PLAYER_COLORS[people.length + n]}"></i><strong>Computer player</strong></li>`).join("")}
         ${people.length + cpus < MAX_PLAYERS ? `<li class="open"><i></i><strong>Waiting for friends…</strong></li>` : ""}</ol>
       ${hosting ? `<div class="lobby-fields">${setupFields(people.length)}</div>
+        <div class="friends-row idle-row"><span>Time to answer<small class="field-note"> After that the game asks "Still there?" and then plays for that player until they are back.</small></span>
+          <div class="stepper"><button data-action="idle-limit" aria-label="Time to answer: ${idleWords(idleChoice())}. Change">${idleWords(idleChoice())}</button></div></div>
         <button class="big-button" data-action="start">${people.length > 1 ? "Start the game" : "Start without friends"}</button>
         <p class="field-note lobby-warning">The game runs on this device. Keep this page open and the screen on: if you close it, the game ends for everyone.</p>`
       : `<p class="lobby-how">${esc(setNames[choices.racers])} racers on ${esc(trackNames[choices.tracks])}. ${choices.draft ? "You draft your racers." : "Racers are dealt."}</p>
@@ -1659,6 +1696,28 @@ const AUTO_NOTE = (who, they) => `Auto-play rolls for ${who} and turns down ${th
 
 function noticeMarkup() {
   const hostName = room.players.find((player) => player.host)?.name ?? "the host";
+  if (state.closed && !room.role) {
+    const removed = /removed you/.test(state.closed);
+    return { key: "closed", html: `<h2>${removed ? "You were removed" : /ended the game/.test(state.closed) ? "The game is over" : /rejoin|seat/.test(state.closed) ? "Could not rejoin" : "The game is closed"}</h2>
+      <p>${esc(state.closed)}</p>
+      <div class="notice-buttons"><button class="big-button" data-action="closed-ok">Main menu</button></div>` };
+  }
+  if (state.ended && room.role) {
+    const ended = state.ended;
+    return { key: "ended", html: `<h2>The game was ended</h2><p>${esc(ended.by)} ended the game for everyone.</p>
+      ${ended.scores.length ? `<p><b>Scores so far</b></p><ul class="votes">${ended.scores.map((entry) => `<li><strong>${esc(entry.name)}</strong> <span>${entry.score}</span></li>`).join("")}</ul>` : ""}
+      <div class="notice-buttons"><button class="big-button" data-action="ended-ok">OK</button></div>` };
+  }
+  if (state.idleOut && room.role) {
+    return { key: "idle-out", html: `<h2>The game is playing for you</h2><p>You did not answer in time, so the game rolls for you and turns down your optional powers. Nobody had to wait.</p>
+      <div class="notice-buttons"><button class="big-button" data-action="idle-back">I'm back</button></div>` };
+  }
+  if (state.still && room.role) {
+    const left = Math.max(0, Math.ceil((state.still.until - Date.now()) / 1000));
+    return { key: "still", count: left, html: `<h2>Still there?</h2><p>It is your turn, and everyone is waiting.</p>
+      <p class="notice-count" role="timer">The game starts playing for you <span class="together">in <b>${left}</b> s</span></p>
+      <div class="notice-buttons"><button class="big-button" data-action="still-here">I'm here</button></div>` };
+  }
   if (state.welcome) {
     const { code, name } = state.welcome;
     return { key: `welcome-${state.busy}`, html: `<h2>Welcome back, ${esc(name)}</h2>
@@ -1690,13 +1749,22 @@ function noticeMarkup() {
     const left = Math.ceil((room.pause.until - Date.now()) / 1000);
     const back = waited.every((person) => person.why === "away") ? `The game goes on by itself when ${who} ${waited.length > 1 ? "are" : "is"} back on the page.` : `The game goes on when ${who} ${waited.length > 1 ? "rejoin" : "rejoins"}.`;
     let foot;
+    if (state.endAsk && room.role === "host") {
+      return { key: "end-ask", html: `<h2>End the game for everyone?</h2><p>The scores so far will be shown, and everyone goes back to the lobby.</p>
+        <div class="notice-buttons"><button class="chip-button" data-action="end-no">Keep playing</button><button class="big-button" data-action="end-yes">End game</button></div>` };
+    }
+    if (room.role === "host" && room.alone) {
+      // Everyone went quiet at once, or the connection service is out of reach: it is this device that is offline.
+      return { key: "alone", html: `<h2>You lost the connection</h2><p>Your friends are waiting for you. The game goes on by itself when your connection is back.</p>
+        <p class="notice-small">If it does not come back, check your internet connection. Your friends keep their seats.</p>` };
+    }
     if (out.length) {
       // Someone is out for good: the host says how the game goes on, with no wait.
       foot = room.role === "host"
         ? `<div class="notice-buttons"><button class="big-button" data-action="auto-play">Continue</button><button class="chip-button" data-action="end-game">End game</button></div><p class="notice-small">Continue: the game rolls for ${esc(list(out))} and turns down their optional powers for the rest of this game. End game: everyone goes back to the lobby.</p>`
         : `<p class="notice-count">Waiting for ${esc(hostName)} to continue or end the game.</p>`;
     } else if (left > 0) {
-      foot = `<p>${esc(back)}</p><p class="notice-count" role="timer">${room.role === "host" ? "You can turn on auto-play" : `${esc(hostName)} can turn on auto-play`} in <b>${left}</b> s</p>`;
+      foot = `<p>${esc(back)}</p><p class="notice-count" role="timer">${room.role === "host" ? "You can turn on auto-play" : `${esc(hostName)} can turn on auto-play`} <span class="together">in <b>${left}</b> s</span></p>`;
     } else if (room.role === "host") {
       foot = `<p>${esc(back)}</p><div class="notice-buttons"><button class="big-button" data-action="auto-play">Auto-play</button></div><p class="notice-small">${esc(AUTO_NOTE(who, "their"))} Or keep waiting.</p>`;
     } else {
@@ -1763,6 +1831,7 @@ function renderJoin() {
 /** The room changed: someone joined or left, the host started or ended a match, or the connection dropped. */
 function onRoom(event) {
   if (event.note) toast(event.note);
+  if (!room.role) { state.ended = null; state.endAsk = false; state.still = null; state.idleOut = false; }
   if (room.link !== "lost") state.rejoining = 0;
   renderNotice();
   markAuto();
@@ -1773,8 +1842,11 @@ function onRoom(event) {
     // The room is gone: the host ended it, or the connection could not be brought back.
     toast.sticky = false; toast("");
     dropMatch();
-    state.error = room.notice;
-    return renderMenu();
+    // Why the game is gone is said in the same box as every other message, not in a line under the menu.
+    state.error = "";
+    state.closed = room.notice || null;
+    renderMenu();
+    return renderNotice();
   }
   if (room.role === "guest") {
     if (room.phase === "playing" && state.view?.id !== room.matchId) {
@@ -1783,7 +1855,7 @@ function onRoom(event) {
       state.played = 0; state.shown = []; state.log = []; state.screen = "";
       return sync();
     }
-    if (room.phase === "lobby" && state.view) dropMatch();
+    if (room.phase === "lobby" && state.view) { scoresSoFar(room.players.find((player) => player.host)?.name ?? "The host"); dropMatch(); }
   }
   if (room.phase === "lobby" && !state.view && ["lobby", "join", "menu", "final", ""].includes(state.screen)) renderLobby();
 }
@@ -1845,13 +1917,25 @@ async function rejoinSaved() {
     state.busy = ""; state.welcome = null;
     // The game is over or its host is gone, or the seat went to another device: nothing to come back to.
     if (!error.seats) forgetSeat();
-    state.error = error.seats ? "This device no longer holds that seat. Join with the code to ask the host for it." : `Could not rejoin game ${kept.code}. ${error.message}`;
-    renderNotice();
+    state.error = "";
+    state.closed = error.seats ? "This device no longer holds that seat. Join with the code to ask the host for it." : `Could not rejoin game ${kept.code}. ${error.message}`;
     renderMenu();
+    renderNotice();
   }
 }
 document.addEventListener("submit", (event) => { event.preventDefault(); if (event.target.id === "join-form" && !state.busy) enterRoom(); });
 document.addEventListener("input", (event) => { if (event.target.id === "code") event.target.value = cleanCode(event.target.value); });
+
+/** Music and sound effects on or off, kept for next time; every switch on the screen follows. */
+function setAudio(music, sound) {
+  state.music = music; state.sound = sound;
+  setMusic(music); setSound(sound);
+  store.set("rollandtroll-music", music ? "on" : "off");
+  store.set("rollandtroll-sound", sound ? "on" : "off");
+  for (const button of document.querySelectorAll('[data-action="music"]')) { button.setAttribute("aria-pressed", String(music)); if (!("icon" in button.dataset)) button.textContent = `Music: ${music ? "on" : "off"}`; }
+  for (const button of document.querySelectorAll('[data-action="sound"]')) { button.setAttribute("aria-pressed", String(sound)); if (!("icon" in button.dataset)) button.textContent = `Sound: ${sound ? "on" : "off"}`; }
+  for (const button of document.querySelectorAll('[data-action="mute"]')) { button.setAttribute("aria-pressed", String(music || sound)); button.setAttribute("aria-label", music || sound ? "Mute music and sound" : "Turn sound back on"); }
+}
 
 function quit() {
   skipReveal = null;
@@ -1871,7 +1955,17 @@ function quit() {
 }
 
 /** The host goes from the final scores back to the lobby, and everyone follows. */
+/** A match that stops before its end: what the scores were, shown once on every screen. */
+function scoresSoFar(by) {
+  const view = state.view;
+  if (!view?.players || view.status === "finished") return;
+  state.ended = { by, scores: view.players.filter((player) => player.score != null).map((player) => ({ name: player.name, score: player.score })).sort((a, b) => b.score - a.score) };
+  queueMicrotask(renderNotice);
+}
+
 function backToLobby() {
+  scoresSoFar("You");
+  state.endAsk = false;
   if (state.view) api(`/api/match/${state.view.id}`, { method: "DELETE" }).catch(() => {});
   dropMatch();
   roomToLobby();
@@ -1957,7 +2051,19 @@ document.addEventListener("click", (event) => {
   else if (action === "play-for") { target.disabled = true; playFor(Number(target.dataset.seat)); }
   else if (action === "host") openRoom();
   else if (action === "auto-play") autoPlay();
-  else if (action === "end-game") backToLobby();
+  else if (action === "end-game") { state.endAsk = true; renderNotice(); }
+  else if (action === "end-no") { state.endAsk = false; renderNotice(); }
+  else if (action === "end-ask") openLayer("end");
+  else if (action === "still-here") stirred();
+  else if (action === "idle-back") { state.idleOut = false; if (state.call) state.call.at = Date.now(); setIdle(false); renderNotice(); }
+  else if (action === "idle-limit") {
+    const next = IDLE_CHOICES[(IDLE_CHOICES.indexOf(idleChoice()) + 1) % IDLE_CHOICES.length];
+    store.set("rollandtroll-idle", String(next));
+    shareSettings(matchChoices());
+    if (layerStack.length) drawLayer(); else renderLobby();
+  }
+  else if (action === "end-yes") { state.endAsk = false; closeLayer(true); backToLobby(); }
+  else if (action === "ended-ok") { state.ended = null; renderNotice(); }
   else if (action === "players") openLayer("players");
   else if (action === "leave-ask") openLayer("leave");
   else if (action === "remove-ask") openLayer(`remove:${target.dataset.seat}`);
@@ -1966,6 +2072,7 @@ document.addEventListener("click", (event) => {
   else if (action === "rejoin") { state.rejoining = Date.now(); rejoinNow(); renderNotice(); }
   else if (action === "rejoin-saved") rejoinSaved();
   else if (action === "forget-seat") { forgetSeat(); renderMenu(); }
+  else if (action === "closed-ok") { state.closed = null; renderNotice(); }
   else if (action === "welcome-no") { state.welcome = null; renderNotice(); }
   else if (action === "claim-yes" || action === "claim-no") { answerClaim(Number(target.dataset.seat), action === "claim-yes"); renderNotice(); }
   else if (action === "who") enterRoom(Number(target.dataset.seat));
@@ -1981,21 +2088,17 @@ document.addEventListener("click", (event) => {
   else if (action === "gallery") renderGallery();
   else if (action === "menu") quit();
   else if (action === "quit") quit();
-  else if (action === "sound") {
-    state.sound = !state.sound;
-    setSound(state.sound);
-    store.set("rollandtroll-sound", state.sound ? "on" : "off");
-    for (const button of document.querySelectorAll('[data-action="sound"]')) {
-      button.setAttribute("aria-pressed", String(state.sound));
-      if (!("icon" in button.dataset)) button.textContent = `Sound: ${state.sound ? "on" : "off"}`;
-    }
-  } else if (action === "music") {
-    state.music = !state.music;
-    setMusic(state.music);
-    store.set("rollandtroll-music", state.music ? "on" : "off");
-    for (const button of document.querySelectorAll('[data-action="music"]')) {
-      button.setAttribute("aria-pressed", String(state.music));
-      if (!("icon" in button.dataset)) button.textContent = `Music: ${state.music ? "on" : "off"}`;
+  else if (action === "sound") setAudio(state.music, !state.sound);
+  else if (action === "music") setAudio(!state.music, state.sound);
+  else if (action === "mute") {
+    // One press for quiet. The next press brings back what was on before, or both if nothing was.
+    if (state.music || state.sound) {
+      store.set("rollandtroll-unmute", `${state.music ? "music" : ""} ${state.sound ? "sound" : ""}`);
+      setAudio(false, false);
+    } else {
+      const before = store.get("rollandtroll-unmute", "");
+      const music = before.includes("music"), sound = before.includes("sound");
+      setAudio(music || !sound, sound || !music);
     }
   } else if (action === "speed") {
     state.fast = !state.fast;
