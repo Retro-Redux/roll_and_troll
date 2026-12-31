@@ -55,7 +55,7 @@ async function check(browser, screen) {
     const box = (selector) => { const rect = document.querySelector(selector)?.getBoundingClientRect(); return rect && { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom }; };
     return { name: document.querySelector(".onstage-name")?.textContent, turn: document.querySelector(".onstage-turn")?.textContent,
       active: document.querySelector(".seat.active strong")?.textContent, power: document.querySelector(".onstage-power b")?.textContent,
-      infield: box(".board .infield"), art: box(".onstage-art"), info: box(".onstage-info"), die: box("#die"), rewards: box(".rewards"), label: box(".onstage-turn"), title: box(".onstage-name"),
+      infield: box(".board .infield"), art: box(".onstage-art"), info: box(".onstage-info"), die: box("#die"), prizes: box(".prizes"), start: box('.board .space[data-pos="0"]'), finish: box('.board .space[data-pos="30"]'), prizesInside: !!document.querySelector(".infield-ui .chip"), label: box(".onstage-turn"), title: box(".onstage-name"),
       size: parseFloat(getComputedStyle(document.querySelector(".onstage-power")).fontSize), nameSize: parseFloat(getComputedStyle(document.querySelector(".onstage-name")).fontSize) };
   });
   assert.equal(seen.turn, "Your turn", `${screen.name}: the stage says whose turn it is`);
@@ -66,7 +66,16 @@ async function check(browser, screen) {
   inside(seen.info, "the racer's name and power");
   const apart = (one, two) => one.right <= two.left + 1 || two.right <= one.left + 1 || one.bottom <= two.top + 1 || two.bottom <= one.top + 1;
   assert.ok(apart(seen.art, seen.die), `${screen.name}: the picture does not cover the die`);
-  assert.ok(apart(seen.label, seen.rewards) && apart(seen.title, seen.rewards), `${screen.name}: the name does not run under the prizes`);
+  // The prizes are out of the middle: they sit in the empty space between Start and Finish, and say what they are when asked.
+  assert.equal(seen.prizesInside, false, `${screen.name}: no prize tokens in the middle of the board`);
+  assert.ok(seen.prizes.top >= seen.start.bottom - 2 && seen.prizes.bottom <= seen.finish.top + 2 && seen.prizes.right <= seen.infield.left + 2, `${screen.name}: the prizes sit above the finish line`);
+  assert.equal(await page.locator(".prizes-note").isVisible(), false, `${screen.name}: the prizes note is put away to begin with`);
+  await page.locator(".prizes").click();
+  assert.match(await page.locator(".prizes-note").innerText(), /1st place wins \d+ points/, `${screen.name}: the prizes explain themselves`);
+  const note = await page.locator(".prizes-note").boundingBox();
+  assert.ok(note.x >= 0 && note.x + note.width <= screen.width, `${screen.name}: the prizes note is on the screen`);
+  await page.locator(".topbar").click({ position: { x: 5, y: 5 } });
+  assert.equal(await page.locator(".prizes-note").isVisible(), false, `${screen.name}: a click elsewhere puts the note away`);
   assert.ok(seen.size >= 10 && seen.nameSize >= 16, `${screen.name}: the lettering is big enough to read (${seen.size}px, ${seen.nameSize}px)`);
   if (screen.width >= 1366) assert.ok(seen.art.right - seen.art.left >= 170, `${screen.name}: the picture is big (${Math.round(seen.art.right - seen.art.left)}px)`);
 
