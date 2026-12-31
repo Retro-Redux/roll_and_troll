@@ -33,9 +33,12 @@ const answer = (page) => page.locator("#prompt button:not([disabled])").first().
 
 /** Answer questions until one is asked on the person's own turn: by then their racer must be on stage. */
 async function untilRoll(page) {
-  for (let tries = 0; tries < 60; tries += 1) {
-    await page.waitForFunction(() => document.querySelector("#prompt button:not([disabled]), .podium-card button"), null, { timeout: 90000 });
+  for (let tries = 0; tries < 120; tries += 1) {
+    await page.waitForFunction(() => document.querySelector("#prompt button:not([disabled]), .podium-card button:not([hidden]), button.card.pick"), null, { timeout: 90000 });
     await page.waitForTimeout(150);
+    // A race can end before the person gets a question (their racer knocked out early): go on to the next race.
+    const onward = page.locator(".podium-card button:not([hidden]), button.card.pick").first();
+    if (await onward.count()) { await onward.click({ timeout: 2000 }).catch(() => {}); await page.waitForTimeout(400); continue; }
     if (await page.locator("#prompt button:not([disabled])").count() && await page.locator(".onstage-turn").first().textContent().catch(() => "") === "Your turn") return;
     await answer(page);
     await page.waitForTimeout(300);
