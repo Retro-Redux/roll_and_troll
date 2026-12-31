@@ -361,7 +361,12 @@ class Match:
             who = self._owner(ctx.source_racer_idx).name
             title = (WILDCARDS["Swap Meet"][0] if ctx.source.name == "SwapMeetTwist"
                      else CAST.get(ability_card(ctx.source.name) or "", {}).get("power", "a power"))
-            self._frame("pass", text=f"{who} passes on {title}.", force=True, racer=ctx.source_racer_idx)
+            told = {"text": f"{who} passes on {title}.", "racer": ctx.source_racer_idx}
+            if self.engine is None:
+                # Asked while the race is still being set up: there is no board to show yet, so it is told right after.
+                self._late_passes.append(told)
+            else:
+                self._frame("pass", force=True, **told)
         return answer
 
     # --- match flow ------------------------------------------------------------
@@ -508,6 +513,7 @@ class Match:
             self._owe_roll = self._turn_told = None
             self.status = "racing"
         self.engine = None
+        self._late_passes: list[dict[str, Any]] = []
         engine = GameEngine(
             state,
             self.rng,
@@ -516,6 +522,9 @@ class Match:
             verbose=False,
         )
         self.engine = engine
+        for told in self._late_passes:
+            self._frame("pass", force=True, **told)
+        self._late_passes = []
         engine.on_event_processed = self._on_event
         engine.on_die_rolled = self._on_die
         engine.on_die_rejected = self._on_reject
