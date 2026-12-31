@@ -884,3 +884,10 @@ button.onstage-art:hover, button.onstage-art:focus-visible { rotate: 1deg; scale
 #toast { position: fixed; z-index: 200; left: 50%; bottom: 18px; translate: -50% 0; max-width: min(520px, calc(100vw - 24px)); margin: 0; padding: 10px 18px; border: 3px solid var(--ink); border-radius: 16px; background: var(--yellow); color: var(--ink); font-weight: 800; text-align: center; box-shadow: 0 5px 0 var(--ink); }
 #toast[hidden] { display: none; }
 @media (max-width: 760px) { .friends-row, .lobby-fields { grid-template-columns: 1fr; } }
+
+/* With friends: a question aimed at your racer, being asked outside your turn, and a reminder that everyone is waiting. */
+.status.waiting.aimed { padding: 8px 14px; border: 3px solid var(--ink); border-radius: 14px; background: var(--yellow); }
+.your-call { display: inline-block; margin-bottom: 4px; padding: 2px 12px; border-radius: 999px; background: var(--pink); color: #fff; }
+#prompt.nudge { animation: nudge 1s ease-in-out 3; }
+@keyframes nudge { 0%, 100% { box-shadow: 0 0 0 0 #ff3d7f00; } 50% { box-shadow: 0 0 0 10px #ff3d7f88; } }
+@media (prefers-reduced-motion: reduce) { #prompt.nudge { animation: none; outline: 4px solid var(--pink); } }

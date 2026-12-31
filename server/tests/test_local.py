@@ -237,3 +237,54 @@ def test_friends_reach_the_match_through_the_browser_requests():
     assert refused["status"] == 409
     taken = json.loads(handle("POST", f"/api/match/{made['id']}/act", json.dumps({"type": "select", "value": seen["hand"][0], "player": 2})))
     assert taken["status"] == 200
+
+
+def test_with_friends_captions_name_players_and_questions_say_who_they_are_about():
+    match, _ = play_friends(2, 3, 2, True)
+    assert match.friends and match.view(0, 0)["friends"]
+    # Frames are kept for the last race only; that is enough to see whose racer each caption is about.
+    turns = [frame["text"] for frame in match.frames if frame["kind"] == "turn"]
+    assert turns and all(any(text.startswith(f"{player.name}'s turn (") for player in match.players) for text in turns)
+    rolls = [frame["text"] for frame in match.frames if frame["kind"] == "roll"]
+    assert rolls and all(any(text.startswith(f"{player.name}'s ") for player in match.players) for text in rolls)
+    # Alone, captions stay as they were.
+    solo = LocalMatch("Tester", 3, 5)
+    assert not solo.friends and not solo.view()["friends"]
+
+
+def test_a_friend_guesses_the_secret_die_and_everyone_else_is_told_who_is_guessing():
+    asked = 0
+    for seed in range(8):
+        match = LocalMatch("Host", 0, seed, racers="second", friends=["Friend"])
+        match.players[1].hand = ["cheatah"] + [card for card in match.players[1].hand if card != "cheatah"][:3]
+        match.players[0].hand = [card for card in sorted(match.deck) if card not in match.players[1].hand][:4]
+        match._checkpoint = None
+        match._advance()
+        for _ in range(4000):
+            views = [match.view(0, seat) for seat in (0, 1)]
+            if views[0]["status"] == "finished":
+                break
+            assert views[0]["status"] != "error", views[0]["error"]
+            pending = match.pending
+            if pending["type"] == "select":
+                for seat in pending["waiting"][:]:
+                    hand = views[seat]["hand"]
+                    used = views[seat]["players"][seat]["used"]
+                    match.act("select", "cheatah" if "cheatah" in hand and "cheatah" not in used else next(c for c in hand if c not in used), seat)
+                continue
+            owner = pending.get("player", 0)
+            if pending.get("power") == "CardSharkGuess":
+                asked += 1
+                # The host guesses the die their friend set; the friend is told who is guessing and sees no options.
+                assert owner == 0 and views[0]["pending"]["mine"]
+                other = views[1]["pending"]
+                assert other["mine"] is False and "options" not in other and other["about"] == pending["racer"]
+            if pending.get("power") == "CheatahSleightOfPaw":
+                assert "options" not in views[1 - owner]["pending"] and "note" not in views[1 - owner]["pending"]
+            kind, value = answer_for(views[owner])
+            match.act(kind, value, owner)
+        else:
+            raise AssertionError("match did not finish")
+        told = [frame["text"] for frame in match.frames if frame.get("guess")]
+        assert all("Host guesses" in text for text in told)
+    assert asked

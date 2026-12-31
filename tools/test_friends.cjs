@@ -12,6 +12,7 @@ async function open(browser, viewport) {
   const context = await browser.newContext({ viewport, deviceScaleFactor: shots ? 2 : 1 });
   await context.addInitScript((port) => {
     for (const [key, value] of [["sound", "off"], ["music", "off"], ["draft", "off"], ["speed", "fast"], ["racers", "base"], ["tracks", "base"]]) localStorage.setItem(`rollandtroll-${key}`, value);
+    localStorage.setItem("rollandtroll-test-play-for", "4000");
     localStorage.setItem("rollandtroll-signal", JSON.stringify({ host: "127.0.0.1", port: Number(port), path: "/", secure: false }));
   }, signalPort);
   const page = await context.newPage();
@@ -86,18 +87,27 @@ async function step(page) {
   // Picks are secret and made at once: the first to pick waits for the others.
   await phone.locator("button.card.pick").first().click();
   await phone.waitForSelector(".pick-wait");
-  assert.match(await phone.textContent(".pick-wait"), /Waiting for Hattie, Hattie 2/);
+  assert.match(await phone.textContent(".pick-wait"), /Waiting for Hattie and Hattie 2/);
   await phone.waitForSelector(".hand .card.chosen", { state: "visible" });
   assert.equal(await phone.locator("button.card.pick").count(), 0, "a pick cannot be changed");
   await phone.waitForTimeout(shots ? 1500 : 0);
   await shot(phone, "picked-phone");
 
-  let dropped = false, waits = 0, sawWaiting = false;
+  // The laptop dawdles over its pick. After a while the host may pick for it, and everyone is told.
+  await host.locator("button.card.pick").first().click();
+  await host.click('[data-action="play-for"]', { timeout: 30000 });
+  await laptop.waitForSelector(".board", { timeout: 30000 });
+  await phone.waitForFunction(() => /Hattie played for Hattie 2/.test(document.getElementById("toast")?.textContent ?? ""), null, { timeout: 15000 });
+  await shot(phone, "played-for-phone");
+
+  let dropped = false, waits = 0, sawWaiting = false, sawNames = false, sawCall = false;
   const deadline = Date.now() + 9 * 60 * 1000;
   for (;;) {
     assert.ok(Date.now() < deadline, "the match finished in time");
     const screens = [];
     for (const page of people) screens.push(await step(page));
+    sawNames ||= await phone.evaluate(() => /(Hattie|Pho|Hattie 2)'s turn \(/.test(document.getElementById("log")?.textContent ?? "")).catch(() => false);
+    sawCall ||= await phone.title().then((title) => title.startsWith("Your call")).catch(() => false);
     if (!sawWaiting && await has(phone, "#prompt .waiting")) { sawWaiting = true; await shot(phone, "waiting-phone"); await shot(host, "race-host"); }
     // Part way through the first race the laptop's window closes. Nobody should get stuck.
     if (!dropped && sawWaiting && ++waits > 12) {
@@ -105,11 +115,16 @@ async function step(page) {
       await laptop.context().close();
       await host.waitForFunction(() => /Hattie 2 (left|lost)/.test(document.getElementById("toast")?.textContent ?? ""), null, { timeout: 30000 });
       await shot(host, "friend-dropped");
+      // Everyone hears it, not only the host.
+      await phone.waitForFunction(() => /Hattie 2 (left|lost)/.test(document.getElementById("toast")?.textContent ?? ""), null, { timeout: 30000 });
     }
     if (screens.every((screen) => screen === "final" || screen === "gone")) break;
     await host.waitForTimeout(150);
   }
   assert.ok(dropped && sawWaiting);
+  // Captions say whose racer it is, and being asked says so in the browser tab.
+  assert.ok(sawNames, "the race log names players");
+  assert.ok(sawCall, "the tab title says Your call");
   const totals = async (page) => page.locator(".breakdown tbody tr").evaluateAll((rows) => rows.map((row) => `${row.querySelector("th").textContent.replace(" (you)", "").replace(" Winner", "")}=${row.querySelector(".total").textContent}`).sort().join());
   await host.waitForTimeout(6000);   // let the standings finish counting up
   assert.equal(await totals(host), await totals(phone), "both see the same final scores");

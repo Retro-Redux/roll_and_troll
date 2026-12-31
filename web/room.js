@@ -101,9 +101,11 @@ async function serve(conn, message) {
       seat.conn = null;
       old.close();
     }
-    if (seat.online === false) tell({ note: `${seat.name} is back.` });
+    const back = seat.online === false;
     Object.assign(seat, { conn, online: true, heard: Date.now(), since: null });
-    return publish();
+    publish();
+    if (back) announce(`${seat.name} is back.`);
+    return;
   }
   if (index < 0) return;
   const seat = seats[index];
@@ -118,7 +120,9 @@ async function serve(conn, message) {
       const path = String(message.path ?? "");
       const look = path.match(/^\/api\/match\/[0-9a-f]+\?since=(\d+)$/);
       if (message.method === "GET" && look) {
+        seat.shown = Number(look[1]);
         reply.body = await api(`/api/match/${room.matchId}?since=${look[1]}&viewer=${index}`);
+        reply.body.inStep = inStep(reply.body.frameCount);
       } else if (message.method === "POST" && /^\/api\/match\/[0-9a-f]+\/act$/.test(path)) {
         reply.body = await api(`/api/match/${room.matchId}/act`, { body: { type: String(message.body?.type), value: message.body?.value ?? null, player: index } });
       } else throw new Error("Only the host can do that.");
@@ -127,6 +131,22 @@ async function serve(conn, message) {
     }
     send(conn, reply);
   }
+}
+
+// --- keeping screens in step ------------------------------------------------------------------------
+// Every screen plays the race at its own speed. Each one says how much it has shown when it asks for more,
+// so a question can wait until everyone connected has seen the move it follows.
+let hostShown = 0;
+export function reportShown(count) { hostShown = count; }
+export function inStep(frameCount) {
+  if (room.role !== "host") return true;
+  return hostShown >= frameCount && seats.every((seat, index) => !index || !seat.online || (seat.shown ?? 0) >= frameCount);
+}
+
+/** Something everyone at the table should hear, such as a friend dropping out. */
+function announce(note) {
+  seats.forEach((seat, index) => { if (index) send(seat.conn, { t: "note", note }); });
+  tell({ note });
 }
 
 /** A friend is gone: out of the lobby at once, or marked away during a match so the game can play for them. */
@@ -140,7 +160,8 @@ function drop(seat, left = false) {
   } else {
     seat.online = false;
     seat.since = left ? 0 : Date.now();
-    tell({ note: left ? `${seat.name} left. The game plays for them from here.` : `${seat.name} lost the connection. The game plays for them until they are back.` });
+    publish();
+    return announce(left ? `${seat.name} left. The game plays for ${seat.name} from here.` : `${seat.name} lost the connection. The game plays for ${seat.name} until they are back.`);
   }
   publish();
 }
@@ -158,6 +179,20 @@ function standIn(view) {
   return null;
 }
 
+/** Answer whatever this seat is being asked right now, the way the game does for someone who is away. */
+async function answerFor(index) {
+  const view = await api(`/api/match/${room.matchId}?since=1000000&viewer=${index}`);
+  if (!view.pending?.mine || view.pending.type === "continue") return false;
+  await api(`/api/match/${room.matchId}/act`, { body: { type: view.pending.type, value: standIn(view), player: index } });
+  return true;
+}
+
+/** The host plays one answer for a friend who is connected but not answering. */
+export async function playFor(index) {
+  if (room.role !== "host" || !room.matchId || !seats[index] || !index) return;
+  try { if (await answerFor(index)) announce(`${seats[0].name} played for ${seats[index].name}.`); } catch { /* answered meanwhile */ }
+}
+
 let standingIn = false;
 async function hostTick() {
   const now = Date.now();
@@ -168,10 +203,7 @@ async function hostTick() {
   try {
     for (const [index, seat] of seats.entries()) {
       if (!index || seat.online || now - seat.since < GRACE_MS) continue;
-      const view = await api(`/api/match/${room.matchId}?since=1000000&viewer=${index}`);
-      if (view.pending?.mine && view.pending.type !== "continue") {
-        await api(`/api/match/${room.matchId}/act`, { body: { type: view.pending.type, value: standIn(view), player: index } });
-      }
+      await answerFor(index);
     }
   } catch { /* the match ended meanwhile */ } finally {
     standingIn = false;
@@ -233,6 +265,8 @@ export function friendNames() { return seats.slice(1).map((seat) => seat.name); 
 
 export function roomPlaying(matchId) {
   if (room.role !== "host") return;
+  hostShown = 0;
+  for (const seat of seats) seat.shown = 0;
   Object.assign(room, { phase: "playing", matchId });
   publish();
 }
@@ -311,6 +345,8 @@ function dial(name, first) {
       const call = calls.get(message.id);
       calls.delete(message.id);
       if (message.error) call?.reject(new Error(message.error)); else call?.resolve(message.body);
+    } else if (message.t === "note") {
+      tell({ note: message.note });
     } else if (message.t === "refused") {
       if (first?.pending()) first.reject(new Error(message.reason)); else end(message.reason);
     } else if (message.t === "closed") {

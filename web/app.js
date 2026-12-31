@@ -7,7 +7,7 @@ import { api } from "./backend.js";
 import { banner, cameo, clearOver, clearStage, duel, duelWinner, flashPower, mountStage, onStage, showBeast, showGrid, showRacer, stageHtml, stagePaused } from "./stage.js";
 import { creditsHtml } from "./help.js";
 import { manualHtml, wireManual } from "./manual.js";
-import { cleanCode, CODE_LENGTH, friendNames, hostRoom, joinRoom, leaveRoom, MAX_PLAYERS, room, roomPlaying, roomToLobby, shareSettings } from "./room.js";
+import { cleanCode, CODE_LENGTH, friendNames, hostRoom, inStep, joinRoom, leaveRoom, MAX_PLAYERS, playFor, reportShown, room, roomPlaying, roomToLobby, shareSettings } from "./room.js";
 
 const app = document.getElementById("app");
 enablePortraits(document.body);
@@ -429,16 +429,17 @@ function returningNote(me) {
 function openerNote(view) {
   const opener = view.players.find((player) => player.id === view.firstSeat);
   if (!opener) return "";
-  const who = opener.human ? "You go" : `${opener.name} goes`;
+  const who = isMe(opener) ? "You go" : `${opener.name} goes`;
   return view.race.number === 1 ? `${who} first: the roll-off decided it.`
-    : `${who} first, because ${opener.human ? "your" : "their"} racer was furthest behind or first out last race.`;
+    : `${who} first, because ${isMe(opener) ? "your" : "their"} racer was furthest behind or first out last race.`;
 }
 
 function renderSelect(view) {
   // With friends everyone picks at once and in secret, so the screen also changes when you or someone else has picked.
   const picked = view.pending?.picked ?? null;
   const waiting = view.pending?.waiting ?? [];
-  const key = `select-${view.race.number}-${picked ?? ""}-${waiting.join()}`;
+  const late = view.friends && waitedLong(`select-${view.race.number}-${waiting.join()}`) && waiting.some((seat) => seat !== view.you);
+  const key = `select-${view.race.number}-${picked ?? ""}-${waiting.join()}-${late}`;
   if (state.screen === key) return;
   state.screen = key;
   state.played = 0;
@@ -454,7 +455,10 @@ function renderSelect(view) {
   state.lineup = null;
   const me = view.players[view.you];
   const others = waiting.filter((seat) => seat !== view.you).map((seat) => view.players[seat].name);
-  const note = picked ? `<p class="pick-wait">You picked ${esc(state.cast[picked].name)}. Waiting for ${esc(others.join(", ") || "the race to start")}…</p>` : "";
+  const andList = (names) => (names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0] ?? "");
+  const note = (picked ? `<p class="pick-wait">You picked ${esc(state.cast[picked].name)}. Waiting for ${esc(andList(others) || "the race to start")}…</p>` : "")
+    + (late ? `<p class="menu-row">${waiting.filter((seat) => seat !== view.you).map((seat) => `<button class="chip-button" data-action="play-for" data-seat="${seat}">Pick for ${esc(view.players[seat].name)}</button>`).join("")}</p>` : "");
+  if (view.friends && !picked) yourCall(view, { type: "select", racer: "" }); else callOver();
   app.innerHTML = `${topbar(view)}<main class="page">
     <header class="page-head"><div><h2>Race ${view.race.number}: ${esc(view.race.title)}</h2>${note}
       <p>Pick one racer. Each racer runs only once. 1st place earns ${view.race.rewards[0]} points, 2nd earns ${view.race.rewards[1]}.${me.lapDog ? ` ${esc(state.cast.re_runner?.name ?? "Lap Dog")} runs again beside the racer you pick.` : ""}${returningNote(me)} ${esc(openerNote(view))}</p></div>${scoreboard(view)}</header>
@@ -713,7 +717,7 @@ function stageSeat(view, idx) {
   const racer = state.cast[seat.card];
   const player = view.players.find((entry) => entry.id === seat.player);
   return { idx, card: seat.card, name: racer.name, power: racer.power, summary: racer.summary, colour: PLAYER_COLORS[seat.player],
-    turn: player?.human ? "Your turn" : `${player?.name ?? "Someone"}'s turn` };
+    turn: player && isMe(player) ? "Your turn" : `${player?.name ?? "Someone"}'s turn` };
 }
 /** The racer whose turn it is takes the stage. */
 function starTurn(view, idx) {
@@ -751,7 +755,94 @@ function say(html) {
 // panel under the track: every die shows who rolled it, and the tray closes when the move starts.
 const rolling = () => ({ pace: pace(), paused: () => state.paused });
 const infieldDie = () => document.querySelector("#die canvas");
-function racerName(view, idx) { return state.cast[view.lineup.find((entry) => entry.idx === idx)?.card]?.name ?? "Someone"; }
+function racerName(view, idx) {
+  const seat = view.lineup.find((entry) => entry.idx === idx);
+  const name = state.cast[seat?.card]?.name ?? "Someone";
+  // With friends at the table a caption says whose racer it is.
+  return view.friends && seat ? `${view.players[seat.player]?.name ?? "Someone"}'s ${name}` : name;
+}
+
+// --- with friends: who is asked, who it is aimed at, and what everyone else is told -------------------
+const NUDGE_MS = 20000;      // an asked player who has not answered is reminded
+// after this the host may answer for them (the browser test on a developer's machine shortens the wait)
+const PLAY_FOR_MS = (["localhost", "127.0.0.1"].includes(location.hostname) && Number(store.get("rollandtroll-test-play-for", "0"))) || 60000;
+const STEP_WAIT_MS = 6000;   // a question never waits longer than this for a slow screen
+
+/** What a player who is not asked is told about the open question. `aimed` marks one about their own racer. */
+function waitingLine(view, pending) {
+  const asker = view.players.find((player) => player.id === pending.player)?.name ?? "Another player";
+  if (pending.type === "roll") return { text: `Waiting for ${asker} to ${pending.tripped ? "get up" : "roll"}…` };
+  const seat = view.lineup.find((entry) => entry.idx === pending.racer);
+  const racer = state.cast[pending.card ?? seat?.card] ?? state.cast[seat?.card];
+  const tag = racer ? ` (${racer.name}: ${racer.power})` : "";
+  const target = pending.about == null ? null : view.lineup.find((entry) => entry.idx === pending.about);
+  const aimed = Boolean(target) && target.player === view.you && pending.player !== view.you;
+  const them = target ? view.players[target.player]?.name ?? "someone" : "";
+  const theirs = target ? state.cast[target.card]?.name ?? "racer" : "";
+  const roll = pending.rolled?.length ? pending.rolled.join(", ") : "";
+  const power = pending.power;
+  let text;
+  if (power === "CardSharkGuess") text = aimed ? `${asker} is guessing the die you set in secret.` : `${asker} is guessing ${them}'s secret die.`;
+  else if (power === "CheatahSleightOfPaw") text = `${asker} is setting a die in secret${tag}.`;
+  else if (power === "SwapMeetTwist") text = `${asker} is choosing a costume (${pending.wildcard?.title ?? "surprise card"}).`;
+  else if (power === "CriticReroll") text = aimed ? `${asker}'s ${racer.name} may make you roll your ${roll} again (${racer.power}).` : `${asker} is deciding whether ${them} rolls again${tag}.`;
+  else if (power === "NemesisGrudgeMatch") text = aimed ? `${asker}'s ${racer.name} may roll against your ${roll} (${racer.power}).` : `${asker} is deciding whether to roll against ${them}${tag}.`;
+  else if (power === "SuckerfishRide") text = aimed ? `${asker}'s ${racer.name} may ride along with your ${theirs} (${racer.power}).` : `${asker} is deciding whether to ride along with ${them}${tag}.`;
+  else if (power === "DuelistDuel") text = `${asker} is deciding whether to call a showdown${tag}.`;
+  else if (aimed) text = `${asker}'s ${racer?.name ?? "racer"} is deciding something about your ${theirs}${racer ? ` (${racer.power})` : ""}.`;
+  else if (target) text = `${asker} is deciding${tag}. It is about ${them}'s ${theirs}.`;
+  else text = `${asker} is deciding${tag}.`;
+  return { text, aimed };
+}
+
+/** Being asked draws the eye and the ear, also when the question comes outside your own turn. */
+function yourCall(view, pending) {
+  const key = `${view.race.number}-${pending.type}-${pending.power ?? ""}-${pending.racer}-${view.frameCount}`;
+  if (state.call?.key !== key) {
+    state.call = { key, at: Date.now(), nudged: false };
+    document.title = `Your call · ${GAME_NAME}`;
+    sounds.card();
+    try { navigator.vibrate?.(180); } catch { /* not on this device */ }
+  } else if (!state.call.nudged && Date.now() - state.call.at > NUDGE_MS) {
+    state.call.nudged = true;
+    sounds.card();
+    try { navigator.vibrate?.([120, 80, 120]); } catch { /* not on this device */ }
+    toast("Everyone is waiting for you.");
+    document.getElementById("prompt")?.classList.add("nudge");
+  }
+}
+function callOver() {
+  if (!state.call) return;
+  state.call = null;
+  document.title = GAME_NAME;
+  document.getElementById("prompt")?.classList.remove("nudge");
+}
+
+/** Since when the game has been waiting for this answer from someone else, so the host can step in. */
+function waitedLong(key) {
+  if (state.waitingOn?.key !== key) state.waitingOn = { key, at: Date.now() };
+  return room.role === "host" && Date.now() - state.waitingOn.at > PLAY_FOR_MS;
+}
+
+/** A frame that happens to this player's own racer through someone else's doing gets a line of its own. */
+function personalNote(view, frame) {
+  if (!view.friends) return;
+  const seatOf = (idx) => view.lineup.find((entry) => entry.idx === idx);
+  const mine = (idx) => seatOf(idx)?.player === view.you;
+  const called = (idx) => state.cast[seatOf(idx)?.card]?.name ?? "racer";
+  if (frame.kind === "power" && frame.target != null && frame.target !== frame.racer && mine(frame.target) && !mine(frame.racer) && !/ predicts /.test(frame.text)) {
+    toast(`${frame.text.replace(/\.$/, "")}, aimed at your ${called(frame.target)}.`);
+  } else if (frame.kind === "out" && mine(frame.racer)) {
+    toast(`Your ${called(frame.racer)} is out of the race.`);
+  } else if (frame.kind === "trade" && (mine(frame.racer) || mine(frame.target))) {
+    // After the trade, the player who started it runs the other racer.
+    const started = mine(frame.target);
+    const now = started ? frame.target : frame.racer, gave = started ? frame.racer : frame.target;
+    const other = view.players[seatOf(gave)?.player]?.name ?? "another player";
+    toast(started ? `You traded racers with ${other}. You now run ${called(now)}. Your points stay with you.`
+      : `${other} traded racers with you. You now run ${called(now)} and ${other} runs ${called(gave)}. Your points stay with you.`);
+  }
+}
 const repeats = (values) => [...new Set(values.filter((value) => values.filter((other) => other === value).length > 1))];
 
 /** The tray as it stands. `choices` maps a die's value to the answer it gives, turning those dice into buttons. */
@@ -1128,6 +1219,7 @@ async function playFrame(view, frame) {
   if (svg) for (const racer of frame.racers) if (!racer.tripped && racer.pos != null && before.find((entry) => entry.idx === racer.idx)?.tripped) getUp(svg, racer.idx, pace());
   if (frame.kind === "move" || frame.kind === "state") { renderLineup(view); await wait(260); return; }
   addLog(frame.text);
+  personalNote(view, frame);
   if (frame.kind === "race_over") { state.roll = null; return; }
   if (frame.kind !== "roll") say(`<p class="status ${frame.kind}">${esc(frame.text)}</p>`);
   renderLineup(view);
@@ -1174,17 +1266,19 @@ function showWildcardChoice(pending, seat) {
 
 function showPending(view) {
   const pending = view.pending;
-  if (!pending) return;
+  if (!pending) return callOver();
   if (pending.mine === false && pending.type !== "continue") {
-    // Someone else's turn or question. Its details are theirs alone.
-    const who = view.players.find((player) => player.id === pending.player)?.name ?? "another player";
-    const racer = state.cast[pending.card] ?? state.cast[view.lineup.find((entry) => entry.idx === pending.racer)?.card];
-    const doing = pending.type === "roll" ? (pending.tripped ? "to get up" : "to roll") : racer ? `to decide (${racer.name}: ${racer.power})` : "to decide";
-    const key = `${pending.type}-${pending.player}-${pending.racer}-${view.frameCount}`;
+    // Someone else's turn or question. Its details are theirs alone; this says who is deciding what, about whom.
+    callOver();
+    const line = waitingLine(view, pending);
+    const late = waitedLong(`${pending.type}-${pending.player}-${pending.racer}-${view.frameCount}`);
+    const key = `${pending.type}-${pending.player}-${pending.racer}-${view.frameCount}-${late}`;
     if (app.querySelector("#prompt .waiting")?.dataset.key === key) return;
     state.tray = state.tray?.kind === "run" ? state.tray : null;
-    return say(`<p class="status waiting" data-key="${key}">Waiting for ${esc(who)} ${esc(doing)}…</p>`);
+    const name = view.players[pending.player]?.name ?? "them";
+    return say(`<p class="status waiting${line.aimed ? " aimed" : ""}" data-key="${key}">${esc(line.text)}</p>${late ? `<button class="chip-button" data-action="play-for" data-seat="${pending.player}">Play for ${esc(name)}</button>` : ""}`);
   }
+  if (view.friends && pending.type !== "continue") yourCall(view, pending); else callOver();
   if (pending.type === "roll") {
     // Roll is asked before the turn is announced: the racer takes the stage as the button appears.
     if (pending.racer != null && state.turn !== pending.racer) {
@@ -1224,7 +1318,8 @@ function showPending(view) {
       wording = (option) => (option.id === "yes" ? "Roll again" : "Stop and move");
     }
     if (pending.wildcard) return showWildcardChoice(pending, seat);
-    say(`<p class="status"><b>${esc(racer.name)}: ${esc(racer.power)}</b><br />${esc(racer.summary)}${pending.note ? `<br /><b class="note">${esc(pending.note)}</b>` : ""}</p>
+    const outOfTurn = view.friends && (pending.about != null || pending.racer !== state.turn);
+    say(`<p class="status">${outOfTurn ? `<b class="your-call">Your call, ${esc(view.players[view.you].name)}.</b> ` : ""}<b>${esc(racer.name)}: ${esc(racer.power)}</b><br />${esc(racer.summary)}${pending.note ? `<br /><b class="note">${esc(pending.note)}</b>` : ""}</p>
       ${trayHtml(view, choices)}
       <div class="choices">${pending.options.map((option) => `<button class="choice" data-decision="${esc(option.id)}">${option.card ? portrait(option.card) : ""}${esc(wording(option))}</button>`).join("")}</div>`);
   } else if (pending.type === "continue") {
@@ -1369,7 +1464,19 @@ async function sync() {
     }
     state.playing = false;
     if (state.view !== view) return;
-    if (view.pending && state.played >= view.frameCount) showPending(view);
+    if (room.role === "host") { reportShown(state.played); view.inStep = inStep(view.frameCount); }
+    if (view.pending && state.played >= view.frameCount) {
+      // With friends, a question waits until every connected screen has shown the move before it.
+      const held = view.friends && view.pending.mine && view.pending.type !== "continue" && view.inStep === false;
+      if (held) state.heldSince ??= Date.now(); else state.heldSince = null;
+      if (held && Date.now() - state.heldSince < STEP_WAIT_MS) {
+        if (!app.querySelector("#prompt .choices, #prompt [data-action='roll']")) say(`<p class="status waiting">Everyone's screen is catching up…</p>`);
+        state.timer = setTimeout(sync, 250);
+        return;
+      }
+      state.heldSince = null;
+      showPending(view);
+    }
   }
   state.timer = setTimeout(sync, view.status === "draft" ? 300 : view.pending?.mine === false ? 500 : view.pending ? 900 : 200);
 }
@@ -1440,6 +1547,7 @@ function dropMatch() {
   clearTimeout(state.timer);
   state.view = null;
   state.playing = false;
+  callOver();
 }
 
 function renderLobby() {
@@ -1553,6 +1661,7 @@ function quit() {
   // A friend only walks away from the table. The host's match is theirs to end, and ending it closes the room.
   if (state.view && room.role !== "guest") api(`/api/match/${state.view.id}`, { method: "DELETE" }).catch(() => {});
   if (room.role) leaveRoom();
+  callOver();
   toast.sticky = false; toast("");
   state.view = null;
   state.playing = false;
@@ -1644,6 +1753,7 @@ document.addEventListener("click", (event) => {
   if (action === "pause" || action === "help" || action === "credits") return openLayer(action);
   if (action === "layer-back") return closeLayer();
   if (action === "enter") { state.error = ""; if (state.joinCode && state.screen === "title") renderJoin(); else { state.joinCode = ""; renderMenu(); } }
+  else if (action === "play-for") { target.disabled = true; playFor(Number(target.dataset.seat)); }
   else if (action === "host") openRoom();
   else if (action === "join") { state.error = ""; const input = document.getElementById("name"); if (input) state.name = input.value.trim(); renderJoin(); }
   else if (action === "copy-link") {
