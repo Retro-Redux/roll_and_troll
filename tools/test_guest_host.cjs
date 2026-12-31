@@ -83,6 +83,14 @@ const log = (page) => page.evaluate(() => document.getElementById("log")?.textCo
   await laptop.waitForSelector('.sheet [data-action="host-leave-ask"]');
   assert.equal(await laptop.locator('.sheet [data-action="end-ask"]').count(), 0, "a guest host has no End game");
   await shot(laptop, "guest-host-menu");
+  // The guest host can remove other friends, but never the player who started the game.
+  await laptop.click('.sheet [data-action="players"]');
+  await laptop.waitForSelector(".player-list");
+  assert.match(await laptop.locator(".player-list li", { hasText: "Hattie" }).textContent(), /started this game/);
+  assert.equal(await laptop.locator(".player-list li", { hasText: "Hattie" }).locator('[data-action="remove-ask"]').count(), 0);
+  assert.equal(await laptop.locator(".player-list li", { hasText: "Pho" }).locator('[data-action="remove-ask"]').count(), 1);
+  await shot(laptop, "guest-host-players");
+  await laptop.click('.sheet [data-action="layer-back"]');
   await laptop.click('.sheet [data-action="layer-back"]');
   people.shift();
   await play(25);

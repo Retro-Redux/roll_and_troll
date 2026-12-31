@@ -116,7 +116,7 @@ function alone() {
 }
 
 function publish() {
-  room.players = seats.map((seat, index) => ({ name: seat.name, online: index === self || (seat.online && !seat.kicked), host: index === self, auto: Boolean((index !== self || seat.idle) && seat.auto), vote: seat.vote ?? null, gone: Boolean(seat.kicked || seat.left) }));
+  room.players = seats.map((seat, index) => ({ name: seat.name, online: index === self || (seat.online && !seat.kicked), host: index === self, auto: Boolean((index !== self || seat.idle) && seat.auto), vote: seat.vote ?? null, gone: Boolean(seat.kicked || seat.left), first: Boolean(seat.first) }));
   const gone = missing();
   missingKey = gone.map((seat) => seats.indexOf(seat)).join();
   // The host decides at once about someone who left or was removed. For the others there is a wait first.
@@ -200,7 +200,8 @@ const banned = new Set();   // the secret words of devices the host removed
 /** The host takes a friend out of the game. Their device cannot come back with this code. */
 export function removePlayer(index) {
   const seat = seats[index];
-  if (room.role !== "host" || index === self || !seat || seat.kicked) return;
+  // The game is the first host's: a guest host who carries it on cannot take them out of it.
+  if (room.role !== "host" || index === self || !seat || seat.kicked || seat.first) return;
   if (seat.token) banned.add(seat.token);
   const conn = seat.conn;
   seat.conn = null;
