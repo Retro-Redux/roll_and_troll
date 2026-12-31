@@ -900,6 +900,8 @@ button.onstage-art:hover, button.onstage-art:focus-visible { rotate: 1deg; scale
 .notice .notice-small { font-size: .9rem; font-weight: 600; opacity: .85; }
 .notice .notice-small:empty { display: none; }
 .notice .notice-count { font-size: 1.15rem; font-weight: 800; }
+/* The number and its unit never part: "12 s" moves to the next line as one piece. */
+.notice .notice-count .together { white-space: nowrap; }
 .notice .notice-count b { display: inline-block; min-width: 1.2em; font-family: var(--display); font-size: 1.5em; font-variant-numeric: tabular-nums; }
 .notice-buttons { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; align-items: center; margin: 4px 0 12px; }
 .rejoin-row { border-color: var(--pink); }

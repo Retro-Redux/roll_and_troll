@@ -283,10 +283,14 @@ async function step(page) {
       await noticed(phone, "Hattie removed Zed from the game.*Waiting for Hattie to continue or end the game");
       await tidy(host, "removed notice on a computer"); await tidy(phone, "removed notice on a phone");
       await shot(host, "removed-host");
-      await other.waitForSelector(".main-menu .error", { timeout: 20000 });
-      assert.match(await other.textContent(".main-menu .error"), /The host removed you from this game. This code won't let you back in/);
-      assert.equal(await other.locator(".rejoin-row").count(), 0);
+      // The removed player is told in a notice, over the main menu.
+      await noticed(other, "You were removed.*The host removed you from this game. This code won't let you back in.*Main menu");
+      await tidy(other, "removed notice for the removed player");
       await shot(other, "removed-you");
+      await other.click('[data-action="closed-ok"]');
+      await other.waitForSelector("#notice-layer", { state: "detached", timeout: 15000 });
+      await other.waitForSelector(".main-menu");
+      assert.equal(await other.locator(".rejoin-row").count(), 0);
       await host.click('[data-action="auto-play"]');
       for (const page of [host, phone]) await page.waitForSelector("#notice-layer", { state: "detached", timeout: 15000 });
       // The code does not let that device back in.
@@ -349,8 +353,11 @@ async function step(page) {
   await phone.waitForSelector(".lobby-players", { timeout: 30000 });
   // When the host closes the room, the friend is told and lands on the main menu.
   await host.click('[data-action="menu"]');
-  await phone.waitForSelector(".main-menu .error", { timeout: 20000 });
-  assert.match(await phone.textContent(".main-menu .error"), /The host ended the game/);
+  await noticed(phone, "The game is over.*The host ended the game.*Main menu");
+  await shot(phone, "host-ended");
+  await phone.click('[data-action="closed-ok"]');
+  await phone.waitForSelector("#notice-layer", { state: "detached", timeout: 15000 });
+  await phone.waitForSelector(".main-menu");
   assert.deepEqual(errors, []);
   await browser.close();
   console.log(`friends: ok (${browserName}, code ${code})`);

@@ -1639,6 +1639,12 @@ const AUTO_NOTE = (who, they) => `Auto-play rolls for ${who} and turns down ${th
 
 function noticeMarkup() {
   const hostName = room.players.find((player) => player.host)?.name ?? "the host";
+  if (state.closed && !room.role) {
+    const removed = /removed you/.test(state.closed);
+    return { key: "closed", html: `<h2>${removed ? "You were removed" : /ended the game/.test(state.closed) ? "The game is over" : "The game is closed"}</h2>
+      <p>${esc(state.closed)}</p>
+      <div class="notice-buttons"><button class="big-button" data-action="closed-ok">Main menu</button></div>` };
+  }
   if (state.welcome) {
     const { code, name } = state.welcome;
     return { key: `welcome-${state.busy}`, html: `<h2>Welcome back, ${esc(name)}</h2>
@@ -1676,7 +1682,7 @@ function noticeMarkup() {
         ? `<div class="notice-buttons"><button class="big-button" data-action="auto-play">Continue</button><button class="chip-button" data-action="end-game">End game</button></div><p class="notice-small">Continue: the game rolls for ${esc(list(out))} and turns down their optional powers for the rest of this game. End game: everyone goes back to the lobby.</p>`
         : `<p class="notice-count">Waiting for ${esc(hostName)} to continue or end the game.</p>`;
     } else if (left > 0) {
-      foot = `<p>${esc(back)}</p><p class="notice-count" role="timer">${room.role === "host" ? "You can turn on auto-play" : `${esc(hostName)} can turn on auto-play`} in <b>${left}</b> s</p>`;
+      foot = `<p>${esc(back)}</p><p class="notice-count" role="timer">${room.role === "host" ? "You can turn on auto-play" : `${esc(hostName)} can turn on auto-play`} <span class="together">in <b>${left}</b> s</span></p>`;
     } else if (room.role === "host") {
       foot = `<p>${esc(back)}</p><div class="notice-buttons"><button class="big-button" data-action="auto-play">Auto-play</button></div><p class="notice-small">${esc(AUTO_NOTE(who, "their"))} Or keep waiting.</p>`;
     } else {
@@ -1753,8 +1759,11 @@ function onRoom(event) {
     // The room is gone: the host ended it, or the connection could not be brought back.
     toast.sticky = false; toast("");
     dropMatch();
-    state.error = room.notice;
-    return renderMenu();
+    // Why the game is gone is said in the same box as every other message, not in a line under the menu.
+    state.error = "";
+    state.closed = room.notice || null;
+    renderMenu();
+    return renderNotice();
   }
   if (room.role === "guest") {
     if (room.phase === "playing" && state.view?.id !== room.matchId) {
@@ -1946,6 +1955,7 @@ document.addEventListener("click", (event) => {
   else if (action === "rejoin") { state.rejoining = Date.now(); rejoinNow(); renderNotice(); }
   else if (action === "rejoin-saved") rejoinSaved();
   else if (action === "forget-seat") { forgetSeat(); renderMenu(); }
+  else if (action === "closed-ok") { state.closed = null; renderNotice(); }
   else if (action === "welcome-no") { state.welcome = null; renderNotice(); }
   else if (action === "claim-yes" || action === "claim-no") { answerClaim(Number(target.dataset.seat), action === "claim-yes"); renderNotice(); }
   else if (action === "who") enterRoom(Number(target.dataset.seat));
