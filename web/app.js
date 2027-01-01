@@ -1738,6 +1738,9 @@ async function drawQr() {
   if (box && room.role && inviteLink() === state.qr.link) box.innerHTML = state.qr.svg;
 }
 
+/** A web address that only breaks after a slash, never inside a word. */
+const addressHtml = (address) => `<b class="address">${address.match(/[^/]+\/?/g).map((part) => `<span>${esc(part)}</span>`).join("<wbr>")}</b>`;
+
 function renderLobby() {
   state.screen = "lobby";
   const hosting = room.role === "host";
@@ -1779,7 +1782,7 @@ function renderLobby() {
     <section class="menu-panel">
       <div class="lobby-cols"><div class="lobby-col">
       <div class="lobby-invite"><div class="lobby-qr" id="qr" role="img" aria-label="QR code with the invite link">${state.qr?.link === inviteLink() ? state.qr.svg : ""}</div>
-        <div class="lobby-invite-words"><p class="lobby-how">Friends scan this, or open <b>${esc(address)}</b> on their own phone, tablet or computer, choose <b>Join with a code</b> and type <b>${esc(room.code)}</b>.</p>
+        <div class="lobby-invite-words"><p class="lobby-how">Friends scan this, or open ${addressHtml(address)} on their own phone, tablet or computer, choose <b>Join with a code</b> and type <b>${esc(room.code)}</b>.</p>
         <div class="menu-row"><button class="chip-button" data-action="copy-link">Copy invite link</button>${navigator.share ? `<button class="chip-button" data-action="share-link">Share…</button>` : ""}</div></div></div>
       <h2 class="lobby-head">Players <small>${people.length + cpus} of ${MAX_PLAYERS}</small></h2>
       <ol class="lobby-players">${people.map((player, seat) => `<li class="${arrivedNow(player, seat) ? "joined" : ""}">${face(player, seat)}${nameCell(player, seat)}<small>${[seat === room.you ? "you" : "", player.host ? "host" : ""].filter(Boolean).join(", ")}</small>${seat === room.you && !edit ? `<button class="chip-button remove-button" data-action="face-pick">${player.face ? "Change face" : "Pick a face"}</button>` : ""}${hosting && seat ? `<button class="chip-button remove-button" data-action="remove-ask" data-seat="${seat}" aria-label="Remove ${esc(player.name)}">Remove</button>` : ""}</li>`).join("")}

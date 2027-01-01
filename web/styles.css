@@ -1051,3 +1051,5 @@ body input, body textarea, body [contenteditable] { -webkit-user-select: text; u
 .lobby-players li:has(.name-button) { flex-wrap: wrap; }
 .lobby-players li:has(.name-button) strong { min-width: min-content; overflow-wrap: normal; }
 .name-button { overflow-wrap: normal; }
+/* The game's address breaks after a slash, and inside a word only when a part alone is too wide. */
+.address > span { display: inline-block; max-width: 100%; overflow-wrap: anywhere; }
