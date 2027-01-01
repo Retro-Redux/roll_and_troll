@@ -163,6 +163,22 @@ async function broken(page) {
   assert.equal(await settle(page), "select");
 }
 
+/** A match saved before an update of the rules, which now plays out differently, is not passed off as the same one. */
+async function changed(page) {
+  await seed(page, 2, "roll");
+  await page.evaluate(() => {
+    const kept = JSON.parse(localStorage.getItem("rollandtroll-solo"));
+    kept.match.stands[2][0] += 3; // the score it was left with is no longer what the replay gives
+    localStorage.setItem("rollandtroll-solo", JSON.stringify(kept));
+  });
+  await page.reload();
+  await toMenu(page);
+  await resume(page);
+  await page.waitForSelector(".error");
+  assert.match(await page.locator(".error").innerText(), /has been updated since/);
+  assert.equal(await rows(page), 0);
+}
+
 /** Against the Python server, which keeps no solo match: nothing is offered and play goes on. */
 async function unsaved(page) {
   await page.locator('[data-action="start"]').click();
@@ -198,7 +214,7 @@ async function run(browser, name, screen, scene) {
   const [computer, phone] = SCREENS;
   const scenes = server ? [["no saving on the server", computer, unsaved]] : [
     ["refresh, computer", computer, refresh], ["refresh, phone", phone, refresh], ["closed page", computer, closed],
-    ["draft", phone, draft], ["finished match", computer, finished], ["broken save", phone, broken]];
+    ["draft", phone, draft], ["finished match", computer, finished], ["broken save", phone, broken], ["changed rules", computer, changed]];
   // Each part has its own browser profile, so they run side by side, three at a time.
   let failed = false;
   const worker = async () => {
