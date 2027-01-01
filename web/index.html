@@ -21,6 +21,7 @@
     <meta property="og:image:alt" content="Four cartoon racers run over rainbow hills beneath the Roll &amp; Troll logo." />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:image" content="https://retro-redux.github.io/roll_and_troll/assets/ui/share.jpg" />
+    <link rel="preload" href="assets/logo.png" as="image" fetchpriority="high" />
     <link rel="preload" href="assets/fonts/fredoka-bold.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="assets/lettering/roll.webp" as="image" crossorigin />
     <link rel="preload" href="assets/fonts/nunito.woff2" as="font" type="font/woff2" crossorigin />
@@ -28,7 +29,19 @@
     <link rel="stylesheet" href="manual.css" />
   </head>
   <body>
-    <div id="app"><main class="menu loading"><h1>Roll &amp; Troll</h1><p>Shaking the dice…</p></main></div>
+    <!-- The logo comes first: the line under it stays hidden until the logo is on screen (or has failed to load). -->
+    <div id="app"><main class="menu loading"><h1><img class="loading-logo" src="assets/logo.png" alt="Roll &amp; Troll" width="1500" height="500" fetchpriority="high" /></h1><p class="loading-note" hidden>Shaking the dice…</p></main></div>
+    <script>
+      (() => {
+        const logo = document.querySelector(".loading-logo");
+        if (!logo) return;
+        const show = () => { const note = document.querySelector(".loading-note"); if (note) note.hidden = false; };
+        // Without the picture the name is shown in text, as before.
+        const failed = () => { logo.parentElement.textContent = logo.alt; show(); };
+        if (logo.complete) (logo.naturalWidth ? show : failed)();
+        else { logo.addEventListener("load", show); logo.addEventListener("error", failed); }
+      })();
+    </script>
     <script type="module" src="app.js"></script>
   </body>
 </html>
