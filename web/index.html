@@ -28,6 +28,9 @@
     <link rel="stylesheet" href="styles.css" />
     <link rel="stylesheet" href="manual.css" />
     <link rel="stylesheet" href="trophies.css" />
+    <link rel="stylesheet" href="larger-text.css" />
+    <!-- Before the first screen is drawn, so nothing jumps. The switch is in the main menu and the pause menu (app.js). -->
+    <script>try { if (localStorage.getItem("rollandtroll-text") === "larger") document.documentElement.classList.add("larger-text"); } catch { /* private browsing */ }</script>
   </head>
   <body>
     <!-- The logo comes first: the line under it stays hidden until the logo is on screen (or has failed to load).
