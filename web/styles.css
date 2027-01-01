@@ -566,17 +566,21 @@ button.tray-die:disabled { cursor: default; opacity: .6; }
 .volumes { display: flex; flex-wrap: wrap; gap: 8px 26px; justify-content: center; }
 .volume { display: flex; align-items: center; gap: 10px; font-size: .9rem; font-weight: 700; }
 .volume output { min-width: 2.2em; text-align: right; font-variant-numeric: tabular-nums; opacity: .75; }
-/* A long, low wedge: thin where it is quiet, tall where it is loud, filled with the rainbow up to the knob. */
-.wedge { --knob: 16px; position: relative; display: block; flex: none; width: 190px; height: 30px; }
-.wedge::before, .wedge::after { content: ""; position: absolute; clip-path: polygon(0 100%, 100% 0, 100% 100%); }
-.wedge::before { inset: 3px 0; background: var(--ink); }
-.wedge::after { inset: 10px 3px 6px 22px; --fill: calc((var(--knob) / 2 - 22px) + (100% + 25px - var(--knob)) * var(--v));
+/* A long, low wedge: thin where it is quiet, tall where it is loud, filled with the rainbow up to the handle.
+   The colour is one clipped triangle, and the outline is the same triangle drawn as a line that keeps one thickness
+   all the way around however long the slider is. The handle is an oval that travels from the tip to the tall end,
+   centred on the wedge's edge at both ends, and is taller than the wedge, so no corner shows behind it. */
+.wedge { --knob: 18px; --tall: 22px; --high: 34px; position: relative; display: block; flex: none; width: 190px; height: var(--high); }
+.wedge::before, .wedge-line { position: absolute; left: calc(var(--knob) / 2); right: calc(var(--knob) / 2); top: calc(50% - var(--tall) / 2); height: var(--tall); }
+.wedge::before { content: ""; clip-path: polygon(0 100%, 100% 0, 100% 100%); --fill: calc(100% * var(--v));
   background: linear-gradient(90deg, #0000 var(--fill), #e8e2cf var(--fill)), linear-gradient(90deg, var(--pink) 0 18%, var(--orange) 18% 36%, var(--yellow) 36% 54%, var(--green) 54% 70%, var(--blue) 70% 85%, #a45cff 85%); }
+.wedge-line { width: calc(100% - var(--knob)); overflow: visible; pointer-events: none; }
+.wedge-line polygon { fill: none; stroke: var(--ink); stroke-width: 3px; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
 .wedge input { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; margin: 0; background: none; cursor: pointer; -webkit-appearance: none; appearance: none; }
 .wedge input::-webkit-slider-runnable-track { height: 100%; background: none; }
 .wedge input::-moz-range-track { height: 100%; background: none; }
-.wedge input::-webkit-slider-thumb { -webkit-appearance: none; box-sizing: border-box; width: var(--knob); height: 100%; border: 3px solid var(--ink); border-radius: 999px; background: var(--cream); box-shadow: 0 3px 0 var(--ink); }
-.wedge input::-moz-range-thumb { box-sizing: border-box; width: var(--knob); height: 100%; border: 3px solid var(--ink); border-radius: 999px; background: var(--cream); box-shadow: 0 3px 0 var(--ink); }
+.wedge input::-webkit-slider-thumb { -webkit-appearance: none; box-sizing: border-box; width: var(--knob); height: calc(var(--tall) + 12px); margin-top: calc((var(--high) - var(--tall) - 12px) / 2); border: 3px solid var(--ink); border-radius: 50%; background: var(--cream); }
+.wedge input::-moz-range-thumb { box-sizing: border-box; width: var(--knob); height: calc(var(--tall) + 12px); border: 3px solid var(--ink); border-radius: 50%; background: var(--cream); }
 .wedge input:focus-visible { outline: 3px solid var(--blue); outline-offset: 3px; border-radius: 8px; }
 .sound-toggle { display: grid; place-items: center; flex: none; width: 44px; min-height: 44px; padding: 0 !important; }
 .sound-toggle .off { display: none; }
@@ -585,7 +589,7 @@ button.tray-die:disabled { cursor: default; opacity: .6; }
 /* The main menu's lower rows: a little bigger than the chips elsewhere. */
 .main-menu .menu-row .chip-button { min-height: 44px; padding: 0 20px; font-size: 1rem; }
 .main-menu .volume { font-size: 1rem; }
-.main-menu .wedge { width: 220px; height: 34px; }
+.main-menu .wedge { width: 220px; --tall: 24px; --high: 36px; }
 @media (max-width: 760px) { .main-menu .volumes { flex-direction: column; align-items: stretch; } .main-menu .menu-row .chip-button { padding: 0 16px; } }
 /* On the main menu the lower buttons and the two volume rows run the full width of the panel. */
 .main-menu .menu-row .chip-button { flex: 1 1 0; white-space: nowrap; }
@@ -621,7 +625,7 @@ button, summary, input, .card, .board .space, .board .piece { touch-action: mani
 @media (pointer: coarse) {
   .chip-button { min-height: 44px; padding: 0 16px; }
   .link-button { min-height: 44px; padding: 0 10px; }
-  .wedge { height: 44px; }
+  .wedge { --high: 44px; }
   .sheet-body a { display: inline-block; padding: 4px 0; }
   /* A card lifts while it is pressed, and does not stay lifted after the finger has gone. */
   button.card:hover:not(:active):not(:focus-visible) { transform: none; }
