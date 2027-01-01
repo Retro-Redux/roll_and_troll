@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#2b1a55" />
     <title>Roll &amp; Troll</title>
-    <meta name="description" content="A dice race where every racer bends the rules. Play solo in your browser against up to five computer players." />
+    <meta name="description" content="A dice race where every racer bends the rules. Play in your browser, alone against computer players or with friends, each on their own device." />
     <link rel="icon" type="image/png" sizes="32x32" href="assets/ui/icon-32.png" />
     <link rel="icon" type="image/webp" sizes="512x512" href="assets/ui/icon.webp" />
     <link rel="apple-touch-icon" href="assets/ui/icon-180.png" />
@@ -13,7 +13,7 @@
     <!-- Link previews need full addresses, so these point at the published page. -->
     <meta property="og:type" content="website" />
     <meta property="og:title" content="Roll &amp; Troll" />
-    <meta property="og:description" content="A dice race where every racer bends the rules." />
+    <meta property="og:description" content="A dice race where every racer bends the rules. Play alone or with friends, each on their own device." />
     <meta property="og:url" content="https://retro-redux.github.io/roll_and_troll/" />
     <meta property="og:image" content="https://retro-redux.github.io/roll_and_troll/assets/ui/share.jpg" />
     <meta property="og:image:width" content="1200" />
@@ -21,6 +21,7 @@
     <meta property="og:image:alt" content="Four cartoon racers run over rainbow hills beneath the Roll &amp; Troll logo." />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:image" content="https://retro-redux.github.io/roll_and_troll/assets/ui/share.jpg" />
+    <link rel="preload" href="assets/logo.webp" as="image" type="image/webp" fetchpriority="high" />
     <link rel="preload" href="assets/fonts/fredoka-bold.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="assets/lettering/roll.webp" as="image" crossorigin />
     <link rel="preload" href="assets/fonts/nunito.woff2" as="font" type="font/woff2" crossorigin />
@@ -28,7 +29,49 @@
     <link rel="stylesheet" href="manual.css" />
   </head>
   <body>
-    <div id="app"><main class="menu loading"><h1>Roll &amp; Troll</h1><p>Shaking the dice…</p></main></div>
+    <!-- The logo comes first: the line under it stays hidden until the logo is on screen (or has failed to load).
+         The screen is laid out like the title screen that follows (same logo, the line where the tagline goes, an
+         unseen Start button holding its space), so the logo does not move when the title takes over. -->
+    <div id="app"><main class="menu title-screen first-load">
+      <h1><button class="title-word logo-look" tabindex="-1" disabled><img class="title-logo loading-logo" src="assets/logo.webp" alt="Roll &amp; Troll" width="1500" height="500" fetchpriority="high" /></button></h1>
+      <div class="loading-slot"><p class="title-tag loading-space" aria-hidden="true">A dice race where every racer bends the rules</p><p class="title-tag loading-note" hidden><span>Shaking the dice…</span></p></div>
+      <button class="title-prompt loading-space" aria-hidden="true" tabindex="-1" disabled><span class="lettering" style="--ratio: 4.49"></span></button></main></div>
+    <script>
+      (() => {
+        const logo = document.querySelector(".loading-logo");
+        if (!logo) return;
+        // After "Shaking the dice", the line moves through these in a random order while the engine loads.
+        // Keep each shorter than the tagline, so the line never grows taller than the space held for it.
+        const LINES = ["Waking the Beast…", "Bribing the referee…", "Shuffling the Surprise Cards…", "Oiling the trapdoor…",
+          "Feeding the trolls…", "Painting the finish line…", "Untangling Tangle Trail…", "Polishing the trophy…",
+          "Warming up the racers…", "Hiding the shortcuts…", "Checking the Card Shark's sleeves…", "Teaching the dice to behave…",
+          "Sweeping banana peels off the track…", "Asking the Beast nicely…"];
+        const show = () => {
+          const note = document.querySelector(".loading-note");
+          if (!note) return;
+          note.hidden = false;
+          const words = note.firstElementChild;
+          let waiting = [];
+          const timer = setInterval(() => {
+            if (!note.isConnected) return clearInterval(timer);
+            if (!waiting.length) waiting = LINES.filter((line) => line !== words.textContent).sort(() => Math.random() - 0.5);
+            const next = waiting.pop();
+            words.classList.add("swap");
+            setTimeout(() => { words.textContent = next; words.classList.remove("swap"); }, 220);
+          }, 3000);
+        };
+        // Without the picture the name is shown in text, as before.
+        const failed = () => {
+          const screen = logo.closest("main"), name = document.createElement("h1"), note = document.createElement("p");
+          name.textContent = logo.alt;
+          note.textContent = "Shaking the dice…";
+          screen.className = "menu loading";
+          screen.replaceChildren(name, note);
+        };
+        if (logo.complete) (logo.naturalWidth ? show : failed)();
+        else { logo.addEventListener("load", show); logo.addEventListener("error", failed); }
+      })();
+    </script>
     <script type="module" src="app.js"></script>
   </body>
 </html>

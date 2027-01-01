@@ -8,7 +8,7 @@
 
 <a href="https://retro-redux.github.io/roll_and_troll/"><img src="docs/readme/play-button.png" alt="Play" width="372"></a>
 
-**[Play it now in your browser](https://retro-redux.github.io/roll_and_troll/)**. Free. Nothing to install. No sign-up.
+**[Play it now in your browser](https://retro-redux.github.io/roll_and_troll/)**. Solo or with friends. Free. Nothing to install. No sign-up.
 
 </div>
 
@@ -21,7 +21,21 @@ Except one racer trips everybody who passes it. Another skips its roll to swap p
 That is Roll & Troll: a fast, loud, gloriously unfair race game painted like a 1960s cartoon poster.
 
 <div align="center">
-<a href="https://retro-redux.github.io/roll_and_troll/"><img src="docs/readme/race.webp" alt="A race in progress: six racers on a colorful track, with Peacock on stage after its roll" width="820"></a>
+<a href="https://retro-redux.github.io/roll_and_troll/"><img src="docs/readme/race.webp" alt="A race between friends: Switcheroo on stage deciding who to swap places with, and the players chatting beside the board" width="820"></a>
+</div>
+
+## Bring friends. Lose friends.
+
+Host a game and you get a four-character code. Your friends scan it, tap your invite link or type it in, each on their own phone, tablet or computer. Then you all race on the same track, live.
+
+- **Up to six players.** Short a few? Fill the empty seats with computer players.
+- **Secret picks.** Nobody sees which racer you are sending in until everybody has chosen.
+- **Chat while you race**, for gloating, begging and blaming the dice.
+- **Dropped out?** Type the code again and take your seat back.
+
+<div align="center">
+<a href="https://retro-redux.github.io/roll_and_troll/"><img src="docs/readme/friends.webp" alt="A game about to start: the code to share, four friends in the player list and their chat" width="580"></a>
+<a href="https://retro-redux.github.io/roll_and_troll/"><img src="docs/readme/friends-phone.webp" alt="The same game on a friend's phone, choosing which racer to trip" width="197"></a>
 </div>
 
 ## 72 racers. 72 ways to wreck a race.
@@ -42,7 +56,7 @@ Every racer has one power, and every power breaks a rule.
 ## What you get
 
 - **A full match in minutes.** Draft a team of four, send one racer into each of four races, and score for finishing first or second.
-- **One to five computer rivals**, each with a team of its own and no mercy.
+- **Two ways to play.** Take on one to five computer rivals with no mercy, or host a game for your friends.
 - **Two sets of 36 racers.** Play the first set, the wilder **Second Spin**, or shuffle all 72 together as **Full Troll**.
 - **Four tracks**: Sunny Sprint, Tangle Trail, Portal Parade and Wildcard Way, where 13 Surprise Cards turn the race upside down.
 - **An illustrated manual** in the game, plus a gallery to meet every racer before you pick.
@@ -78,5 +92,7 @@ The rules engine in `server/src/magsim` is from [pschonev/magsim](https://github
 The game's name, racers, card text, artwork and screens are original to this project.
 
 The title screen's alternate fonts in `web/assets/fonts` (Shrikhand, Monoton, Bungee Shade, Righteous, Lobster, Rye, Modak, Fascinate) are used under the SIL Open Font License 1.1. Their license texts are in `THIRD_PARTY_LICENSES/fonts`.
+
+Playing with friends uses [PeerJS](https://peerjs.com) (MIT). The invite picture is drawn with [QR Code Generator](https://github.com/kazuhikoarase/qrcode-generator) by Kazuhiko Arase (MIT). The chat's emoji are [Noto Emoji](https://github.com/googlefonts/noto-emoji) by Google (open licenses). Their license texts are in `THIRD_PARTY_LICENSES`.
 
 Notes for people working on the game are in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).

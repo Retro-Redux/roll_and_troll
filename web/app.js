@@ -6,9 +6,9 @@ import { dieHtml, diceFaces, repaintDice, setDie, setDiceFaces, throwDice } from
 import { api } from "./backend.js";
 import { sillyName } from "./names.js";
 import { banner, cameo, clearOver, clearStage, duel, duelWinner, flashPower, mountStage, onStage, showBeast, showGrid, showRacer, stageHtml, stagePaused, stageRoll, stageTap } from "./stage.js";
-import { creditsHtml } from "./help.js";
+import { creditsHtml, reportLink } from "./help.js";
 import { chatSync, initChat } from "./chat.js";
-import { manualHtml, wireManual } from "./manual.js";
+import { DRAFT_PICKS, HAND_SIZE, manualHtml, wireManual } from "./manual.js";
 import { freshen, rest, startOffline } from "./offline.js";
 import { passOn, roomBetweenRaces, setIdle, addMinute, answerClaim, autoPlay, cleanCode, CODE_LENGTH, forgetRoom, forgetSeat, friendNames, hostRoom, inStep, joinRoom, pickFace, renameMe, leaveRoom, MAX_PLAYERS, playFor, rejoinNow, removePlayer, reportShown, resumeRoom, room, roomChanged, roomMatchOver, roomPlaying, roomToLobby, savedRoom, savedSeat, shareSettings, voteRematch } from "./room.js";
 
@@ -21,7 +21,16 @@ const store = {
   set: (key, value) => { try { localStorage.setItem(key, value); } catch { /* private browsing */ } },
 };
 // How many rounds a race may run before it is called. The server accepts 10 to 100.
-const ROUND_CHOICES = [20, 30, 40, 60, 80];
+// A race takes about 7 rounds, and about 1 in 50 runs past 15. Only the two shortest choices say what happens at the limit.
+const ROUND_CHOICES = [12, 15, 18, 25, 40];
+const ROUND_DEFAULT = 15;
+const ROUND_NOTES = {
+  12: "Cutting it close! Most races take about 7 rounds, but some need more. After 12 we call it, and the furthest along take the open places.",
+  15: "Most races take about 7 rounds, so 15 is plenty. Still going? We call it, and the racers furthest along take the open places.",
+  18: "For racers who stop to smell the flowers. And water them. And give each one a name.",
+  25: "That's three normal races in a trench coat. Did everyone stop for lunch? Are they still chewing?",
+  40: "Forty?! Cancel your plans. Water your plants. Call your mother. Somebody will win this, possibly one of your grandchildren.",
+};
 const state = {
   cast: {},
   view: null,
@@ -34,7 +43,7 @@ const state = {
   name: store.get("rollandtroll-name", ""),
   suggested: "",
   opponents: Number(store.get("rollandtroll-opponents", "3")),
-  rounds: ROUND_CHOICES.includes(Number(store.get("rollandtroll-rounds", "40"))) ? Number(store.get("rollandtroll-rounds", "40")) : 40,
+  rounds: ROUND_CHOICES.includes(Number(store.get("rollandtroll-rounds", ""))) ? Number(store.get("rollandtroll-rounds", "")) : ROUND_DEFAULT,
   fast: store.get("rollandtroll-speed", "normal") === "fast",
   sound: store.get("rollandtroll-sound", "off") === "on",
   music: store.get("rollandtroll-music", "off") === "on",
@@ -110,7 +119,8 @@ function drawLayer() {
     layer.innerHTML = `<div class="sheet small" role="dialog" aria-modal="true" aria-label="Game menu">${room.role ? `<p class="sheet-code">Game code <b>${esc(room.code)}</b></p>` : ""}<h2>${room.role ? "Menu" : "Paused"}</h2>${room.role ? `<p class="field-note">The game goes on for everyone else while this is open.</p>` : ""}
       <div class="sheet-buttons">${speedButton()}<button class="chip-button" data-action="faces" aria-label="Dice faces: ${diceFaces()}">Dice faces: ${diceFaces()}</button></div>${volumeSliders()}
       <button class="big-button" data-action="layer-back">Resume</button>
-      <div class="sheet-buttons"><button class="chip-button" data-action="help">How to play</button><button class="chip-button" data-action="credits">Credits</button>${room.role === "host" && room.players.length > 1 ? `<button class="chip-button" data-action="players">Players</button><button class="chip-button" data-action="idle-limit">Time to answer: ${idleWords(idleChoice())}</button>` : ""}${room.role === "host" && (room.moved || room.canPass) && inMatch ? `<button class="chip-button" data-action="host-leave-ask">Leave game</button>` : ""}${room.role === "host" && room.moved && inMatch ? "" : `<button class="chip-button" data-action="${room.role === "guest" ? "leave-ask" : room.role === "host" ? "end-ask" : "quit"}">${room.role === "host" ? "End game" : room.role ? "Leave game" : "Quit to main menu"}</button>`}</div></div>`;
+      <div class="sheet-buttons"><button class="chip-button" data-action="help">How to play</button><button class="chip-button" data-action="credits">Credits</button>${room.role === "host" && room.players.length > 1 ? `<button class="chip-button" data-action="players">Players</button><button class="chip-button" data-action="idle-limit">Time to answer: ${idleWords(idleChoice())}</button>` : ""}${room.role === "host" && (room.moved || room.canPass) && inMatch ? `<button class="chip-button" data-action="host-leave-ask">Leave game</button>` : ""}${room.role === "host" && room.moved && inMatch ? "" : `<button class="chip-button" data-action="${room.role === "guest" ? "leave-ask" : room.role === "host" ? "end-ask" : "quit"}">${room.role === "host" ? "End game" : room.role ? "Leave game" : "Quit to main menu"}</button>`}</div>
+      <p class="field-note report-line">${reportLink("Something broke? Tell us")}</p></div>`;
   } else if (kind === "players") {
     // The host can take someone out of the game. They cannot come back with this code. A guest host cannot (N, 2026-12-31).
     layer.innerHTML = `<div class="sheet small" role="dialog" aria-modal="true" aria-label="Players"><h2>Players</h2>
@@ -155,11 +165,12 @@ function drawLayer() {
     layer.innerHTML = manualHtml(state.cast, state.wildcards, layerStack.length > 1 ? "Back" : "Close");
     wireManual(layer, state.cast);
   } else {
-    layer.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-label="Credits"><div class="sheet-top">${back}</div>
-      <div class="sheet-body">${creditsHtml()}</div></div>`;
+    layer.innerHTML = creditsHtml(back);
   }
   layer.querySelector(".big-button, .chip-button")?.focus();
 }
+// Credits also closes on a click anywhere outside its window.
+layer.addEventListener("click", (event) => { if (event.target === layer && layerStack[layerStack.length - 1] === "credits") closeLayer(); });
 /** The other people who still have a seat in this room. */
 const othersInRoom = () => room.players.filter((player, seat) => seat !== room.you && !player.gone).map((player) => player.name);
 function openLayer(kind) { layerStack.push(kind); drawLayer(); }
@@ -227,9 +238,39 @@ window.addEventListener("keydown", (event) => {
   else if (state.view && state.screen !== "final" && state.screen !== "title") openLayer("pause");
 });
 
+// The three painted logos are fetched and decoded up front, so switching Racers on the menu never shows the name in plain text first.
+const LOGOS = { base: "logo.webp", second: "logo-second-spin.webp", both: "logo-full-troll.webp" };
+// All three are fetched as soon as the game opens. The menu only ever shows a logo that has arrived: until the
+// chosen one has, the one already up stays (see menuLogo), so the name is never seen as plain text in its place.
+const logoReady = {};
+let logoShown = "";
+for (const [set, file] of Object.entries(LOGOS)) {
+  const image = new Image();
+  image.onload = () => { logoReady[set] = true; (image.decode?.() ?? Promise.resolve()).catch(() => {}).then(() => showMenuLogo()); };
+  image.src = `assets/${file}`;
+}
+/** The logo the menu can show right now: the chosen set's if it has arrived, otherwise the one that was up. */
+const menuLogo = () => (logoReady[state.racers] ? state.racers : logoReady[logoShown] ? logoShown : state.racers);
+/** Swap the menu's picture once the chosen set's logo is ready. */
+function showMenuLogo() {
+  const image = document.querySelector(".menu-logo img");
+  if (!image || state.screen !== "menu") return;
+  const set = menuLogo(), src = `assets/${LOGOS[set]}`;
+  logoShown = set;
+  if (image.getAttribute("src") !== src) image.src = src;
+}
+
+const SOUND_ICONS = {
+  music: `<path d="M9 4.5v10.2a3.2 3.2 0 1 0 2 3V8.6l7-1.6v5.7a3.2 3.2 0 1 0 2 3V3L9 4.5z" fill="currentColor"/>`,
+  sound: `<path d="M3 9.5v5h3.6l5.4 4.6V4.9L6.6 9.5H3z" fill="currentColor"/><path d="M15.5 8.6a4.6 4.6 0 0 1 0 6.8M18 5.8a8.4 8.4 0 0 1 0 12.4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>`,
+};
+/** Each volume is a long, low wedge that fills with the rainbow as it is turned up. */
 function volumeSliders() {
-  const slider = (kind, label) => `<label class="volume"><span>${label}</span><input type="range" min="0" max="100" step="5" value="${volume[kind]}" data-volume="${kind}" aria-label="${label}" /><output>${volume[kind]}</output></label>`;
-  return `<div class="volumes">${slider("music", "Music volume")}${slider("sound", "Effects volume")}</div>`;
+  const slider = (kind, label, short) => {
+    const toggle = `<button class="chip-button sound-toggle" data-action="${kind}" data-icon aria-pressed="${state[kind]}" aria-label="${short}" title="${short} on or off"><svg aria-hidden="true" viewBox="0 0 24 24" width="24" height="24">${SOUND_ICONS[kind]}<path class="off" d="M4 3l16 18" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></button>`;
+    return `<div class="volume">${toggle}<span class="wedge" style="--v:${volume[kind] / 100}"><svg class="wedge-line" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><polygon points="0,100 100,0 100,100" /></svg><input type="range" min="0" max="100" step="5" value="${volume[kind]}" data-volume="${kind}" aria-label="${label}" /></span><output>${volume[kind]}</output></div>`;
+  };
+  return `<div class="volumes">${slider("music", "Music volume", "Music")}${slider("sound", "Effects volume", "Sound")}</div>`;
 }
 
 function onVolume(event) {
@@ -238,7 +279,7 @@ function onVolume(event) {
   volume[kind] = Number(event.target.value);
   (kind === "music" ? setMusicVolume : setSoundVolume)(volume[kind] / 100);
   store.set(`rollandtroll-${kind}-volume`, String(volume[kind]));
-  for (const input of document.querySelectorAll(`[data-volume="${kind}"]`)) { input.value = volume[kind]; input.nextElementSibling.textContent = volume[kind]; }
+  for (const input of document.querySelectorAll(`[data-volume="${kind}"]`)) { input.value = volume[kind]; input.parentElement.style.setProperty("--v", volume[kind] / 100); input.parentElement.nextElementSibling.textContent = volume[kind]; }
   // Letting go of the effects slider plays a sample so the level can be judged.
   if (event.type === "change" && kind === "sound") sounds.point();
 }
@@ -246,7 +287,7 @@ document.addEventListener("input", onVolume);
 document.addEventListener("change", onVolume);
 
 function speedButton() {
-  return `<button class="chip-button" data-action="music" aria-pressed="${state.music}">Music: ${state.music ? "on" : "off"}</button><button class="chip-button" data-action="sound" aria-pressed="${state.sound}">Sound: ${state.sound ? "on" : "off"}</button><button class="chip-button" data-action="speed" aria-pressed="${state.fast}">Speed: ${state.fast ? "fast" : "normal"}</button>`;
+  return `<button class="chip-button" data-action="speed" aria-pressed="${state.fast}">Speed: ${state.fast ? "fast" : "normal"}</button>`;
 }
 
 // --- screens -----------------------------------------------------------------
@@ -332,10 +373,13 @@ function renderTitle() {
   state.screen = "title";
   rest();
   app.innerHTML = `<main class="menu title-screen">
-    <h1><button class="title-word" data-action="title" aria-label="${esc(GAME_NAME)}"><img class="title-logo" src="assets/logo.png" alt="" width="1500" height="500" /><span class="title-letters">${titleLetters()}</span></button></h1>
+    <h1><button class="title-word" data-action="title" aria-label="${esc(GAME_NAME)}"><img class="title-logo" src="assets/logo.webp" alt="" width="1500" height="500" /><span class="title-letters">${titleLetters()}</span></button></h1>
     <p class="title-tag">${esc(TAGLINE)}</p>
     <button class="title-prompt" data-action="enter">${lettered("Start")}</button></main>`;
+  // The same light copy of the logo as the loading screen, so it is already there. The main menu uses the
+  // full-size picture: fetch it now, while the title is up.
   app.querySelector(".title-logo").addEventListener("error", () => { logoMissing = true; applyTitleLook(); });
+  new Image().src = "assets/logo.png";
   applyTitleLook();
   app.querySelector(".title-prompt").focus();
 }
@@ -365,14 +409,14 @@ function renderMenu() {
   state.tracks = pickSet(state.tracks);
   // The title follows the racer choice: the first set, the second set, or both under one roof.
   const setNames = { base: GAME_NAME, second: SECOND_SET_NAME, both: MIX_NAME };
-  const logos = { base: "logo.png", second: "logo-second-spin.png", both: "logo-full-troll.png" };
   // Two halves, so narrow screens can break the line in the middle instead of leaving one word alone.
   const tagline = () => { const words = TAGLINE.split(" "), half = Math.ceil(words.length / 2); return `<span>${esc(words.slice(0, half).join(" "))}</span> <span>${esc(words.slice(half).join(" "))}</span>`; };
-  const heading = `<h1 class="menu-logo"><img src="assets/${logos[state.racers]}" alt="${esc(setNames[state.racers])}" width="1500" height="500" /></h1>`;
+  logoShown = menuLogo();
+  const heading = `<h1 class="menu-logo"><img src="assets/${LOGOS[logoShown]}" alt="${esc(setNames[state.racers])}" width="1500" height="500" /></h1>`;
   app.innerHTML = `<main class="menu main-menu">
     <header class="menu-title">${heading}<p class="tagline">${tagline()}</p></header>
     <section class="menu-panel">
-      ${resumeRow()}${rejoinRow()}
+      ${resumeRow()}${rejoinRow()}${soloRow()}
       <div class="menu-fields">
       ${nameField()}
       ${setupFields()}
@@ -380,12 +424,12 @@ function renderMenu() {
       </div>
       <div class="friends-row"><span>Play with friends, each on their own device</span>
         <div class="stepper"><button data-action="host"${state.busy ? " disabled" : ""}>${state.busy === "host" ? "Opening a room…" : "Host a game"}</button><button data-action="join">Join with a code</button></div></div>
-      <div class="menu-row"><button class="chip-button" data-action="help">How to play</button><button class="chip-button" data-action="gallery">Meet the racers</button>${speedButton()}<button class="link-button" data-action="credits">Credits</button></div>${volumeSliders()}
+      <div class="menu-row"><button class="chip-button" data-action="help">How to play</button><button class="chip-button" data-action="gallery">Meet the racers</button>${speedButton()}<button class="chip-button" data-action="credits">Credits</button></div>${volumeSliders()}
       ${state.error ? `<p class="error" role="alert">${esc(state.error)}</p>` : ""}
     </section>
   </main>`;
   // If a logo file is missing, fall back to the name in text.
-  app.querySelector(".menu-logo img")?.addEventListener("error", (event) => { event.target.parentElement.textContent = setNames[state.racers]; });
+  app.querySelector(".menu-logo img")?.addEventListener("error", (event) => { if (event.target.getAttribute("src") === `assets/${LOGOS[state.racers]}`) event.target.parentElement.textContent = setNames[state.racers]; });
 }
 
 /** How many computer players a match gets: at least one when playing alone, and never more than the table seats. */
@@ -402,7 +446,13 @@ const MAX_BOTS = 4;
 function botCount(people = 1) { return Math.max(0, Math.min(MAX_PLAYERS - people, MAX_BOTS, state.bots ?? 0)); }
 
 /** The choices that shape a match. The main menu shows them, and so does a host's lobby. */
+/** The note under an option. Every choice's note is laid in the same spot and only the chosen one shows, so the
+    note keeps the height of its longest text and switching choices never moves the rest of the menu. */
+const fieldNotes = (notes, chosen) => `<small class="field-note note-stack">${Object.entries(notes).map(([key, text]) => `<span${String(key) === String(chosen) ? "" : " hidden"}>${text}</span>`).join("")}</small>`;
+
 function setupFields(people = 1) {
+  const racerNotes = { base: `The original ${setCount("base")}: show-offs, schemers and sore losers.`, second: `${setCount("second")} new faces with stranger tricks and even less shame.`, both: `All ${setCount("both")} at once. Nobody is safe.` };
+  const draftNotes = { on: `Racers are laid out face up, twice. Each time, everyone takes turns picking ${DRAFT_PICKS}, for a team of ${HAND_SIZE}.`, off: `Everyone is dealt ${HAND_SIZE} racers at random, and you go straight to the first race.` };
   const racerLabels = { base: GAME_NAME, second: SECOND_SET_NAME, both: MIX_NAME };
   const trackLabels = { base: "First two", second: SECOND_SET_NAME, both: "All four" };
   const trackNotes = { base: "Sunny Sprint, then Tangle Trail, then both again.", second: "Wildcard Way, then Portal Parade, then both again.", both: "One race on each of the four tracks." };
@@ -414,18 +464,19 @@ function setupFields(people = 1) {
       </div>
       <div class="field"><span>Getting your racers</span>
         <div class="stepper" role="group" aria-label="Getting your racers"><button data-draft="on" aria-pressed="${state.draft}">Draft them</button><button data-draft="off" aria-pressed="${!state.draft}">Quick deal</button></div>
+        ${fieldNotes(draftNotes, state.draft ? "on" : "off")}
       </div>
       <div class="field"><span>Racers</span>
         <div class="stepper" role="group" aria-label="Racers">${SET_CHOICES.map((set) => `<button data-racers="${set}" aria-pressed="${set === state.racers}">${esc(racerLabels[set])}</button>`).join("")}</div>
-        <small class="field-note">${state.racers === "both" ? `All ${setCount("both")} racers from both sets, shuffled together.` : `The ${setCount(state.racers)} racers of ${state.racers === "base" ? "the first set" : esc(SECOND_SET_NAME)}.`}</small>
+        ${fieldNotes(racerNotes, state.racers)}
       </div>
       <div class="field"><span>Tracks</span>
         <div class="stepper" role="group" aria-label="Tracks">${SET_CHOICES.map((set) => `<button data-tracks="${set}" aria-pressed="${set === state.tracks}">${esc(trackLabels[set])}</button>`).join("")}</div>
-        <small class="field-note">${trackNotes[state.tracks]}</small>
+        ${fieldNotes(trackNotes, state.tracks)}
       </div>
       <div class="field"><span>Longest race, in rounds</span>
         <div class="stepper" role="group" aria-label="Longest race, in rounds">${ROUND_CHOICES.map((count) => `<button data-rounds="${count}" aria-pressed="${count === state.rounds}">${count}</button>`).join("")}</div>
-        <small class="field-note">A race still going after ${state.rounds} rounds is called, and the racers furthest along take the open places. You are warned as it gets close.</small>
+        ${fieldNotes(ROUND_NOTES, state.rounds)}
       </div>`;
 }
 
@@ -651,7 +702,7 @@ function renderLineup(view) {
       <p><b>${esc(racer.power)}.</b> ${esc(racer.summary)} ${esc(racer.details)}</p>`;
     }
     row.querySelector("em").textContent = status;
-    row.querySelector("small").textContent = `${player.name}${isMe(player) ? " (you)" : ""} · ${player.score} pts`;
+    row.querySelector("small").innerHTML = `<bdi>${esc(player.name)}</bdi><b>${isMe(player) ? " (you)" : ""} · ${player.score} pts</b>`;
   });
 }
 
@@ -1569,17 +1620,26 @@ async function sync() {
   state.view = view;
   if (room.role === "host") roomBetweenRaces(view.status === "select");
   if (room.role) queueMicrotask(markAuto);
-  if (view.status === "error") { state.error = `The game hit a problem: ${view.error}`; state.view = null; if (room.role) leaveRoom(); return renderMenu(); }
-  if (view.status === "finished") return renderFinal(view);
+  if (view.status === "error") { state.error = `The game hit a problem: ${view.error}`; state.view = null; if (room.role) leaveRoom(); else forgetSolo(); return renderMenu(); }
+  if (view.status === "finished") { if (!room.role) forgetSolo(); return renderFinal(view); }
   if (view.status === "draft") {
     renderDraft(view);
   } else if (view.status === "select") {
     renderSelect(view);
   } else if (view.status === "racing" || view.status === "race_over") {
-    if (state.screen !== `race-${view.race.number}`) renderRace(view);
+    if (state.place) {
+      // A resumed match: the board, the racers and the log are drawn as they stood.
+      catchUp(view);
+      renderRace(view);
+      draw(view, state.shown, state.turn);
+      paintLog();
+      if (state.turn != null) starTurn(view, state.turn);
+    } else if (state.screen !== `race-${view.race.number}`) renderRace(view);
     state.playing = true;
     for (const frame of view.frames) {
       if (state.view !== view) break;
+      if (frame.seq < state.played) continue;
+      if (frame.kind === "turn" && !room.role) keepPlace(view, frame);
       await playFrame(view, frame);
       state.played = frame.seq + 1;
     }
@@ -1611,7 +1671,7 @@ async function act(type, value) {
   for (const button of buttons) button.disabled = true;
   try {
     await api(`/api/match/${state.view.id}/act`, { body: { type, value } });
-    if (room.role === "host") roomChanged();
+    if (room.role === "host") roomChanged(); else if (!room.role) await keepSolo();
     if (type !== "select" && type !== "draft") say(`<p class="status">…</p>`);
   } catch (error) {
     addLog(error.message);
@@ -1635,7 +1695,7 @@ async function startMatch() {
     state.view = await api("/api/match", { body: { name: (hosting ? room.players[0]?.name : state.name) || "Player", friends, opponents: hosting ? botCount(friends.length + 1) : cpuCount(), draft: state.draft, racers: state.racers, tracks: state.tracks, rounds: state.rounds } });
     state.played = 0; state.shown = []; state.log = []; state.screen = ""; skipReveal = null;
     clearStage();
-    if (hosting) roomPlaying(state.view.id);
+    if (hosting) roomPlaying(state.view.id); else { forgetSolo(); state.place = null; soloKeeps = true; keepSolo(); }
     sync();
   } catch (error) {
     state.error = error.message;
@@ -1825,6 +1885,104 @@ function renderLobby() {
   if (typing && edit && edit.focused !== false && !edit.busy) { typing.focus(); const at = edit.caret ?? typing.value.length; typing.setSelectionRange(at, at); }
 }
 
+// --- a match played alone is kept on this device, so a refresh or a closed page does not lose it --------
+// What is kept is small: how the match was set up and every choice since. The dice are seeded, so the engine
+// plays that back to the same point. The place is the turn the screen had reached, with the race log up to it.
+const SOLO_KEY = "rollandtroll-solo", SOLO_PLACE_KEY = "rollandtroll-solo-place";
+let soloKeeps = true;
+
+function savedSolo() {
+  if (room.role) return null;
+  try {
+    const kept = JSON.parse(localStorage.getItem(SOLO_KEY));
+    if (kept?.v === 1 && kept.match && Array.isArray(kept.match.log)) return kept;
+  } catch { /* nothing kept */ }
+  return null;
+}
+function forgetSolo() {
+  try { localStorage.removeItem(SOLO_KEY); localStorage.removeItem(SOLO_PLACE_KEY); } catch { /* nothing kept */ }
+}
+/** Keep the match as it stands now. Called after every choice; a finished match is not kept. */
+async function keepSolo() {
+  const view = state.view;
+  if (room.role || !view?.id || !soloKeeps) return;
+  try {
+    const match = await api(`/api/match/${view.id}/save`);
+    if (state.view?.id !== view.id) return;   // the match was left meanwhile
+    store.set(SOLO_KEY, JSON.stringify({ v: 1, at: Date.now(), match, races: view.race?.of ?? 4, hand: view.draft?.size ?? 4 }));
+  } catch { soloKeeps = false; /* this engine does not save matches: play goes on as before */ }
+}
+function keepPlace(view, frame) {
+  store.set(SOLO_PLACE_KEY, JSON.stringify({ id: view.id, race: view.race.number, turn: frame.seq, log: state.log }));
+}
+function savedPlace(view) {
+  try {
+    const place = JSON.parse(localStorage.getItem(SOLO_PLACE_KEY));
+    if (place?.id === view.id && place.race === view.race.number && Array.isArray(place.log)) return place;
+  } catch { /* nothing kept: the race is shown from its start */ }
+  return null;
+}
+/** Where the saved match stands, for the menu: the race it is in, out of how many. */
+function soloProgress({ match, races, hand }) {
+  const done = match.log.filter(([kind]) => kind === "continue").length;
+  const rivals = Number(match.opponents) || 0;
+  const against = `against ${rivals} computer ${rivals === 1 ? "player" : "players"}`;
+  const picking = match.draft && match.log.filter(([kind]) => kind === "draft").length < hand;
+  return picking ? `You were drafting your racers ${against}` : `You were in race ${Math.min(done + 1, races)} of ${races} ${against}`;
+}
+function soloRow() {
+  const kept = savedSolo();
+  if (!kept) return "";
+  return `<div class="friends-row rejoin-row solo-row"><span><strong>Your match is saved</strong>${esc(soloProgress(kept))}</span>
+    <div class="stepper"><button class="go" data-action="resume-solo"${state.busy ? " disabled" : ""}>${state.busy === "solo" ? "Opening…" : "Resume"}</button><button data-action="forget-solo">Forget it</button></div></div>`;
+}
+
+/** Open the saved match where it stopped. The race so far is drawn at once; only the turn in progress plays again. */
+async function resumeSolo() {
+  const kept = savedSolo();
+  if (state.busy || !kept) return renderMenu();
+  state.error = ""; state.busy = "solo";
+  renderMenu();
+  try {
+    const view = await api("/api/match/restore", { body: { restore: kept.match } });
+    state.busy = "";
+    if (state.screen !== "menu") return;
+    state.view = view;
+    state.played = 0; state.shown = []; state.log = []; state.screen = ""; skipReveal = null;
+    state.roll = null; state.turn = null; state.tray = null; state.thrown = null; state.lastPower = null;
+    state.board = null; state.beastAt = null; state.chomped = new Set(); state.lineup = null;
+    state.wildcardWaiting = view.race.wildcardAfter != null;
+    clearStage();
+    state.place = savedPlace(view);
+    soloKeeps = true;
+    sync();
+  } catch (error) {
+    state.busy = "";
+    forgetSolo();
+    state.error = `The saved match could not be opened. ${error.message}`;
+    renderMenu();
+  }
+}
+
+/** The part of a resumed race that was already watched: taken in at once, without playing it again.
+ * It stops where the turn in progress began, so that turn's dice and moves are shown as they happened. */
+function catchUp(view) {
+  const { turn, log } = state.place;
+  state.place = null;
+  if (view.frames.find((frame) => frame.seq === turn)?.kind !== "turn") return;   // not this race after all: show it from its start
+  for (const frame of view.frames) {
+    if (frame.seq >= turn) break;
+    if (frame.kind === "wildcard") state.wildcardWaiting = false;
+    if (frame.board) { state.board = frame.board; state.beastAt = frame.board.beast ?? null; }
+    if (frame.kind === "beast") state.beastAt = frame.away ? null : frame.to;
+    if (frame.lineup) { state.lineup = { race: view.race.number, seats: frame.lineup }; view.lineup = frame.lineup; }
+    if (frame.racers) state.shown = frame.racers;
+    if (frame.kind === "turn") state.turn = frame.racer;
+  }
+  state.log = log;
+  state.played = turn;
+}
+
 /** This device was hosting a game when its page closed: the way to open it again, on the menu. */
 function resumeRow() {
   const kept = room.role ? null : savedRoom();
@@ -1854,17 +2012,16 @@ async function resumeHosted() {
   }
 }
 
-/** This device still has a seat in a friends game: the way back in, on the menu. */
-/** This device is still part of a friends game: the menu leads with the way back in. */
+/** This device remembers a seat in a friends game, which may have ended since: the menu leads with the way back in. */
 function stillIn() {
   if (room.role) return false;
   const seat = savedSeat();
-  return Boolean(savedRoom() || (seat && !seat.removed));
+  return Boolean(savedRoom() || (seat && !seat.removed) || savedSolo());
 }
 function rejoinRow() {
   const kept = room.role ? null : savedSeat();
   if (!kept || kept.removed) return "";
-  return `<div class="friends-row rejoin-row"><span><strong>You are still in a game</strong>Your seat in game <b>${esc(kept.code)}</b> as ${esc(kept.name)} is waiting for you</span>
+  return `<div class="friends-row rejoin-row"><span><strong>You were in game ${esc(kept.code)}</strong>You played as ${esc(kept.name)}. Rejoin if it's still going.</span>
     <div class="stepper"><button class="go" data-action="rejoin-saved"${state.busy ? " disabled" : ""}>${state.busy === "rejoin" ? "Rejoining…" : "Rejoin"}</button><button data-action="forget-seat">Forget it</button></div></div>`;
 }
 
@@ -1899,7 +2056,7 @@ function noticeMarkup() {
   if (state.welcome) {
     const { code, name } = state.welcome;
     return { key: `welcome-${state.busy}`, html: `<h2>Welcome back, ${esc(name)}</h2>
-      <p>This device has your seat in game <b>${esc(code)}</b>. If the game has been playing for you, you take over again as soon as you are in.</p>
+      <p>You were in game <b>${esc(code)}</b>. Rejoin if it's still going. If the game has been playing for you, you take over again as soon as you are in.</p>
       ${state.error ? `<p class="error" role="alert">${esc(state.error)}</p>` : ""}
       <div class="notice-buttons"><button class="big-button" data-action="rejoin-saved"${state.busy ? " disabled" : ""}>${state.busy ? "Rejoining…" : "Rejoin"}</button><button class="chip-button" data-action="welcome-no">Not now</button></div>` };
   }
@@ -2376,6 +2533,8 @@ document.addEventListener("click", (event) => {
   else if (action === "wait-ok") { state.waitOver = null; renderNotice(); renderMenu(); }
   else if (action === "resume-hosted") resumeHosted();
   else if (action === "forget-room") { forgetRoom(); renderMenu(); }
+  else if (action === "resume-solo") resumeSolo();
+  else if (action === "forget-solo") { forgetSolo(); renderMenu(); }
   else if (action === "absent-ok") { state.absent = null; renderNotice(); }
   else if (action === "end-game") { state.endAsk = true; renderNotice(); }
   else if (action === "end-no") { state.endAsk = false; renderNotice(); }

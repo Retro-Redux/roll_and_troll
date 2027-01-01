@@ -49,6 +49,13 @@ jobs:
       - run: node tools/test_small_screens.cjs http://localhost:8000 ${{ matrix.browser }}
       - run: node tools/test_fonts.cjs http://localhost:8000 ${{ matrix.browser }}
       - run: node tools/test_stage.cjs http://localhost:8000 ${{ matrix.browser }}
+      # A solo match is kept by the browser build, whose engine runs in the page.
+      - name: Build and serve the static site
+        run: |
+          make site
+          python3 -m http.server -d _site 8100 > /dev/null 2>&1 &
+          for i in $(seq 1 30); do curl -fs http://localhost:8100/ > /dev/null && break; sleep 1; done
+      - run: node tools/test_resume.cjs http://localhost:8100 ${{ matrix.browser }}
       # Friends on their own devices: three browser windows play one match through a room code.
       - name: Start the local server that introduces the windows to each other
         run: |

@@ -283,13 +283,13 @@ def test_a_race_that_runs_too_long_is_called_and_scored_by_position() -> None:
 
 
 def test_the_round_limit_is_a_setting_with_warnings_as_it_nears() -> None:
-    assert Match("Tester", opponents=2, seed=1).stall_rounds == 40
+    assert Match("Tester", opponents=2, seed=1).stall_rounds == 15
     assert Match("Tester", opponents=2, seed=1, stall_rounds=5).stall_rounds == 10
     assert Match("Tester", opponents=2, seed=1, stall_rounds=500).stall_rounds == 100
-    # At the default, an ordinary match is over long before any warning.
+    # At the default, warnings only come in the last three rounds, which most races never reach.
     match = Match("Tester", opponents=3, seed=4)
     races = _frames_by_race(match)
-    assert not any(frame["kind"] == "countdown" for frames in races for frame in frames)
+    assert all(frame["left"] <= 3 for frames in races for frame in frames if frame["kind"] == "countdown")
 
 
 def test_teams_have_four_racers_and_all_of_them_race() -> None:
