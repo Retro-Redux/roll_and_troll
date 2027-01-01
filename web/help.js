@@ -23,7 +23,7 @@ export function creditsHtml(back) {
         <dt>Rules engine</dt>
         <dd>${link("https://github.com/pschonev/magsim", "magsim")} by Philipp Schoneville (${link("magsim-LICENSE.txt", "MIT")}), run in your browser by ${link("https://pyodide.org", "Pyodide")} (MPL 2.0).</dd>
         <dt>Play with friends</dt>
-        <dd>${link("https://peerjs.com", "PeerJS")} (${link("peerjs-LICENSE.txt", "MIT")}).</dd>
+        <dd>${link("https://peerjs.com", "PeerJS")} (${link("peerjs-LICENSE.txt", "MIT")}). The invite picture in the lobby is drawn with QR Code Generator by Kazuhiko Arase (${link("qrcode-generator-LICENSE.txt", "MIT")}). QR Code is a registered trademark of DENSO WAVE INCORPORATED.</dd>
         <dt>Chat emoji</dt>
         <dd>${link("https://github.com/googlefonts/noto-emoji", "Noto Emoji")} by Google (${link("noto-emoji-LICENSE.txt", "open licenses")}).</dd>
         <dt>Fonts</dt>

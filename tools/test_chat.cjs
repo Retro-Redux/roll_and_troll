@@ -53,7 +53,7 @@ async function write(page, words) {
     await page.goto(`${base}/?join=${code}`);
     await page.locator('[data-action="enter"]').press("Enter", { timeout: 120000 });
     await page.fill("#name", name);
-    await page.click("#join-form button");
+    await page.click("#join-form button[type=submit]");
     await page.waitForSelector(".lobby-players", { timeout: 30000 });
   };
   const phone = await open(browser, { width: 390, height: 844 }, true);
@@ -62,9 +62,19 @@ async function write(page, words) {
   await join(laptop, "Zed");
   await host.waitForFunction(() => document.querySelectorAll(".lobby-players li:not(.cpu):not(.open)").length === 3);
 
-  // The lobby: a round button opens the chat. There is no race yet, so no Log tab.
-  for (const page of [host, phone, laptop]) await page.waitForSelector(".chat-fab", { state: "visible" });
-  await host.click(".chat-fab");
+  // The lobby. On computers the chat is on the page beside or under the lobby's window and covers none of it;
+  // the phone has a round button. There is no race yet, so no Log tab.
+  await phone.waitForSelector(".chat-fab", { state: "visible" });
+  for (const page of [host, laptop]) {
+    await page.waitForSelector(".lobby-chat .chat-input");
+    assert.equal(await page.locator(".chat-fab").isVisible(), false, "no round button where the chat is on the page");
+    const apart = await page.evaluate(() => {
+      const panel = document.querySelector(".menu-panel").getBoundingClientRect(), chat = document.querySelector(".lobby-chat").getBoundingClientRect();
+      return chat.left >= panel.right || chat.top >= panel.bottom;
+    });
+    assert.ok(apart, "the chat covers nothing of the lobby's window");
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, "the lobby with the chat is no wider than the window");
+  }
   assert.equal(await host.locator('[data-chat-tab="log"]').isVisible(), false, "no Log tab in the lobby");
   await write(host, "hello <b>bold</b> <img src=x onerror=alert(1)> 😀 🦄 https://example.com");
   await said(phone, "hello");
@@ -103,20 +113,48 @@ async function write(page, words) {
   assert.equal(await host.locator(".chat-lines p").first().evaluate((row) => getComputedStyle(row).userSelect), "none");
   assert.notEqual(await host.locator(".chat-input").evaluate((box) => getComputedStyle(box).userSelect), "none");
   // A long message is cut at 120 signs.
-  await laptop.click(".chat-fab");
   await write(laptop, "   ");   // nothing is sent for an empty line
   await laptop.evaluate(async () => (await import("/room.js")).sayChat("x".repeat(300)));
   await said(host, "xxxxx");
   assert.equal((await texts(host)).at(-1), `Zed ${"x".repeat(120)}`);
   assert.equal((await texts(host)).length, 3);
   await shot(host, "chat-lobby-host");
-  // Escape in the chat closes the chat and does not open the game's menu.
+  // Escape in the chat does not open the game's menu.
   await host.press(".chat-input", "Escape");
-  await host.waitForFunction(() => !document.querySelector("#chat-layer.open"));
   assert.equal(await host.locator("#layer .sheet").count(), 0);
   await phone.tap(".chat-close");
-  await laptop.click(".chat-scrim", { position: { x: 100, y: 100 } });   // a click outside closes it too
+  // A narrow window has the round button and the sliding panel. Escape closes it, and so does a click outside.
+  await laptop.setViewportSize({ width: 560, height: 800 });
+  await laptop.click(".chat-fab");
+  await laptop.waitForSelector("#chat-layer.open");
+  await laptop.press(".chat-input", "Escape");
   await laptop.waitForFunction(() => !document.querySelector("#chat-layer.open"));
+  await laptop.click(".chat-fab");
+  await laptop.waitForSelector("#chat-layer.open");
+  await laptop.waitForTimeout(400);
+  await laptop.click(".chat-scrim", { position: { x: 100, y: 100 } });
+  await laptop.waitForFunction(() => !document.querySelector("#chat-layer.open"));
+  await laptop.setViewportSize({ width: 1100, height: 800 });
+  await laptop.waitForSelector(".lobby-chat .chat-input");
+
+  // The lobby is drawn again whenever something in the room changes: someone typing goes on typing.
+  await host.click(".chat-input");
+  await host.keyboard.type("half a sen");
+  // A new name: what that player said before carries it too, on every screen.
+  await laptop.click('[data-action="rename"]');
+  await laptop.fill("#rename", "Zelda");
+  await laptop.press("#rename", "Enter");
+  await host.waitForFunction(() => [...document.querySelectorAll(".lobby-players strong, .lobby-players li")].some((each) => each.textContent.includes("Zelda")));
+  await host.keyboard.type("tence");
+  assert.equal(await host.inputValue(".chat-input"), "half a sentence", "a redrawn lobby does not take the typing box away");
+  await host.fill(".chat-input", "");
+  for (const page of [host, phone, laptop]) await said(page, "Zelda");
+  assert.match((await texts(host)).at(-1), /^Zelda x+$/);
+  assert.match((await texts(laptop)).at(-1), /^Zelda \(you\) x+$/);
+  await laptop.click('[data-action="rename"]');
+  await laptop.fill("#rename", "Zed");
+  await laptop.press("#rename", "Enter");
+  for (const page of [host, phone, laptop]) await page.waitForFunction(() => ![...document.querySelectorAll(".chat-lines p")].some((row) => row.textContent.includes("Zelda")));
 
   // The race. On the computer the chat is under the racers with the log as a second tab.
   await host.click('[data-action="start"]');
@@ -166,7 +204,7 @@ async function write(page, words) {
   // The laptop's page reloads and comes back with the code: the earlier messages are there again.
   await laptop.goto(`${base}/?join=${code}`);
   await laptop.locator('[data-action="enter"]').press("Enter", { timeout: 120000 });
-  await laptop.click("#join-form button");
+  await laptop.click("#join-form button[type=submit]");
   await laptop.click('#notice-layer [data-action="rejoin-saved"]', { timeout: 30000 });
   await laptop.waitForSelector(".board", { timeout: 60000 });
   await laptop.waitForFunction(() => document.querySelectorAll(".chat-lines p").length === 5, null, { timeout: 30000 });

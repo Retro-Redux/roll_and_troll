@@ -7,6 +7,7 @@ import { CHAT_LENGTH, chatParts, EMOJI } from "./emoji.js";
 import { PLAYER_COLORS } from "./board.js";
 
 const wide = matchMedia("(min-width: 981px)");   // below this the race screen is one column and the chat floats
+const roomy = matchMedia("(min-width: 601px)");   // from this width the lobby has the chat on the page itself
 const PEEK_MS = 3500;
 const ICON = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14a3 3 0 0 1 3 3v7a3 3 0 0 1-3 3h-6l-5 4v-4H5a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3Z" fill="#fff" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/><circle cx="8" cy="10.5" r="1.3" fill="currentColor"/><circle cx="12" cy="10.5" r="1.3" fill="currentColor"/><circle cx="16" cy="10.5" r="1.3" fill="currentColor"/></svg>`;
 const SMILE = `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5" fill="#ffc914" stroke="currentColor" stroke-width="2.2"/><circle cx="8.6" cy="10" r="1.4" fill="currentColor"/><circle cx="15.4" cy="10" r="1.4" fill="currentColor"/><path d="M7.8 14.2c1.1 1.7 2.5 2.5 4.2 2.5s3.1-.8 4.2-2.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>`;
@@ -14,7 +15,7 @@ const PLANE = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12l15-7-5
 const CROSS = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>`;
 
 let layer = null, panel = null, lines = null, input = null, tray = null;
-let tab = "chat", open = false, docked = false, unread = 0, peekTimer = 0, painted = 0;
+let tab = "chat", open = false, docked = false, unread = 0, peekTimer = 0, painted = 0, names = "", typing = false;
 let paintLog = () => {};
 const part = (name) => layer.querySelector(name) ?? panel.querySelector(name);
 
@@ -133,8 +134,10 @@ function toEnd() { lines.scrollTop = lines.scrollHeight; }
 function paintAll() {
   lines.replaceChildren(...room.chat.map(lineHtml));
   painted = room.chat.at(-1)?.id ?? 0;
+  names = nameList();
   toEnd();
 }
+const nameList = () => room.players.map((player) => player.name).join("\n");
 
 function heard(line) {
   if (!panel) return;
@@ -213,20 +216,28 @@ function sync(drawn = false) {
   }
   if (!layer) build();
   const home = document.getElementById("chat-home");
-  const dock = Boolean(home) && wide.matches;
+  // The race has the chat under the racers, the lobby beside or under its window. Phones have the sliding panel.
+  const lobby = Boolean(home?.classList.contains("lobby-chat"));
+  const dock = Boolean(home) && (lobby ? roomy : wide).matches;
   if (dock !== docked || layer.hidden) { docked = dock; if (docked) setOpen(false); }
   const slot = docked ? home : part(".chat-slot");
-  if (panel.parentElement !== slot) slot.append(panel);
+  if (panel.parentElement !== slot) {
+    slot.append(panel);
+    // A screen that is drawn again (the lobby, each time someone joins) takes the chat out and puts it back:
+    // whoever was typing goes on typing, and the list stays at its newest line.
+    toEnd();
+    if (typing && docked) part(".chat-input").focus({ preventScroll: true });
+  }
   layer.hidden = false;
   layer.classList.toggle("docked", docked);
   // The log belongs to a race. The lobby and the final scores have the chat alone.
-  panel.classList.toggle("no-log", !home);
-  if (home && docked) {
+  panel.classList.toggle("no-log", !home || lobby);
+  if (home && docked && !lobby) {
     // The box keeps its full height when the window has the room, and never pushes itself off the screen.
     const list = document.getElementById("lineup");
     home.style.setProperty("--chat-room", `${Math.round(innerHeight - (list?.getBoundingClientRect().bottom ?? 0) - scrollY - 32)}px`);
   }
-  if ((room.chat.at(-1)?.id ?? 0) !== painted || lines.children.length !== room.chat.length) paintAll();
+  if ((room.chat.at(-1)?.id ?? 0) !== painted || lines.children.length !== room.chat.length || names !== nameList()) paintAll();
   if (drawn) paintLog();   // a new screen starts with the log as the game has it now
   setTab(tab);
   if (!docked) setOpen(open);
@@ -238,6 +249,9 @@ export function initChat({ log }) {
   onChat(heard);
   new MutationObserver(() => sync(true)).observe(document.getElementById("app"), { childList: true });
   wide.addEventListener("change", () => sync());
+  roomy.addEventListener("change", () => sync());
+  // Whether the person's last tap, click or key went to the chat's typing box.
+  for (const kind of ["pointerdown", "keydown"]) addEventListener(kind, (event) => { typing = Boolean(event.target?.closest?.(".chat-form")); }, true);
   addEventListener("resize", () => sync());
 }
 /** The room changed (someone joined, the game began or ended) without a new screen being drawn. */
