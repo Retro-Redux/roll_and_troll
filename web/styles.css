@@ -1013,7 +1013,7 @@ button.onstage-art:focus-visible { rotate: 1deg; scale: 1.03; outline: none; }
 .join .menu-title p { margin: 0; }
 .notice, .notice * { min-width: 0; overflow-wrap: break-word; }
 /* On wide screens the friends line sits right beside its two buttons. */
-@media (min-width: 761px) { .main-menu .friends-row > span { text-align: right; } }
+@media (min-width: 761px) { .main-menu .friends-row:not(.rejoin-row) > span { text-align: right; } }
 /* Side by side, the painting keeps its top edge and grows from its top right corner, down and to the left, until the
    space between the drawing and the window's right edge matches the space under the die. The window keeps its size. */
 @media (min-width: 761px) {

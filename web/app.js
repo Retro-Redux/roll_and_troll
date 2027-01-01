@@ -153,6 +153,12 @@ function drawLayer() {
     layer.innerHTML = `<div class="sheet small" role="alertdialog" aria-modal="true" aria-label="Close the room"><h2>Close the room?</h2>
       <p>${esc(others)} will be sent back to the menu.</p>
       <div class="sheet-buttons"><button class="chip-button" data-action="layer-back">Keep it open</button><button class="big-button" data-action="quit">Close the room</button></div></div>`;
+  } else if (kind === "fresh") {
+    // Play starts a new match, and only one can be saved: ask before the saved one goes (N, 2027-01-01).
+    layer.innerHTML = `<div class="sheet small" role="alertdialog" aria-modal="true" aria-label="Start fresh"><h2>Start fresh?</h2>
+      <p>You have a saved match. ${esc(soloProgress(savedSolo()))}. A new match replaces it.</p>
+      <button class="big-button" data-action="resume-solo">Resume match</button>
+      <div class="sheet-buttons"><button class="chip-button" data-action="start-fresh">Start fresh</button><button class="chip-button" data-action="layer-back">Back</button></div></div>`;
   } else if (kind === "leave") {
     layer.innerHTML = `<div class="sheet small" role="alertdialog" aria-modal="true" aria-label="Leave game"><h2>Leave game?</h2>
       <p>Everyone is told that you left. ${esc(room.players.find((player) => player.host)?.name ?? "The host")} then chooses whether the game plays your racers or ends.</p>
@@ -2512,7 +2518,9 @@ document.addEventListener("click", (event) => {
   else if (action === "wait-ok") { state.waitOver = null; renderNotice(); renderMenu(); }
   else if (action === "resume-hosted") resumeHosted();
   else if (action === "forget-room") { forgetRoom(); renderMenu(); }
-  else if (action === "resume-solo") resumeSolo();
+  else if (action === "resume-solo") { closeLayer(true); resumeSolo(); }
+  else if (action === "start-fresh") { closeLayer(true); startMatch(); }
+  else if (action === "start" && savedSolo()) openLayer("fresh");
   else if (action === "forget-solo") { forgetSolo(); renderMenu(); }
   else if (action === "absent-ok") { state.absent = null; renderNotice(); }
   else if (action === "end-game") { state.endAsk = true; renderNotice(); }
