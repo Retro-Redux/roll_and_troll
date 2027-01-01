@@ -68,6 +68,9 @@ const log = (page) => page.evaluate(() => document.getElementById("log")?.textCo
 
   // The host's page goes away. Zed's computer is the standby and takes the game over.
   const before = await log(phone);
+  // What was said in the chat stays with the game when it moves.
+  await host.evaluate(async () => (await import("/room.js")).sayChat("said before the switch"));
+  await phone.waitForFunction(() => [...document.querySelectorAll(".chat-lines p")].some((row) => row.textContent.includes("said before the switch")), null, { timeout: 15000 });
   await host.goto(`${base}/styles.css`);   // away from the game, on the same site so the saved game stays
   await noticed(phone, "Hattie lost the connection.*The game is moving to another player's device");
   await shot(phone, "moving-phone");
@@ -78,6 +81,11 @@ const log = (page) => page.evaluate(() => document.getElementById("log")?.textCo
   for (const page of [phone, laptop]) { await page.click('[data-action="absent-ok"]'); await noNotice(page); }
   assert.ok((await log(phone)).includes(before.slice(0, 80)), "the friend's screen kept its place in the race");
   await laptop.waitForFunction(() => document.querySelectorAll("#lineup .seat.auto .auto-tag").length === 1, null, { timeout: 15000 });
+  await phone.evaluate(async () => (await import("/room.js")).sayChat("said to the guest host"));
+  for (const page of [phone, laptop]) {
+    await page.waitForFunction(() => [...document.querySelectorAll(".chat-lines p")].some((row) => row.textContent.includes("said to the guest host")), null, { timeout: 15000 });
+    assert.match(await page.locator(".chat-lines").textContent(), /Hattie said before the switch.*Pho( \(you\))? said to the guest host/, "the chat moved with the game");
+  }
   // A guest host cannot end the game for everyone: their menu has Leave game instead.
   await laptop.click('[data-action="pause"]');
   await laptop.waitForSelector('.sheet [data-action="host-leave-ask"]');

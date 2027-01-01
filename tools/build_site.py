@@ -41,6 +41,7 @@ def main() -> None:
         shutil.copy2(runtime / name, vendor / name)
     shutil.copy2(ROOT / "THIRD_PARTY_LICENSES" / "magsim-LICENSE", out / "magsim-LICENSE.txt")
     shutil.copy2(ROOT / "THIRD_PARTY_LICENSES" / "peerjs-LICENSE", out / "peerjs-LICENSE.txt")
+    shutil.copy2(ROOT / "THIRD_PARTY_LICENSES" / "noto-emoji-LICENSE", out / "noto-emoji-LICENSE.txt")
     (out / ".nojekyll").write_text("")
     print(f"Built {out}")
 

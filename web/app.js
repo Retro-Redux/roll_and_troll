@@ -6,6 +6,7 @@ import { dieHtml, diceFaces, repaintDice, setDie, setDiceFaces, throwDice } from
 import { api } from "./backend.js";
 import { banner, cameo, clearOver, clearStage, duel, duelWinner, flashPower, mountStage, onStage, showBeast, showGrid, showRacer, stageHtml, stagePaused, stageRoll, stageTap } from "./stage.js";
 import { creditsHtml } from "./help.js";
+import { chatSync, initChat } from "./chat.js";
 import { manualHtml, wireManual } from "./manual.js";
 import { passOn, roomBetweenRaces, setIdle, addMinute, answerClaim, autoPlay, cleanCode, CODE_LENGTH, forgetRoom, forgetSeat, friendNames, hostRoom, inStep, joinRoom, leaveRoom, MAX_PLAYERS, playFor, rejoinNow, removePlayer, reportShown, resumeRoom, room, roomChanged, roomMatchOver, roomPlaying, roomToLobby, savedRoom, savedSeat, shareSettings, voteRematch } from "./room.js";
 
@@ -565,7 +566,7 @@ function renderRace(view) {
     </section>
     <aside class="side">
       <div class="lineup" id="lineup"></div>
-      <div class="log" id="log" aria-label="Race log"></div>
+      ${room.role ? `<div class="chat-home" id="chat-home"></div>` : `<div class="log" id="log" aria-label="Race log"></div>`}
     </aside></main>`;
   renderLineup(view);
   if (onStage()) mountStage(); else showGrid(view.lineup.map((seat) => ({ card: seat.card, colour: PLAYER_COLORS[seat.player] })));
@@ -631,6 +632,7 @@ let lastWinnerMove = "";
 
 function swallowSkip(event) {
   if (!skipReveal || layerStack.length) return;
+  if (event.target.closest?.("#chat-layer, .chatpanel")) return;   // typing or tapping in the chat skips nothing
   if (event.type === "keydown" && event.key !== "Enter" && event.key !== " ") return;
   if (event.type === "click" && !event.target.closest(".podium, .final, .rainbow-wipe")) return;
   event.preventDefault();
@@ -805,9 +807,14 @@ function addLog(text, note = false) {
   if (!text) return;
   state.log.unshift(note ? { note: text } : text);
   state.log.length = Math.min(state.log.length, 80);
+  paintLog();
+}
+/** In a solo game the log is on the race screen. With friends it is the second tab of the chat (chat.js). */
+function paintLog() {
   const log = document.getElementById("log");
   if (log) log.innerHTML = state.log.map((line, index) => `<p class="${index === 0 ? "latest" : ""}${line.note ? " note" : ""}">${esc(line.note ?? line)}</p>`).join("");
 }
+initChat({ log: paintLog });
 
 function say(html) {
   const prompt = document.getElementById("prompt");
@@ -1936,6 +1943,7 @@ function roomLog() {
 }
 
 function onRoom(event) {
+  chatSync();
   if (event.note) toast(event.note);
   const hosting = room.players.find((player) => player.host)?.name;
   // A change of host goes in the log, like the pauses.

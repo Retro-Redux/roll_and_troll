@@ -2,6 +2,7 @@
 // Friends type the code on their own devices and connect straight to the host, browser to browser
 // (WebRTC, set up through PeerJS's free public server). There is no game server of our own.
 import { direct as api, setRemote } from "./backend.js";
+import { tidyChat } from "./emoji.js";
 
 export const CODE_LENGTH = 4;
 export const MAX_PLAYERS = 6;
@@ -27,7 +28,7 @@ export const cleanCode = (text) => String(text ?? "").toUpperCase().split("").fi
 /** What the screens show. `role` is null outside a room. */
 // `pause` is set while the game waits for someone who dropped out: { names, seats, until }.
 // `link` is "open", or "lost" on a friend's device that cannot reach the host; `lostAt` says since when.
-export const room = { role: null, code: "", phase: "lobby", players: [], settings: null, you: 0, matchId: null, link: "open", notice: "", pause: null, lostAt: 0, claims: [], wait: null };
+export const room = { role: null, code: "", phase: "lobby", players: [], settings: null, you: 0, matchId: null, link: "open", notice: "", pause: null, lostAt: 0, claims: [], wait: null, chat: [] };
 
 let peer = null;
 let listener = () => {};
@@ -85,6 +86,55 @@ function reset() {
 }
 
 const send = (conn, message) => { if (conn?.open) { try { conn.send(JSON.stringify(message)); } catch { /* closing */ } } };
+
+// --- chat ------------------------------------------------------------------------------------------
+// What the players write to each other. Every device keeps the last lines of its room, so a guest host
+// already has them when it takes the game over; the host sends them to anyone who joins or comes back.
+// The lines stay through reset(), which also runs when a device changes its part in the same room.
+const CHAT_KEPT = 100;
+let chatCode = "";
+let chatListener = () => {};
+/** Be told about the chat: called with a new line { id, seat, name, text }, or with null when the whole list changed. */
+export function onChat(heard) { chatListener = heard; }
+function chatFor(code, lines = null) {
+  if (code === chatCode && !lines) return;
+  chatCode = code;
+  room.chat = chatLines(lines ?? []);
+  chatListener(null);
+}
+/** Lines from another device, checked before they are kept. */
+function chatLines(list) {
+  if (!Array.isArray(list)) return [];
+  return list.slice(-CHAT_KEPT).map((line) => ({ id: Number(line?.id) || 0, seat: Number(line?.seat) || 0, name: String(line?.name ?? "").slice(0, 24), text: tidyChat(line?.text) })).filter((line) => line.text);
+}
+function keepChat(line) {
+  if (room.chat.some((each) => each.id === line.id)) return;
+  room.chat.push(line);
+  if (room.chat.length > CHAT_KEPT) room.chat.splice(0, room.chat.length - CHAT_KEPT);
+  chatListener(line);
+}
+/** The host adds a line and passes it to everyone. */
+function addChat(index, words) {
+  const text = tidyChat(words);
+  const seat = seats[index];
+  if (!text || !seat || seat.kicked) return;
+  // Nobody fills the chat: at most five lines in five seconds from one player.
+  const now = Date.now();
+  seat.said = (seat.said ?? []).filter((at) => now - at < 5000);
+  if (seat.said.length >= 5) return;
+  seat.said.push(now);
+  const line = { id: (room.chat.at(-1)?.id ?? 0) + 1, seat: index, name: seat.name, text };
+  seats.forEach((each, at) => { if (at !== self && !each.kicked) send(each.conn, { t: "chat", line }); });
+  keepChat(line);
+  dirty = true;
+}
+/** Say something to everyone in the room. */
+export function sayChat(words) {
+  const text = tidyChat(words);
+  if (!text) return;
+  if (room.role === "host") addChat(self, text);
+  else if (room.role === "guest") send(hostConn, { t: "say", text });
+}
 
 // --- hosting ---------------------------------------------------------------------------------------
 let seats = [];   // seat 0 is the host; a friend's seat holds their connection and when they were last heard
@@ -183,6 +233,7 @@ async function serve(conn, message) {
   if (message.t === "leave") return drop(seat, true);
   if (message.t === "away") return drop(seat);   // their page closed or reloaded: they can come back
   if (message.t === "vote") { seat.vote = Boolean(message.yes); return publish(); }
+  if (message.t === "say") return addChat(index, message.text);
   if (message.t === "idle") return idle(seat, Boolean(message.on));
   if (message.t === "taken") return void passed?.(seat, Number(message.gen));
   if (message.t === "hidden" && !seat.hidden) {
@@ -256,6 +307,7 @@ function seatIn(seat, conn) {
     Object.assign(seat, { conn, online: true, idle: false, heard: Date.now(), since: null, catching: back && room.phase === "playing", shown: 0, hidden: false, left: false, returning: false });
     if (!seat.catching) seat.auto = false;
     publish();
+    send(conn, { t: "chats", lines: room.chat });
     if (back) announce(`${seat.name} is back.`);
 }
 
@@ -446,6 +498,7 @@ export async function hostRoom(name, settings, onChange) {
   }
   peer = made;
   listener = onChange;
+  chatFor(code);
   seats = [{ name: String(name ?? "").trim().slice(0, 24) || "Player", online: true, token: seatToken(), first: true }];
   self = 0; takeover = 0; standby = null; copyKey = null; hadStandby = false;
   banned.clear();
@@ -489,7 +542,7 @@ export function roomChanged() { dirty = true; }
 
 function recordOf(match) {
   return {
-    code: room.code, at: Date.now(), match, settings: room.settings, banned: [...banned], self, takeover, standby: Boolean(standby),
+    code: room.code, at: Date.now(), match, settings: room.settings, banned: [...banned], self, takeover, standby: Boolean(standby), chat: room.chat,
     seats: seats.map((seat) => ({ name: seat.name, token: seat.token ?? "", auto: Boolean(seat.auto), kicked: Boolean(seat.kicked), left: Boolean(seat.left), big: Boolean(seat.big), first: Boolean(seat.first) })),
   };
 }
@@ -541,6 +594,7 @@ export async function resumeRoom(onChange) {
   const kept = hosted();
   if (!kept) throw new Error("There is no game to resume on this device.");
   reset();
+  if (chatCode !== kept.code || !room.chat.length) chatFor(kept.code, kept.chat ?? []);
   const mine = kept.self ?? 0;
   // If another device took the game over meanwhile, this one must not run a second copy: it joins as a player.
   if (kept.match && kept.standby && await findGuestHost(kept.code, kept.takeover ?? 0)) return stepDown(kept, onChange);
@@ -1107,6 +1161,11 @@ function dialAt(at, name, first, claim) {
       if (message.error) call?.reject(new Error(message.error)); else call?.resolve(message.body);
     } else if (message.t === "note") {
       tell({ note: message.note });
+    } else if (message.t === "chat") {
+      const [line] = chatLines([message.line]);
+      if (line) keepChat(line);
+    } else if (message.t === "chats") {
+      chatFor(chatCode, message.lines);
     } else if (message.t === "standby") {
       amStandby = Boolean(message.on);
       if (!amStandby) copy = null;
@@ -1156,6 +1215,7 @@ export async function joinRoom(code, name, onChange, claim = null) {
   listener = onChange;
   Object.assign(room, { role: "guest", code: cleanCode(code), phase: "lobby", link: "open", notice: "" });
   setRemote(remoteApi);
+  chatFor(room.code);
   hostConn = null; hostAt = 0; heard = 0; lostAt = 0; dialling.clear();
   let done = false;
   try {
