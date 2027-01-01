@@ -1630,11 +1630,17 @@ async function sync() {
     // A friend's device keeps trying while the room is open: it reconnects by itself, and says so if it gives up.
     // The same goes for a request that was on its way when the game moved to another device.
     if (room.role === "guest" || error.offline) { state.timer = setTimeout(sync, 1000); return; }
+    // A request can get lost, or be cut off because this page is closing. Only a server that stays away ends the
+    // game: a host who reloads must not close the room on the way out.
+    state.lost = error.unreachable ? (state.lost ?? 0) + 1 : 0;
+    if (state.lost > 0 && state.lost < 5) { state.timer = setTimeout(sync, 1000); return; }
+    state.lost = 0;
     state.error = error.message;
     state.view = null;
     if (room.role) leaveRoom();
     return renderMenu();
   }
+  state.lost = 0;
   // Racers can change hands mid-race. The screen follows the trades it has shown so far, not the ones still to come.
   if (state.lineup?.race === view.race.number && view.status !== "select") view.lineup = state.lineup.seats;
   state.view = view;
