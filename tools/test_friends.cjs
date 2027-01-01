@@ -346,6 +346,29 @@ async function step(page) {
   await host.waitForTimeout(6000);   // let the standings finish counting up
   assert.equal(await totals(host), await totals(phone), "both see the same final scores");
   assert.equal(await host.locator(".breakdown tbody tr").count(), 4);
+  // Once the winner is declared the rematch block slides open, with the buttons right under the votes:
+  // on a phone at the top of the scores, pushing them down; on a computer at the bottom.
+  for (const page of [host, phone]) await page.waitForSelector("main.final.declared", { timeout: 20000 });
+  await host.waitForTimeout(700);
+  const placed = (page) => page.evaluate(() => {
+    const top = (selector) => document.querySelector(selector).getBoundingClientRect().top;
+    return { slot: top(".rematch-slot"), votes: top(".vote-buttons"), button: top('.rematch-slot [data-action="menu"]'), scores: top(".breakdown") };
+  });
+  const onPhone = await placed(phone), onHost = await placed(host);
+  assert.ok(onPhone.votes < onPhone.button && onPhone.button < onPhone.scores, `phone: votes, then the button, then the scores (${JSON.stringify(onPhone)})`);
+  assert.ok(onHost.scores < onHost.votes && onHost.votes < onHost.button, `computer: scores, then votes, then the buttons (${JSON.stringify(onHost)})`);
+  assert.equal(await host.locator('.rematch-slot [data-action="again"]').count(), 1, "the host's Rematch button is with the votes");
+  const slide = await phone.evaluate(async () => {
+    const screen = document.querySelector("main.final"), slot = document.querySelector(".rematch-slot"), scores = document.querySelector(".breakdown");
+    const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+    const look = () => ({ slot: Math.round(slot.getBoundingClientRect().height), scores: Math.round(scores.getBoundingClientRect().top) });
+    screen.classList.remove("declared"); await wait(700); const shut = look();
+    screen.classList.add("declared"); await wait(200); const half = look();
+    await wait(600); const open = look();
+    return { shut, half, open };
+  });
+  assert.ok(slide.shut.slot < 4 && slide.half.slot > slide.shut.slot + 10 && slide.half.slot < slide.open.slot - 10, `phone: the rematch block slides open, it does not pop (${JSON.stringify(slide)})`);
+  assert.ok(slide.shut.scores < slide.half.scores && slide.half.scores < slide.open.scores, `phone: the scores are pushed down as it opens (${JSON.stringify(slide)})`);
   await shot(host, "final-host");
   await shot(phone, "final-phone");
 
