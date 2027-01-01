@@ -9,6 +9,7 @@ runtime that runs it, so any static host (GitHub Pages) can serve the whole game
 """
 from __future__ import annotations
 
+import json
 import shutil
 import sys
 import zipfile
@@ -42,6 +43,18 @@ def main() -> None:
     shutil.copy2(ROOT / "THIRD_PARTY_LICENSES" / "magsim-LICENSE", out / "magsim-LICENSE.txt")
     shutil.copy2(ROOT / "THIRD_PARTY_LICENSES" / "peerjs-LICENSE", out / "peerjs-LICENSE.txt")
     shutil.copy2(ROOT / "THIRD_PARTY_LICENSES" / "noto-emoji-LICENSE", out / "noto-emoji-LICENSE.txt")
+    shutil.copy2(ROOT / "THIRD_PARTY_LICENSES" / "qrcode-generator-LICENSE", out / "qrcode-generator-LICENSE.txt")
+    # The racer and surprise card texts as plain files: a friend who opens an invite link gets to the join
+    # screen with these, without waiting for the rules engine (the host's device runs the game).
+    try:
+        sys.path.insert(0, str(source))
+        from derby.cast import CAST
+        from derby.match import wildcard_list
+        keys = ("name", "power", "summary", "details", "set")
+        (out / "cast.json").write_text(json.dumps({racer: {key: entry[key] for key in keys} for racer, entry in CAST.items()}))
+        (out / "wildcards.json").write_text(json.dumps(wildcard_list()))
+    except Exception as problem:  # the game still works without them, only slower for invited friends
+        print(f"No cast.json: {problem}")
     (out / ".nojekyll").write_text("")
     print(f"Built {out}")
 

@@ -50,7 +50,7 @@ const log = (page) => page.evaluate(() => document.getElementById("log")?.textCo
     await page.goto(`${base}/?join=${code}`);
     await page.locator('[data-action="enter"]').press("Enter", { timeout: 120000 });
     await page.fill("#name", name);
-    await page.click("#join-form button");
+    await page.click("#join-form button[type=submit]");
     await page.waitForSelector(".lobby-players", { timeout: 30000 });
     return page;
   };
@@ -129,7 +129,7 @@ const log = (page) => page.evaluate(() => document.getElementById("log")?.textCo
   await guest.goto(`${base}/?join=${code2}`);
   await guest.locator('[data-action="enter"]').press("Enter", { timeout: 120000 });
   await guest.fill("#name", "Bo");
-  await guest.click("#join-form button");
+  await guest.click("#join-form button[type=submit]");
   await guest.waitForSelector(".lobby-players", { timeout: 30000 });
   await host2.waitForFunction(() => document.querySelectorAll(".lobby-players li:not(.cpu):not(.open)").length === 2);
   await host2.click('[data-action="start"]');
