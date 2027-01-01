@@ -120,6 +120,30 @@ async function closed(page, context) {
   await page.locator('[data-action="quit"]').click();
   await page.waitForSelector(".main-menu");
   assert.equal(await rows(page), 1, "a match left through the menu can be picked up again");
+  // Play asks before a new match takes its place. Back and Escape change nothing; Resume opens the saved one.
+  const question = page.locator('#layer [role="alertdialog"]');
+  await page.locator('[data-action="start"]').click();
+  assert.match(await question.innerText(), /Start fresh\?.*race 2 of 4/s);
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/fresh-${page.viewportSize().width}.png` });
+  const fits = await question.evaluate((node) => [...node.querySelectorAll("button")].every((button) => button.scrollWidth <= button.clientWidth + 1) && node.getBoundingClientRect().right <= innerWidth);
+  assert.ok(fits, "the question and its buttons fit the screen");
+  await question.locator('[data-action="layer-back"]').click();
+  await page.locator('[data-action="start"]').click();
+  await page.keyboard.press("Escape");
+  assert.equal(await question.count(), 0);
+  assert.equal(await rows(page), 1, "looking at the question keeps the match");
+  await page.locator('[data-action="start"]').click();
+  await question.locator('[data-action="resume-solo"]').click();
+  assert.equal(await settle(page), "question");
+  assert.deepEqual((await snapshot(page)).pieces, back.pieces, "the saved match is the one that opens");
+  await page.locator('[data-action="pause"]').first().click();
+  await page.locator('[data-action="quit"]').click();
+  await page.locator('[data-action="start"]').click();
+  await question.locator('[data-action="start-fresh"]').click();
+  assert.equal(await settle(page), "select");
+  await page.reload();
+  await toMenu(page);
+  assert.match(await page.locator(ROW).innerText(), /race 1 of 4/, "the new match took its place");
   await page.locator('[data-action="forget-solo"]').click();
   assert.equal(await rows(page), 0);
   await page.reload();
@@ -221,7 +245,7 @@ async function run(browser, name, screen, scene) {
   const server = probe?.ok && (probe.headers.get("content-type") ?? "").includes("json");
   const [computer, phone] = SCREENS;
   const scenes = server ? [["no saving on the server", computer, unsaved]] : [
-    ["refresh, computer", computer, refresh], ["refresh, phone", phone, refresh], ["closed page", computer, closed],
+    ["refresh, computer", computer, refresh], ["refresh, phone", phone, refresh], ["closed page, computer", computer, closed], ["closed page, phone", phone, closed],
     ["draft", phone, draft], ["finished match", computer, finished], ["broken save", phone, broken], ["changed rules", computer, changed]];
   // Each part has its own browser profile, so they run side by side, three at a time.
   let failed = false;

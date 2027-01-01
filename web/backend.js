@@ -1,17 +1,22 @@
 // Talks to the game engine. With the Python server running (`make run`) requests go to it;
 // on a static host such as GitHub Pages the same engine runs inside the page instead.
+import { BUILD } from "./build.js";
+
 let mode;
 let worker;
 let nextId = 1;
 const waiting = new Map();
 
+/** A request that got no answer at all, unlike one the engine refused: `unreachable` says so. */
+const noAnswer = () => { throw Object.assign(new Error("The game server does not answer."), { unreachable: true }); };
+
 async function viaServer(path, options) {
-  const response = await fetch(path.slice(1), options && { method: options.method ?? "POST", headers: { "Content-Type": "application/json" }, body: options.body ? JSON.stringify(options.body) : undefined });
+  const response = await fetch(path.slice(1), options && { method: options.method ?? "POST", headers: { "Content-Type": "application/json" }, body: options.body ? JSON.stringify(options.body) : undefined }).catch(noAnswer);
   if (!response.ok) {
     const detail = await response.json().catch(() => ({}));
     throw new Error(detail.detail ?? "Something went wrong.");
   }
-  return response.json();
+  return response.json().catch(noAnswer);
 }
 
 function viaWorker(path, options) {
@@ -39,7 +44,7 @@ function viaWorker(path, options) {
 }
 
 async function detect() {
-  if (location.hostname.endsWith(".github.io")) return "local";
+  if (BUILD !== "dev") return "local";   // a built site has no server to ask
   try {
     const response = await fetch("api/cast");
     if (response.ok && (response.headers.get("content-type") ?? "").includes("json")) return "server";

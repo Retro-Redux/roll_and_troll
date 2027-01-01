@@ -3,6 +3,7 @@
 // With Playwright installed, run against make run. Example: node tools/test_fonts.cjs http://localhost:8000
 // The browser's answer is only available in Chromium; in Firefox this checks that every shipped font loads.
 const { chromium, firefox } = require("playwright");
+const { watch, why } = require("./why.cjs");
 const assert = require("node:assert/strict");
 const useFirefox = process.argv[3] === "firefox";
 
@@ -35,8 +36,9 @@ async function drawnFonts(page, client, where) {
   return count;
 }
 
+let browser;
 (async () => {
-  const browser = await (useFirefox ? firefox : chromium).launch();
+  browser = watch(await (useFirefox ? firefox : chromium).launch());
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
   const client = useFirefox ? null : await page.context().newCDPSession(page);
   if (client) { await client.send("DOM.enable"); await client.send("CSS.enable"); }
@@ -104,4 +106,4 @@ async function drawnFonts(page, client, where) {
   if (!useFirefox) assert.ok(glyphs > 5000, `the browser reported shipped fonts for ${glyphs} characters`);
   await browser.close();
   console.log(`fonts OK: ${checked} pieces of text${useFirefox ? ", all shipped fonts load (firefox)" : ", every one drawn by a shipped font (chromium)"}`);
-})().catch((error) => { console.error(error); process.exit(1); });
+})().catch(async (error) => { console.error(error); if (browser) await why(browser); process.exit(1); });

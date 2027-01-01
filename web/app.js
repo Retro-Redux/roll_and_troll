@@ -9,6 +9,8 @@ import { banner, cameo, clearOver, clearStage, duel, duelWinner, flashPower, mou
 import { creditsHtml, reportLink } from "./help.js";
 import { chatSync, initChat } from "./chat.js";
 import { DRAFT_PICKS, HAND_SIZE, manualHtml, wireManual } from "./manual.js";
+import { countMatch, racerRecordHtml, trophiesButton, trophiesHtml, wireTrophies } from "./trophies.js";
+import { freshen, rest, startOffline } from "./offline.js";
 import { passOn, roomBetweenRaces, setIdle, addMinute, answerClaim, autoPlay, cleanCode, CODE_LENGTH, forgetRoom, forgetSeat, friendNames, hostRoom, inStep, joinRoom, pickFace, renameMe, leaveRoom, MAX_PLAYERS, playFor, rejoinNow, removePlayer, reportShown, resumeRoom, room, roomChanged, roomMatchOver, roomPlaying, roomToLobby, savedRoom, savedSeat, shareSettings, voteRematch } from "./room.js";
 
 const app = document.getElementById("app");
@@ -153,6 +155,12 @@ function drawLayer() {
     layer.innerHTML = `<div class="sheet small" role="alertdialog" aria-modal="true" aria-label="Close the room"><h2>Close the room?</h2>
       <p>${esc(others)} will be sent back to the menu.</p>
       <div class="sheet-buttons"><button class="chip-button" data-action="layer-back">Keep it open</button><button class="big-button" data-action="quit">Close the room</button></div></div>`;
+  } else if (kind === "fresh") {
+    // Play starts a new match, and only one can be saved: ask before the saved one goes (N, 2027-01-01).
+    layer.innerHTML = `<div class="sheet small" role="alertdialog" aria-modal="true" aria-label="Start fresh"><h2>Start fresh?</h2>
+      <p>You have a saved match. ${esc(soloProgress(savedSolo()))}. A new match replaces it.</p>
+      <button class="big-button" data-action="resume-solo">Resume match</button>
+      <div class="sheet-buttons"><button class="chip-button" data-action="start-fresh">Start fresh</button><button class="chip-button" data-action="layer-back">Back</button></div></div>`;
   } else if (kind === "leave") {
     layer.innerHTML = `<div class="sheet small" role="alertdialog" aria-modal="true" aria-label="Leave game"><h2>Leave game?</h2>
       <p>Everyone is told that you left. ${esc(room.players.find((player) => player.host)?.name ?? "The host")} then chooses whether the game plays your racers or ends.</p>
@@ -163,6 +171,13 @@ function drawLayer() {
   } else if (kind === "help") {
     layer.innerHTML = manualHtml(state.cast, state.wildcards, layerStack.length > 1 ? "Back" : "Close");
     wireManual(layer, state.cast);
+  } else if (kind === "trophies") {
+    layer.innerHTML = trophiesHtml(state.cast, back);
+    wireTrophies(layer, (id) => { sounds.click(); openLayer(`record:${id}`); });
+  } else if (kind.startsWith("record:")) {
+    const id = kind.slice(7);
+    layer.innerHTML = racerRecordHtml(id, state.cast, cardHtml(id), back);
+    fitCards();
   } else {
     layer.innerHTML = creditsHtml(back);
   }
@@ -370,14 +385,13 @@ function shuffleTitle() {
 
 function renderTitle() {
   state.screen = "title";
+  rest();
   app.innerHTML = `<main class="menu title-screen">
     <h1><button class="title-word" data-action="title" aria-label="${esc(GAME_NAME)}"><img class="title-logo" src="assets/logo.webp" alt="" width="1500" height="500" /><span class="title-letters">${titleLetters()}</span></button></h1>
     <p class="title-tag">${esc(TAGLINE)}</p>
     <button class="title-prompt" data-action="enter">${lettered("Start")}</button></main>`;
-  // The same light copy of the logo as the loading screen, so it is already there. The main menu uses the
-  // full-size picture: fetch it now, while the title is up.
+  // The same light copy of the logo as the loading screen, so it is already there.
   app.querySelector(".title-logo").addEventListener("error", () => { logoMissing = true; applyTitleLook(); });
-  new Image().src = "assets/logo.png";
   applyTitleLook();
   app.querySelector(".title-prompt").focus();
 }
@@ -401,7 +415,7 @@ function setCount(set) { return Object.values(state.cast).filter((racer) => set 
 
 function renderMenu() {
   // Someone who came in by an invite link and now looks at the menu may play alone or host: get the engine ready.
-  if (state.engineLater) { state.engineLater = false; api("/api/cast").catch(() => {}); }
+  if (state.engineLater) { state.engineLater = false; startOffline(calm); api("/api/cast").catch(() => {}); }
   state.screen = "menu";
   state.racers = pickSet(state.racers);
   state.tracks = pickSet(state.tracks);
@@ -422,7 +436,7 @@ function renderMenu() {
       </div>
       <div class="friends-row"><span>Play with friends, each on their own device</span>
         <div class="stepper"><button data-action="host"${state.busy ? " disabled" : ""}>${state.busy === "host" ? "Opening a room…" : "Host a game"}</button><button data-action="join">Join with a code</button></div></div>
-      <div class="menu-row"><button class="chip-button" data-action="help">How to play</button><button class="chip-button" data-action="gallery">Meet the racers</button>${speedButton()}<button class="chip-button" data-action="credits">Credits</button></div>${volumeSliders()}
+      <div class="menu-row"><button class="chip-button" data-action="help">How to play</button><button class="chip-button" data-action="gallery">Meet the racers</button>${trophiesButton()}${speedButton()}<button class="chip-button" data-action="credits">Credits</button></div>${volumeSliders()}
       ${state.error ? `<p class="error" role="alert">${esc(state.error)}</p>` : ""}
     </section>
   </main>`;
@@ -832,6 +846,7 @@ function drawFinal(view, instant) {
 /** The end of the match: the menu rainbow sweeps up over the race, then opens onto the standings. */
 function renderFinal(view) {
   roomMatchOver();
+  countMatch(view, state.cast);
   if (document.querySelector(".rainbow-wipe")) return;
   const fresh = state.screen !== "final";
   if (fresh) state.declared = false;
@@ -1457,8 +1472,12 @@ function showPending(view) {
     if (pending.racer != null) starTurn(view, pending.racer);
     say(`<p class="status">Your turn${pending.tripped ? ". You tripped, so you get back up instead of moving" : ""}.</p><button class="big-button" data-action="roll">${lettered(pending.tripped ? "Get up" : "Roll")}</button>`);
   } else if (pending.type === "decision") {
-    // A poll can return the same unanswered choice. Preserve its focus and animation.
-    if (app.querySelector("#prompt .choices")) return;
+    // A poll can return the same unanswered choice. Preserve its focus and animation. Another question takes its
+    // place: an answer on its way can cross with a poll, which then brings the answered question back for a moment.
+    const question = `${view.frameCount} ${JSON.stringify(pending)}`;
+    if (app.querySelector("#prompt .choices, .wild-choice") && state.question === question) return;
+    state.question = question;
+    document.querySelector(".wild-choice")?.remove();
     const seat = view.lineup.find((entry) => entry.idx === pending.racer);
     // A borrowed power is explained with the card it came from, not the card of the racer using it.
     // (No card is sent as null, and "null" is a racer id, so pick the id before looking it up.)
@@ -1514,6 +1533,7 @@ function vacantNote(race, rows) {
 function showPodium(view) {
   const race = view.history.at(-1);
   if (!race || document.querySelector(".podium")) return;
+  countMatch(view, state.cast);
   // Places come from the race results. Who is out and where everyone stopped come with them too,
   // so a reload shows the same screen; the live pieces are only a fallback for older saves.
   const rows = race.results.map((result) => {
@@ -1608,11 +1628,17 @@ async function sync() {
     // A friend's device keeps trying while the room is open: it reconnects by itself, and says so if it gives up.
     // The same goes for a request that was on its way when the game moved to another device.
     if (room.role === "guest" || error.offline) { state.timer = setTimeout(sync, 1000); return; }
+    // A request can get lost, or be cut off because this page is closing. Only a server that stays away ends the
+    // game: a host who reloads must not close the room on the way out.
+    state.lost = error.unreachable ? (state.lost ?? 0) + 1 : 0;
+    if (state.lost > 0 && state.lost < 5) { state.timer = setTimeout(sync, 1000); return; }
+    state.lost = 0;
     state.error = error.message;
     state.view = null;
     if (room.role) leaveRoom();
     return renderMenu();
   }
+  state.lost = 0;
   // Racers can change hands mid-race. The screen follows the trades it has shown so far, not the ones still to come.
   if (state.lineup?.race === view.race.number && view.status !== "select") view.lineup = state.lineup.seats;
   state.view = view;
@@ -1638,7 +1664,8 @@ async function sync() {
       if (state.view !== view) break;
       if (frame.seq < state.played) continue;
       if (frame.kind === "turn" && !room.role) keepPlace(view, frame);
-      await playFrame(view, frame);
+      // A move that cannot be shown must not stop the game: it is skipped, and the next one goes on from there.
+      try { await playFrame(view, frame); } catch (error) { console.error("This move could not be shown:", error); }
       state.played = frame.seq + 1;
     }
     state.playing = false;
@@ -2285,12 +2312,30 @@ function onRoom(event) {
   if (room.phase === "lobby" && !state.view && ["lobby", "join", "menu", "final", ""].includes(state.screen)) renderLobby();
 }
 
+/** Nothing is lost by a reload on the title screen, unless this device holds a place in a game with friends:
+ * then it stays on the version that game is played with. */
+const calm = () => state.screen === "title" && !savedSeat() && !savedRoom();
+
+/** Friends should meet on the newest version. When there is a newer one the page reloads into it, and goes on
+ * from there with what the person asked for (see the end of this file). */
+async function newerFirst(what, code = "") {
+  const note = (value) => { try { if (value) sessionStorage.setItem(AFTER_KEY, value); else sessionStorage.removeItem(AFTER_KEY); } catch { /* the title screen, then */ } };
+  const moving = await freshen(() => note(JSON.stringify({ what, code })));
+  if (!moving) note(null);
+  return moving;
+}
+const AFTER_KEY = "rollandtroll-after-update";
+function afterUpdate() {
+  try { const note = JSON.parse(sessionStorage.getItem(AFTER_KEY)); sessionStorage.removeItem(AFTER_KEY); return note; } catch { return null; }
+}
+
 async function openRoom() {
   const input = document.getElementById("name");
   if (input) state.name = input.value.trim();
   store.set("rollandtroll-name", state.name);
   state.error = ""; state.busy = "host";
   renderMenu();
+  if (await newerFirst("host")) return;
   try {
     state.bots = 0; state.lobbyPeople = 1; state.lobbyNames = null;   // a new room has only its host
     await hostRoom(state.name || "Player", matchChoices(), onRoom);
@@ -2315,6 +2360,7 @@ async function enterRoom(claim = null, tries = 0) {
   }
   state.error = ""; state.busy = "join";
   renderJoin();
+  if (claim == null && tries === 0 && await newerFirst("join", state.joinCode)) return;
   try {
     state.lobbyNames = null;
     pickFace(store.get("rollandtroll-face", "") || null);
@@ -2503,6 +2549,7 @@ document.addEventListener("click", (event) => {
   if (target.classList.contains("pick")) return act("select", target.dataset.card);
   const action = target.dataset.action;
   if (action === "pause" || action === "help" || action === "credits") return openLayer(action);
+  if (action === "trophies") { openLayer(action); app.querySelector(".trophies-button .fresh")?.remove(); return; }
   if (action === "layer-back") return closeLayer();
   if (action === "enter") { state.error = ""; if (state.joinCode && state.screen === "title") renderJoin(); else { state.joinCode = ""; renderMenu(); } }
   else if (action === "play-for") { target.disabled = true; playFor(Number(target.dataset.seat)); }
@@ -2512,7 +2559,9 @@ document.addEventListener("click", (event) => {
   else if (action === "wait-ok") { state.waitOver = null; renderNotice(); renderMenu(); }
   else if (action === "resume-hosted") resumeHosted();
   else if (action === "forget-room") { forgetRoom(); renderMenu(); }
-  else if (action === "resume-solo") resumeSolo();
+  else if (action === "resume-solo") { closeLayer(true); resumeSolo(); }
+  else if (action === "start-fresh") { closeLayer(true); startMatch(); }
+  else if (action === "start" && savedSolo()) openLayer("fresh");
   else if (action === "forget-solo") { forgetSolo(); renderMenu(); }
   else if (action === "absent-ok") { state.absent = null; renderNotice(); }
   else if (action === "end-game") { state.endAsk = true; renderNotice(); }
@@ -2610,7 +2659,12 @@ async function loadTexts() {
 }
 try {
   await loadTexts();
-  renderTitle();
+  const after = afterUpdate();
+  if (after) addEventListener("pointerdown", unlockAudio, { once: true });   // the title's Start button did not do it
+  if (after?.what === "host") { renderMenu(); openRoom(); }
+  else if (after?.what === "join") { state.joinCode = cleanCode(after.code); renderJoin(); enterRoom(); }
+  else renderTitle();
+  startOffline(calm, state.engineLater);
 } catch (error) {
   app.innerHTML = `<main class="menu loading"><h1>${esc(GAME_NAME)}</h1><p>The game could not start: ${esc(error.message)}</p></main>`;
 }

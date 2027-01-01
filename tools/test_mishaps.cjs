@@ -5,7 +5,7 @@
 const { chromium, firefox } = require("playwright");
 const assert = require("node:assert/strict");
 
-async function play(browser, reducedMotion) {
+async function play(browser, reducedMotion, races = 1) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 }, reducedMotion });
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
@@ -61,6 +61,10 @@ async function play(browser, reducedMotion) {
   if (process.env.DEBUG) console.log(reducedMotion, seen, JSON.stringify(moments), await page.locator("#log").innerText().then((t) => t.split("\n").filter((l) => /trip|back up/i.test(l)).slice(0, 6).join(" / ")));
   assert.deepEqual(errors, []);
   assert.ok(seen.beast, "the Beast is a piece on the board");
+  // In about one race in a hundred the first two finish on the very turn the Beast's card comes out, so it never
+  // rolls. That race cannot show the countdown: play another one.
+  const rolled = await page.evaluate(() => /The Beast rolls \d/.test(document.getElementById("log")?.textContent ?? ""));
+  if (!seen.counted && !rolled && races < 4) { await page.close(); return play(browser, reducedMotion, races + 1); }
   assert.ok(seen.counted, "the Beast's roll counts down above it");
   assert.ok(seen.tripped && moments.some((moment) => moment.word === "OOPS!"), "a racer trips with a word");
   // The Beast catches someone in most races but not every one, so a knock-out is checked when it happens.
