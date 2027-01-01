@@ -669,9 +669,12 @@ function finalMarkup(view) {
     <section class="menu-panel wide"><table class="breakdown"><thead><tr><th>Player</th>${view.history.map((race) => `<th>Race ${race.race}</th>`).join("")}<th>Total</th></tr></thead>
       <tbody>${ranked.map((player) => `<tr class="${winners.includes(player) ? "winner" : ""}"><th><i style="background:${PLAYER_COLORS[player.id]}"></i>${esc(player.name)}${isMe(player) ? " (you)" : ""}${shared && winners.includes(player) ? ' <b class="winner-tag">Winner</b>' : ""}</th>${view.history.map((race) => cell(player, race)).join("")}<td class="total">${player.score}</td></tr>`).join("")}</tbody></table>
     <p class="hint">Bonus points come from star spaces and racer powers.</p>
-    ${room.role ? `<div class="rematch-slot"><div class="rematch" id="rematch">${rematchMarkup()}</div></div>` : ""}
-    <div class="menu-row">${room.role === "guest" ? `<p class="status">Only ${esc(room.players.find((player) => player.host)?.name ?? "the host")} can start the rematch.</p><button class="chip-button" data-action="menu">Leave</button>`
-      : `<button class="big-button" data-action="again">${room.role ? "Rematch" : lettered("Play again")}</button><button class="chip-button" data-action="menu">${room.role ? "Close the room" : lettered("Main menu")}</button>`}</div></section></main>`;
+    ${(() => {
+      const buttons = `<div class="menu-row">${room.role === "guest" ? `<p class="status">Only ${esc(room.players.find((player) => player.host)?.name ?? "the host")} can start the rematch.</p><button class="chip-button" data-action="menu">Leave</button>`
+      : `<button class="big-button" data-action="again">${room.role ? "Rematch" : lettered("Play again")}</button><button class="chip-button" data-action="menu">${room.role ? "Close the room" : lettered("Main menu")}</button>`}</div>`;
+      // With friends the buttons sit right under the votes and slide in with them, wherever that block is.
+      return room.role ? `<div class="rematch-slot"><div class="rematch-in"><div class="rematch" id="rematch">${rematchMarkup()}</div>${buttons}</div></div>` : buttons;
+    })()}</section></main>`;
 }
 
 /** Everyone says whether they want a rematch, and everyone sees it. The host decides either way. */
@@ -695,11 +698,18 @@ function drawFinal(view, instant) {
   window.scrollTo(0, 0);
   const title = app.querySelector(".menu-title");
   const cup = title.querySelector(".trophy"), name = title.querySelector("h1"), sub = title.querySelector("p");
-  if (reducedMotion.matches) { app.querySelector(".menu.final")?.classList.add("declared"); return; }
+  if (reducedMotion.matches) { state.declared = true; app.querySelector(".menu.final")?.classList.add("declared"); return; }
   const moves = TITLE_MOVES.filter((move) => move !== lastWinnerMove);
   const move = lastWinnerMove = moves[Math.floor(Math.random() * moves.length)];
   const sway = (delay) => cup.animate([0, 5, 0, -5, 0].map((angle) => ({ transform: `rotate(${angle}deg)`, easing: "ease-in-out" })), { duration: 2400, iterations: Infinity, delay });
-  const askRematch = () => app.querySelector(".menu.final")?.classList.add("declared");
+  // The rematch block slides open the first time, also after a click that skipped everything before it.
+  const askRematch = () => {
+    const screen = app.querySelector(".menu.final");
+    if (!screen) return;
+    if (!state.declared) void screen.offsetHeight;   // the closed block is laid out first, so it opens with its slide
+    state.declared = true;
+    screen.classList.add("declared");
+  };
   if (instant) { name.dataset.move = move; sway(0); askRematch(); return; }
 
   const rows = Array.from(app.querySelectorAll(".breakdown tbody tr")).reverse();
@@ -743,6 +753,7 @@ function renderFinal(view) {
   roomMatchOver();
   if (document.querySelector(".rainbow-wipe")) return;
   const fresh = state.screen !== "final";
+  if (fresh) state.declared = false;
   state.screen = "final";
   if (!fresh || reducedMotion.matches) return drawFinal(view, true);
   const cover = document.createElement("div");
