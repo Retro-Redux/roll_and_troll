@@ -1175,3 +1175,65 @@ body:has(#notice-layer .notice) .chat-home { z-index: 185; }
   .lobby.hosting .lobby-cols { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px 28px; }
   .lobby.hosting .lobby-col .big-button { width: 100%; }
 }
+/* --- joining made easier: a suggested name, a picture to scan, faces, a little entrance --- */
+.name-row { display: flex; gap: 8px; align-items: stretch; }
+.name-row input { flex: 1; min-width: 0; }
+.dice-button { flex: none; display: grid; place-items: center; width: 50px; padding: 0; border: 3px solid var(--ink); border-radius: 14px; background: var(--yellow); color: var(--ink); box-shadow: 0 3px 0 var(--ink); cursor: pointer; }
+.dice-button svg { width: 28px; height: 28px; fill: currentColor; }
+.dice-button:active { translate: 0 2px; box-shadow: 0 1px 0 var(--ink); }
+.lobby-invite { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 14px; align-items: center; }
+.lobby-invite-words { display: grid; gap: 10px; }
+.lobby-qr { width: 116px; aspect-ratio: 1; border: 3px solid var(--ink); border-radius: 12px; background: #fff; overflow: hidden; }
+.lobby-qr svg { display: block; width: 100%; height: 100%; }
+.lobby-face { flex: none; width: 36px; height: 36px; overflow: hidden; border: 3px solid var(--ink); border-radius: 50%; background: var(--c); box-shadow: 0 0 0 3px var(--c); margin: 0 3px; }
+.lobby-face .portrait { display: block; width: 100%; height: 100%; }
+.lobby-players li.joined { animation: lobby-pop .5s cubic-bezier(.2, 1.5, .4, 1); }
+@keyframes lobby-pop { from { opacity: 0; transform: scale(.7) translateY(10px); } }
+.face-note { text-align: center; margin-bottom: 12px; }
+.face-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(62px, 1fr)); gap: 10px; }
+.face-grid button { aspect-ratio: 1; padding: 0; overflow: hidden; border: 3px solid var(--ink); border-radius: 50%; background: var(--cream); cursor: pointer; }
+.face-grid button .portrait { display: block; width: 100%; height: 100%; }
+.face-grid button[aria-pressed="true"] { box-shadow: 0 0 0 5px var(--pink); }
+.face-grid button:disabled { opacity: .3; cursor: default; filter: grayscale(1); }
+@media (max-width: 420px) { .lobby-qr { width: 92px; } }
+@media (prefers-reduced-motion: reduce) { .lobby-players li.joined { animation: none; } }
+/* The game code: white letters with the dark edge on every tile (dark letters on the yellow and green tiles ran into their own shadow). */
+.lobby-code i, .lobby-code i:nth-child(n) { color: #fff; }
+.sheet-top.face-top { justify-content: space-between; align-items: center; padding-left: 22px; }
+.sheet-top.face-top h2 { margin: 0; font-family: var(--display); }
+/* Your own name in the lobby is a button that turns into a box to type in. */
+.name-button { display: inline-flex; gap: 8px; align-items: center; max-width: 100%; padding: 2px 8px; margin-left: -8px; border: 2px dashed transparent; border-radius: 10px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
+.name-button:hover, .name-button:focus-visible { border-color: var(--ink); background: var(--cream); outline: none; }
+.name-button svg { flex: none; width: 16px; height: 16px; opacity: .6; }
+.rename-box { flex: 1; min-width: 0; display: flex; gap: 6px; align-items: stretch; }
+.rename-box input { flex: 1; min-width: 0; min-height: 38px; padding: 4px 10px; border: 3px solid var(--ink); border-radius: 12px; background: #fff; color: var(--ink); font: 700 1rem var(--body); }
+.rename-box .dice-button { width: 42px; border-radius: 12px; }
+.rename-error { margin: 0; }
+/* A name never breaks inside a word: on a narrow screen the face button drops to the next line instead. */
+.lobby-players li:has(.name-button) { flex-wrap: wrap; }
+.lobby-players li:has(.name-button) strong { min-width: min-content; overflow-wrap: normal; }
+.name-button { overflow-wrap: normal; }
+
+/* --- chat in the lobby: on the page itself, so it never covers a setting. Beside the window when the screen has
+   the room, under it otherwise. Phones keep the sliding panel (chat.js). --- */
+.lobby-chat { width: min(560px, 100%); }
+@media (min-width: 761px) { .lobby.hosting .lobby-chat { width: min(940px, 100%); } }
+.lobby-chat .chatpanel { height: 260px; }
+@media (min-width: 1000px) {
+  .lobby:not(.hosting):has(.lobby-chat .chatpanel) { grid-template-columns: min(560px, 100% - 368px) 340px; }
+}
+@media (min-width: 1380px) {
+  .lobby.hosting:has(.lobby-chat .chatpanel) { grid-template-columns: min(940px, 100% - 368px) 340px; }
+}
+@media (min-width: 1000px) {
+  .lobby:not(.hosting):has(.lobby-chat .chatpanel) > .menu-title { grid-column: 1 / -1; }
+  .lobby:not(.hosting):has(.lobby-chat .chatpanel) > .menu-panel { width: 100%; }
+  .lobby:not(.hosting) > .lobby-chat:not(:empty) { width: 100%; align-self: stretch; min-height: 320px; }
+  .lobby:not(.hosting) > .lobby-chat .chatpanel { position: absolute; inset: 0; height: auto; }
+}
+@media (min-width: 1380px) {
+  .lobby.hosting:has(.lobby-chat .chatpanel) > .menu-title { grid-column: 1 / -1; }
+  .lobby.hosting:has(.lobby-chat .chatpanel) > .menu-panel { width: 100%; }
+  .lobby.hosting > .lobby-chat:not(:empty) { width: 100%; align-self: stretch; min-height: 320px; }
+  .lobby.hosting > .lobby-chat .chatpanel { position: absolute; inset: 0; height: auto; }
+}
