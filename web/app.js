@@ -223,7 +223,7 @@ function inspectHtml(kind, back) {
   return `<div class="sheet inspect" role="dialog" aria-modal="true" aria-label="${esc(racer.name)}"><div class="sheet-top">${back}</div>
     <div class="inspect-body"><div class="inspect-card">${cardHtml(seat.card)}</div>
       <div class="inspect-text"><h2>${esc(racer.name)}</h2>
-        <p class="inspect-owner"><i style="background:${PLAYER_COLORS[seat.player]}"></i>${esc(player.name)}${isMe(player) ? " (you)" : ""} · ${player.score} pts${live ? ` · ${esc(seatStatus(live))}` : ""}</p>
+        <p class="inspect-owner"><i style="background:${PLAYER_COLORS[seat.player]}"></i>${esc(player.name)}${isMe(player) ? " (you)" : ""} · ${livePoints(view, player)} pts${live ? ` · ${esc(seatStatus(live))}` : ""}</p>
         <p><b>${esc(racer.power)}.</b> ${esc(racer.summary)}</p><p>${esc(racer.details)}</p></div></div></div>`;
 }
 
@@ -688,6 +688,16 @@ function markAuto() {
   }
 }
 
+/** A player's points as the race on screen stands. The view can already hold the points after the race while its last
+    turns are still playing, so during a race they are counted from the races before it and what its racers hold now. */
+function livePoints(view, player) {
+  const start = view.history.filter((race) => race.race < view.race.number).flatMap((race) => race.results)
+    .reduce((sum, result) => sum + (result.player === player.id ? result.points : 0), 0);
+  const gained = view.lineup.filter((seat) => seat.player === player.id)
+    .reduce((sum, seat) => sum + (state.shown.find((racer) => racer.idx === seat.idx)?.points ?? start) - start, 0);
+  return Math.max(0, start + gained);
+}
+
 function renderLineup(view) {
   const lineup = document.getElementById("lineup");
   if (!lineup) return;
@@ -714,7 +724,7 @@ function renderLineup(view) {
       <p><b>${esc(racer.power)}.</b> ${esc(racer.summary)} ${esc(racer.details)}</p>`;
     }
     row.querySelector("em").textContent = status;
-    row.querySelector("small").innerHTML = `<bdi>${esc(player.name)}</bdi><b>${isMe(player) ? " (you)" : ""} · ${player.score} pts</b>`;
+    row.querySelector("small").innerHTML = `<bdi>${esc(player.name)}</bdi><b>${isMe(player) ? " (you)" : ""} · ${livePoints(view, player)} pts</b>`;
   });
 }
 
@@ -1126,6 +1136,13 @@ async function playDice(view, frame) {
     if (out) {
       // Thrown out: cross the die, say who did it, and let the new roll follow.
       document.getElementById("die")?.classList.add("void");
+      say(`<p class="status">${esc(frame.text)}</p>`);
+      addLog(frame.text);
+      await wait(900);
+      return;
+    }
+    if (frame.text) {
+      // A die with a meaning of its own, such as the one Sprinkler rolls after its turn.
       say(`<p class="status">${esc(frame.text)}</p>`);
       addLog(frame.text);
       await wait(900);
