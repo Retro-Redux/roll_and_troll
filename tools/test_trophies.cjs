@@ -159,6 +159,15 @@ async function page_(page, url, screen) {
   await page.waitForTimeout(300);
   assert.deepEqual(await fits(screen.name), []);
   assert.equal(await page.locator(".odd-grid button:not(.dark)").count(), 5);
+  // The "more below" arrow: only where the trophy box itself scrolls, and gone at its end.
+  const arrow = page.locator(".odd-more");
+  if (await page.evaluate(() => getComputedStyle(document.querySelector(".odd-grid")).position === "absolute")) {
+    await arrow.click();
+    await arrow.waitFor({ state: "hidden" });
+    assert.ok(await page.evaluate(() => { const grid = document.querySelector(".odd-grid"); return grid.scrollHeight - grid.clientHeight - grid.scrollTop < 4; }), "the arrow leads to the last row");
+    await page.evaluate(() => { document.querySelector(".odd-grid").scrollTop = 0; });
+    await arrow.waitFor();
+  } else assert.equal(await arrow.isVisible(), false);
   // The two boxes on the left end level with the trophy box, also with six places in the bars.
   const level = () => page.evaluate(() => { const box = (name) => document.querySelector(name).getBoundingClientRect(); return innerWidth <= 700 || (Math.abs(box(".shame").bottom - box(".odd").bottom) < 2 && Math.abs(box(".finishes").top - box(".odd").top) < 2); });
   assert.ok(await level(), `${screen.name}: the boxes end level`);

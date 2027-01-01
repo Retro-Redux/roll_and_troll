@@ -211,7 +211,8 @@ export function trophiesHtml(cast, back) {
             <div class="nemesis">${nemesis ? racer(nemesis) : empty}<p><small>Your nemesis</small><strong>${nemesis ? esc(cast[nemesis]?.name ?? nemesis) : "Nobody yet"}</strong><small>${nemesis ? `beat you ${times(data.beatenBy[nemesis])}` : "Give it time"}</small></p></div>
             <dl>${[["beast", "eaten by the Beast"], ["trapdoor", "lost to trapdoors"], ["trips", shame.trips === 1 ? "trip" : "trips"], ["last", "matches dead last"]].map(([key, label]) => `<div><dd>${shame[key]}</dd><dt>${label}</dt></div>`).join("")}</dl></div></div></div>
           <div class="odd"><h3>Odd trophies, ${found} of ${TROPHIES.length} found</h3>
-            <div class="odd-box"><div class="odd-grid">${TROPHIES.map((trophy) => `<button data-trophy="${trophy.id}" aria-pressed="false" class="${data.found[trophy.id] ? "" : "dark"}${data.fresh.includes(trophy.id) ? " new" : ""}" aria-label="${data.found[trophy.id] ? esc(trophy.name) : "Hidden trophy"}">${picture(trophy)}</button>`).join("")}</div></div>
+            <div class="odd-box"><div class="odd-grid">${TROPHIES.map((trophy) => `<button data-trophy="${trophy.id}" aria-pressed="false" class="${data.found[trophy.id] ? "" : "dark"}${data.fresh.includes(trophy.id) ? " new" : ""}" aria-label="${data.found[trophy.id] ? esc(trophy.name) : "Hidden trophy"}">${picture(trophy)}</button>`).join("")}</div>
+              <button class="odd-more" data-more aria-hidden="true" tabindex="-1" hidden><svg viewBox="0 0 28 14"><path d="M4 3l10 8L24 3"/></svg></button></div>
             <p class="odd-note" aria-live="polite">${note(null, data)}</p></div>
         </div>
       </section>
@@ -232,6 +233,11 @@ export function wireTrophies(root, openRacer) {
   const sheet = root.querySelector(".sheet.trophies");
   new Image().src = "assets/cards/back.webp";   // ready before the first card turns over
   const pages = sheet.querySelector(".trophies-pages"), clue = sheet.querySelector(".wall-clue");
+  // The arrow shows only where the trophy box itself scrolls, until its last row is in sight.
+  const grid = sheet.querySelector(".odd-grid"), more = sheet.querySelector(".odd-more");
+  const showMore = () => { more.hidden = grid.scrollHeight - grid.clientHeight - grid.scrollTop < 4; };
+  grid.addEventListener("scroll", showMore, { passive: true });
+  new ResizeObserver(showMore).observe(grid);
   const show = (tab) => {
     for (const page of sheet.querySelectorAll("[data-page]")) page.hidden = page.dataset.page !== tab;
     for (const button of sheet.querySelectorAll("[role=tab]")) button.setAttribute("aria-selected", String(button.dataset.tab === tab));
@@ -252,7 +258,8 @@ export function wireTrophies(root, openRacer) {
   sheet.addEventListener("click", (event) => {
     const button = event.target.closest("button");
     if (!button) return;
-    if (button.dataset.tab) show(button.dataset.tab);
+    if (button === more) grid.scrollBy({ top: grid.clientHeight, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    else if (button.dataset.tab) show(button.dataset.tab);
     else if (button.dataset.set) showSet(button.dataset.set);
     else if (button.dataset.framed) {
       left = { id: button.dataset.framed, set: button.closest("[data-wall]").dataset.wall, scroll: pages.scrollTop };
