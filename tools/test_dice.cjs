@@ -1,6 +1,7 @@
 // Plays the opening of a real match in a browser and checks the dice, the dice-faces setting and the racer card.
 // With Playwright installed, run against make run. Example: node tools/test_dice.cjs http://localhost:8000 firefox
 const { chromium, firefox } = require("playwright");
+const { watch, why } = require("./why.cjs");
 const assert = require("node:assert/strict");
 
 // How much of a die's canvas has been drawn on. A blank canvas scores 0.
@@ -100,6 +101,6 @@ async function check(browser) {
 }
 
 (async () => {
-  const browser = await (process.argv[3] === "firefox" ? firefox : chromium).launch();
-  try { await check(browser); console.log("dice, dice faces and racer card: ok"); } finally { await browser.close(); }
+  const browser = watch(await (process.argv[3] === "firefox" ? firefox : chromium).launch());
+  try { await check(browser); console.log("dice, dice faces and racer card: ok"); } catch (error) { await why(browser); throw error; } finally { await browser.close(); }
 })().catch((error) => { console.error(error); process.exit(1); });

@@ -1399,8 +1399,12 @@ function showPending(view) {
     if (pending.racer != null) starTurn(view, pending.racer);
     say(`<p class="status">Your turn${pending.tripped ? ". You tripped, so you get back up instead of moving" : ""}.</p><button class="big-button" data-action="roll">${lettered(pending.tripped ? "Get up" : "Roll")}</button>`);
   } else if (pending.type === "decision") {
-    // A poll can return the same unanswered choice. Preserve its focus and animation.
-    if (app.querySelector("#prompt .choices")) return;
+    // A poll can return the same unanswered choice. Preserve its focus and animation. Another question takes its
+    // place: an answer on its way can cross with a poll, which then brings the answered question back for a moment.
+    const question = `${view.frameCount} ${JSON.stringify(pending)}`;
+    if (app.querySelector("#prompt .choices, .wild-choice") && state.question === question) return;
+    state.question = question;
+    document.querySelector(".wild-choice")?.remove();
     const seat = view.lineup.find((entry) => entry.idx === pending.racer);
     // A borrowed power is explained with the card it came from, not the card of the racer using it.
     // (No card is sent as null, and "null" is a racer id, so pick the id before looking it up.)
@@ -1571,7 +1575,8 @@ async function sync() {
     state.playing = true;
     for (const frame of view.frames) {
       if (state.view !== view) break;
-      await playFrame(view, frame);
+      // A move that cannot be shown must not stop the game: it is skipped, and the next one goes on from there.
+      try { await playFrame(view, frame); } catch (error) { console.error("This move could not be shown:", error); }
       state.played = frame.seq + 1;
     }
     state.playing = false;

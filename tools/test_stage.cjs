@@ -4,6 +4,7 @@
 // tools/scene_server.py with BEAST=1 and check that the Beast takes the stage for its own move.
 // With Playwright installed, run against make run. Example: node tools/test_stage.cjs http://localhost:8000 firefox
 const { chromium, firefox } = require("playwright");
+const { watch, why } = require("./why.cjs");
 const assert = require("node:assert/strict");
 
 const SCREENS = [
@@ -142,10 +143,10 @@ async function checkBeast(browser) {
 }
 
 (async () => {
-  const browser = await (process.argv[3] === "firefox" ? firefox : chromium).launch();
+  const browser = watch(await (process.argv[3] === "firefox" ? firefox : chromium).launch());
   try {
     if (process.argv[4] === "beast") await checkBeast(browser);
     else { for (const screen of SCREENS) await check(browser, screen); await checkStill(browser); }
-  } finally { await browser.close(); }
+  } catch (error) { await why(browser); throw error; } finally { await browser.close(); }
   console.log(`stage OK (${process.argv[3] || "chromium"}${process.argv[4] ? `, ${process.argv[4]}` : ""})`);
 })().catch((error) => { console.error(error); process.exit(1); });
