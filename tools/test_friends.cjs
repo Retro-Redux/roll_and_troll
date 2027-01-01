@@ -311,12 +311,12 @@ async function step(page) {
       back.on("pageerror", (error) => errors.push(error.message));
       await back.goto(base);
       await back.locator('[data-action="enter"]').press("Enter", { timeout: 120000 });
-      assert.match(await back.textContent(".rejoin-row"), new RegExp(`seat in game ${code} as Zed`));
+      assert.match(await back.textContent(".rejoin-row"), new RegExp(`You were in game ${code}.*You played as Zed\\. Rejoin if it's still going`));
       await shot(back, "menu-rejoin");
       await back.goto(`${base}/?join=${code}`);
       await back.locator('[data-action="enter"]').press("Enter", { timeout: 120000 });
       await back.click("#join-form button[type=submit]");
-      await noticed(back, "Welcome back, Zed");
+      await noticed(back, "Welcome back, Zed.*You were in game .*Rejoin if it's still going");
       await tidy(back, "welcome back notice");
       await shot(back, "welcome-back");
       await back.click('#notice-layer [data-action="rejoin-saved"]');

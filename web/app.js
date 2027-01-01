@@ -1807,8 +1807,7 @@ function renderLobby() {
   if (typing && edit && edit.focused !== false && !edit.busy) { typing.focus(); const at = edit.caret ?? typing.value.length; typing.setSelectionRange(at, at); }
 }
 
-/** This device still has a seat in a friends game: the way back in, on the menu. */
-/** This device is still part of a friends game: the menu leads with the way back in. */
+/** This device remembers a seat in a friends game, which may have ended since: the menu leads with the way back in. */
 function stillIn() {
   if (room.role) return false;
   const seat = savedSeat();
@@ -1817,7 +1816,7 @@ function stillIn() {
 function rejoinRow() {
   const kept = room.role ? null : savedSeat();
   if (!kept || kept.removed) return "";
-  return `<div class="friends-row rejoin-row"><span><strong>You are still in a game</strong>Your seat in game <b>${esc(kept.code)}</b> as ${esc(kept.name)} is waiting for you</span>
+  return `<div class="friends-row rejoin-row"><span><strong>You were in game ${esc(kept.code)}</strong>You played as ${esc(kept.name)}. Rejoin if it's still going.</span>
     <div class="stepper"><button class="go" data-action="rejoin-saved"${state.busy ? " disabled" : ""}>${state.busy === "rejoin" ? "Rejoining…" : "Rejoin"}</button><button data-action="forget-seat">Forget it</button></div></div>`;
 }
 
@@ -1852,7 +1851,7 @@ function noticeMarkup() {
   if (state.welcome) {
     const { code, name } = state.welcome;
     return { key: `welcome-${state.busy}`, html: `<h2>Welcome back, ${esc(name)}</h2>
-      <p>This device has your seat in game <b>${esc(code)}</b>. If the game has been playing for you, you take over again as soon as you are in.</p>
+      <p>You were in game <b>${esc(code)}</b>. Rejoin if it's still going. If the game has been playing for you, you take over again as soon as you are in.</p>
       ${state.error ? `<p class="error" role="alert">${esc(state.error)}</p>` : ""}
       <div class="notice-buttons"><button class="big-button" data-action="rejoin-saved"${state.busy ? " disabled" : ""}>${state.busy ? "Rejoining…" : "Rejoin"}</button><button class="chip-button" data-action="welcome-no">Not now</button></div>` };
   }
