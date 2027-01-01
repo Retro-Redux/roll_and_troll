@@ -2,6 +2,8 @@
 import json
 import time
 
+import pytest
+
 from derby.cast import CAST
 from derby.local import LocalMatch, handle
 from derby.match import Match
@@ -155,3 +157,220 @@ def test_browser_and_server_agree_with_the_second_set():
     local_races, local_view = play_local(11, False, racers="both", tracks="both")
     assert local_races == server_races
     assert local_view["players"] == server_view["players"]
+
+
+def play_friends(seed, humans, cpus, draft):
+    """Several people in one match, each answering only what is theirs to answer."""
+    match = LocalMatch("Host", cpus, seed, draft=draft, friends=[f"Friend {n}" for n in range(1, humans)])
+    asked = set()
+    for _ in range(20000):
+        match.tick()
+        views = [match.view(0, seat) for seat in range(humans)]
+        if views[0]["status"] == "finished":
+            return match, asked
+        assert views[0]["status"] != "error", views[0]["error"]
+        mine = [view for view in views if view["pending"] and view["pending"]["mine"]]
+        if not mine:
+            continue
+        kind = mine[0]["pending"]["type"]
+        asked.add(kind)
+        if kind == "select":
+            assert all(view["pending"]["type"] == "select" for view in views)
+        else:
+            assert len(mine) == 1, "one person answers at a time"
+            for view in views:
+                if not view["pending"]["mine"]:
+                    assert "options" not in view["pending"] and "dice" not in view["pending"]
+        view = mine[-1]
+        you = view["you"]
+        if kind == "select":
+            value = next(card for card in view["hand"] if card not in view["players"][you]["used"])
+        else:
+            kind, value = answer_for(view)
+        # Nobody else may answer for them.
+        other = (you + 1) % humans
+        if humans > 1 and not views[other]["pending"]["mine"]:
+            try:
+                match.act(kind, value, other)
+            except ValueError:
+                pass
+            else:
+                raise AssertionError("another player answered")
+        match.act(kind, value, you)
+    raise AssertionError("match with friends did not finish")
+
+
+def test_friends_play_a_whole_match_together():
+    for seed, humans, cpus, draft in ((1, 2, 0, False), (2, 3, 2, True), (3, 6, 0, True), (4, 4, 1, False)):
+        match, asked = play_friends(seed, humans, cpus, draft)
+        assert [player.human for player in match.players] == [True] * humans + [False] * cpus
+        assert len(match.history) == 4
+        assert {"select", "roll", "continue"} <= asked
+        for player in match.players:
+            assert len(player.used) == 4
+
+
+def test_a_hand_is_only_shown_to_its_owner():
+    match = LocalMatch("Host", 1, 7, friends=["Friend"])
+    host, friend = match.view(0, 0), match.view(0, 1)
+    assert host["hand"] != friend["hand"] and host["you"] == 0 and friend["you"] == 1
+    assert isinstance(host["players"][1]["used"], int) and isinstance(friend["players"][1]["used"], list)
+    # Picks are secret and made at the same time: the first pick waits for the second.
+    match.act("select", friend["hand"][0], 1)
+    assert match.view(0, 1)["pending"] == {"type": "select", "waiting": [0], "mine": False, "picked": friend["hand"][0]}
+    assert match.view(0, 0)["pending"]["picked"] is None and match.view(0, 0)["status"] == "select"
+    match.act("select", host["hand"][0], 0)
+    assert match.view(0, 0)["status"] == "racing"
+    # A CPU seat has no view.
+    try:
+        match.view(0, 2)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("a CPU seat gave a view")
+
+
+def test_friends_reach_the_match_through_the_browser_requests():
+    made = json.loads(handle("POST", "/api/match", json.dumps({"name": "Host", "friends": ["Ann", "Bo"], "opponents": 0})))["body"]
+    assert [player["name"] for player in made["players"]] == ["Host", "Ann", "Bo"]
+    seen = json.loads(handle("GET", f"/api/match/{made['id']}?since=0&viewer=2"))["body"]
+    assert seen["you"] == 2 and seen["pending"]["mine"]
+    refused = json.loads(handle("POST", f"/api/match/{made['id']}/act", json.dumps({"type": "select", "value": seen["hand"][0], "player": 1})))
+    assert refused["status"] == 409
+    taken = json.loads(handle("POST", f"/api/match/{made['id']}/act", json.dumps({"type": "select", "value": seen["hand"][0], "player": 2})))
+    assert taken["status"] == 200
+
+
+def test_with_friends_captions_name_players_and_questions_say_who_they_are_about():
+    match, _ = play_friends(2, 3, 2, True)
+    assert match.friends and match.view(0, 0)["friends"]
+    # Frames are kept for the last race only; that is enough to see whose racer each caption is about.
+    turns = [frame["text"] for frame in match.frames if frame["kind"] == "turn"]
+    assert turns and all(any(text.startswith(f"{player.name}'s turn (") for player in match.players) for text in turns)
+    rolls = [frame["text"] for frame in match.frames if frame["kind"] == "roll"]
+    assert rolls and all(any(text.startswith(f"{player.name}'s ") for player in match.players) for text in rolls)
+    # Alone, captions stay as they were.
+    solo = LocalMatch("Tester", 3, 5)
+    assert not solo.friends and not solo.view()["friends"]
+
+
+def test_a_friend_guesses_the_secret_die_and_everyone_else_is_told_who_is_guessing():
+    asked = 0
+    for seed in range(8):
+        match = LocalMatch("Host", 0, seed, racers="second", friends=["Friend"])
+        match.players[1].hand = ["cheatah"] + [card for card in match.players[1].hand if card != "cheatah"][:3]
+        match.players[0].hand = [card for card in sorted(match.deck) if card not in match.players[1].hand][:4]
+        match._checkpoint = None
+        match._advance()
+        for _ in range(4000):
+            views = [match.view(0, seat) for seat in (0, 1)]
+            if views[0]["status"] == "finished":
+                break
+            assert views[0]["status"] != "error", views[0]["error"]
+            pending = match.pending
+            if pending["type"] == "select":
+                for seat in pending["waiting"][:]:
+                    hand = views[seat]["hand"]
+                    used = views[seat]["players"][seat]["used"]
+                    match.act("select", "cheatah" if "cheatah" in hand and "cheatah" not in used else next(c for c in hand if c not in used), seat)
+                continue
+            owner = pending.get("player", 0)
+            if pending.get("power") == "CardSharkGuess":
+                asked += 1
+                # The host guesses the die their friend set; the friend is told who is guessing and sees no options.
+                assert owner == 0 and views[0]["pending"]["mine"]
+                other = views[1]["pending"]
+                assert other["mine"] is False and "options" not in other and other["about"] == pending["racer"]
+            if pending.get("power") == "CheatahSleightOfPaw":
+                assert "options" not in views[1 - owner]["pending"] and "note" not in views[1 - owner]["pending"]
+            kind, value = answer_for(views[owner])
+            match.act(kind, value, owner)
+        else:
+            raise AssertionError("match did not finish")
+        told = [frame["text"] for frame in match.frames if frame.get("guess")]
+        assert all("Host guesses" in text for text in told)
+    assert asked
+
+
+def test_a_computer_player_never_shares_a_name_with_a_person():
+    match = LocalMatch("dot", 5, 3, friends=["FIZZ"])
+    names = [player.name.lower() for player in match.players]
+    assert len(names) == 6 and len(set(names)) == 6
+    assert [player.name for player in LocalMatch("Ann", 5, 3).players][1:] == ["Dot", "Fizz", "Moxie", "Pip", "Juno"]
+
+
+def test_a_saved_match_is_restored_to_exactly_where_it_stopped():
+    """Saved after a choice in the draft, mid-race and between races: the copy shows every player the same thing."""
+    import json as _json
+    import random as _random
+    for seed, draft in ((5, True), (6, False)):
+        match = LocalMatch("Host", 1, seed, draft=draft, friends=["Friend 1", "Friend 2"])
+        pick = _random.Random(seed)
+        compared = 0
+        for step in range(20000):
+            match.tick()
+            views = [match.view(0, seat) for seat in range(3)]
+            if views[0]["status"] == "finished":
+                break
+            mine = [view for view in views if view["pending"] and view["pending"]["mine"]]
+            if not mine:
+                continue
+            view = mine[-1]
+            kind = view["pending"]["type"]
+            if kind == "select":
+                value = next(card for card in view["hand"] if card not in view["players"][view["you"]]["used"])
+            else:
+                kind, value = answer_for(view)
+            match.act(kind, value, view["you"])
+            if pick.random() < 0.08:
+                copy = LocalMatch.restore(_json.loads(_json.dumps(match.save())))
+                assert copy.id == match.id
+                for seat in range(3):
+                    assert copy.view(0, seat) == match.view(0, seat)
+                compared += 1
+        assert compared > 5
+        assert match.view()["status"] == "finished"
+        final = LocalMatch.restore(match.save())
+        assert final.view() == match.view()
+
+
+def test_a_saved_match_that_would_play_out_differently_is_refused():
+    """After an update of the rules the same dice and choices may lead elsewhere: that is said, not passed over."""
+    match = LocalMatch("Ann", 2, 4, draft=True)
+    while match.stage == "draft":
+        view = match.view()
+        if view["pending"]:
+            match.act("draft", view["draft"]["pool"][0])
+        match.tick()
+    saved = match.save()  # the last draft picks came after the last choice
+    assert LocalMatch.restore(saved).view() == match.view()
+    saved["stands"][2][0] += 1
+    with pytest.raises(ValueError, match="updated since"):
+        LocalMatch.restore(saved)
+    del saved["stands"]  # kept by an earlier version, which did not write it down
+    assert LocalMatch.restore(saved).id == match.id
+
+
+def test_a_pass_while_the_race_is_being_set_up_does_not_stop_the_match() -> None:
+    # A power can ask its question before the race exists. Turning it down is told to the others once it does.
+    for seed in (3, 11):
+        match = LocalMatch("Ann", 0, seed=seed, draft=False, friends=["Ben", "Cleo", "Dev"])
+        for _ in range(5000):
+            views = [match.view(10**6, player) for player in range(4)]
+            assert views[0]["status"] != "error", views[0].get("error")
+            if views[0]["status"] == "finished":
+                break
+            for player, view in enumerate(views):
+                pending = view.get("pending")
+                if not pending or not pending.get("mine"):
+                    continue
+                value = None
+                if pending["type"] == "decision":
+                    ids = [option["id"] for option in pending["options"]]
+                    value = "pass" if "pass" in ids else "no" if "no" in ids else ids[0]
+                elif pending["type"] == "select":
+                    value = next(card for card in view["hand"] if card not in view["players"][view["you"]]["used"])
+                match.act(pending["type"], value, player)
+                break
+        else:
+            raise AssertionError("the match did not finish")

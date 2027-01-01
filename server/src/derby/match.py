@@ -1,4 +1,4 @@
-"""A match: one person against CPU players over four races.
+"""A match: one person, or several friends, against CPU players over four races.
 
 The rules engine runs on its own thread. When the person has to act (pick a
 racer, roll, answer a power's question) the thread parks on `_ask` until the
@@ -45,12 +45,12 @@ def plan_races(tracks: str) -> tuple[dict[str, Any], ...]:
 
 
 RACES = plan_races("base")
-# Normal races take about 7 rounds and never more than 30. Past this many, nobody can finish and the race is called.
+# Normal races take about 7 rounds, and about 1 in 50 runs past 15. Past this many, the race is called.
 # The person can change the number on the menu.
-STALL_ROUNDS = 40
+STALL_ROUNDS = 15
 STALL_ROUNDS_RANGE = (10, 100)
 # A warning is shown when this many rounds are left.
-STALL_WARNINGS = (10, 5, 2, 1)
+STALL_WARNINGS = (3, 2, 1)
 TIME_IMP = "Time Imp"
 LAP_DOG = "re_runner"
 # The surprise cards of Wildcard Way: what the rules engine calls each one, and our name and wording for it.
@@ -101,7 +101,10 @@ DRAFT_PICKS = HAND_SIZE // DRAFT_ROUNDS
 TURN_QUESTIONS = frozenset({"LongLegs", "CheatahSleightOfPaw"})
 STATS = {entry["racer_name"]: entry for entry in json.loads(
     (Path(__file__).resolve().parents[1] / "magsim" / "data" / "racer_stats.json").read_text())}
-CPU_NAMES = ("Dot", "Fizz", "Moxie", "Pip", "Juno")
+CPU_NAMES = ("Dot", "Fizz", "Moxie", "Pip", "Juno", "Tango", "Bix", "Olive", "Rex", "Wren")
+MAX_PLAYERS = 6
+# Saying no to these is told by what happens next (the roll, the move), so no line of its own.
+QUIET_PASSES = frozenset({"LongLegs", "CheatahSleightOfPaw", "ShowOffGuysWatch", "MoleTunnel"})
 # Powers whose question must be answered with one of the options.
 # Stunt Double is not among them: its card says "may", so the person can pass.
 MUST_CHOOSE = frozenset({"EggCopy", "CopyLead", "MastermindPredict", "SoulmateWarp",
@@ -156,7 +159,7 @@ class HumanAgent(Agent):
 class Match:
     def __init__(self, human_name: str, opponents: int, seed: int | None = None, *, draft: bool = False,
                  cpu_delay: float = 0.0, racers: str = "base", tracks: str = "base",
-                 stall_rounds: int = STALL_ROUNDS) -> None:
+                 stall_rounds: int = STALL_ROUNDS, friends: tuple[str, ...] | list[str] = ()) -> None:
         self.stall_rounds = max(STALL_ROUNDS_RANGE[0], min(STALL_ROUNDS_RANGE[1], int(stall_rounds)))
         self.racer_set = racers if racers in TRACK_PLANS else "base"
         self.track_set = tracks if tracks in TRACK_PLANS else "base"
@@ -174,8 +177,17 @@ class Match:
         self._turn_told: int | None = None  # a racer whose turn was announced ahead of its first question
         self.id = uuid.uuid4().hex[:12]
         self.rng = random.Random(seed)
-        self.players = [Player(0, human_name or "Player", human=True)]
-        self.players += [Player(i + 1, CPU_NAMES[i], human=False) for i in range(max(1, min(5, opponents)))]
+        # The person who set the match up is player 0. Friends playing along take the next seats, then the CPU players.
+        people = [human_name or "Player", *(str(name) or "Player" for name in friends)][:MAX_PLAYERS]
+        self.players = [Player(seat, name, human=True) for seat, name in enumerate(people)]
+        cpus = max(1 if len(people) == 1 else 0, min(MAX_PLAYERS - len(people), opponents))
+        # No two players share a name: a computer player steps aside for a person called the same.
+        taken = {name.strip().lower() for name in people}
+        spare = [name for name in CPU_NAMES if name.lower() not in taken]
+        self.players += [Player(len(people) + i, spare[i], human=False) for i in range(cpus)]
+        self._picks: dict[int, str] = {}  # racers picked for the next race while others are still choosing
+        # Several people at one table: captions say whose racer it is, and choices nobody else saw are announced.
+        self.friends = len(people) > 1
         self.lock = threading.Condition()
         self.frames: list[dict[str, Any]] = []
         self.status = "dealing"
@@ -222,24 +234,40 @@ class Match:
             answer, self._answer, self.pending = self._answer, None, None
             return answer
 
-    def _check(self, kind: str, value: Any) -> None:
+    def _submit(self, kind: str, value: Any, player: int = 0) -> Any:
+        """Checks an answer from one player. Returns what the match goes on with, or None while it still waits
+        for other players (everyone picks a racer at the same time, in secret)."""
         pending = self.pending
         if pending is None or pending["type"] != kind:
             raise ValueError("That action is not expected right now.")
         if kind == "select":
-            me = self.players[0]
+            if player not in pending["waiting"]:
+                raise ValueError("You have already picked a racer for this race.")
+            me = self.players[player]
             if value not in me.hand or value in me.used:
                 raise ValueError("Pick a racer from your hand that has not raced yet.")
+            self._picks[player] = value
+            pending["waiting"] = [seat for seat in pending["waiting"] if seat != player]
+            if pending["waiting"]:
+                return None
+            picks, self._picks = self._picks, {}
+            return picks
+        if pending.get("player", 0) != player:
+            raise ValueError("It is not your turn to answer.")
         if kind == "draft" and (self.draft is None or value not in self.draft["pool"]):
             raise ValueError("Pick a racer that is still in the pool.")
         if kind == "decision" and value not in {option["id"] for option in pending["options"]}:
             raise ValueError("Pick one of the offered options.")
+        return value if value is not None else True
 
-    def act(self, kind: str, value: Any) -> None:
+    def act(self, kind: str, value: Any, player: int = 0) -> None:
         with self.lock:
             self.touched = time.monotonic()
-            self._check(kind, value)
-            self._answer = value if value is not None else True
+            if self._answer is not None:  # an answer is already in and the match has not taken it yet
+                raise ValueError("That action is not expected right now.")
+            answer = self._submit(kind, value, player)
+            if answer is not None:
+                self._answer = answer
             self.lock.notify_all()
 
     def close(self) -> None:
@@ -269,7 +297,7 @@ class Match:
             return "Pick one of the numbers that came up more than once. That is how far you move."
         if source.name == "SwapMeetTwist":
             drawn = display_name(ctx.options[0].racer_name)
-            return (f"You drew {drawn}. Swap it in for {self._name(ctx.source_racer_idx)} on the same space, "
+            return (f"You drew {drawn}. Swap it in for {self._plain(ctx.source_racer_idx)} on the same space, "
                     "or pass to keep racing as you are.")
         if source.name == "SwitcharooSwap":
             return "Trade racers with the player of a racer within 1 space, or pass to keep this one."
@@ -308,10 +336,16 @@ class Match:
             # The turn is announced before its first question, not after the answer.
             self._owe_roll = None
             self._turn_told = ctx.source_racer_idx
-            self._frame("turn", text=f"{self._name(ctx.source_racer_idx)}'s turn.", force=True, racer=ctx.source_racer_idx)
-        return self._ask({
+            self._frame("turn", text=self._turn_text(ctx.source_racer_idx), force=True, racer=ctx.source_racer_idx)
+        # Who else the question is about (the racer that rolled or moved), and the roll everyone has already seen.
+        about = getattr(ctx.event, "target_racer_idx", None)
+        public = type(ctx.event).__name__ in ("RollModificationWindowEvent", "RollResultEvent") and self.engine is not None
+        answer = self._ask({
             "opens_turn": opens,
             "type": "decision",
+            "about": about if about != ctx.source_racer_idx else None,
+            "rolled": list(self.engine.state.roll_state.dice_values) if public else [],
+            "player": self.engine.teams[ctx.source_racer_idx] if self.engine else 0,
             "power": ctx.source.name,
             "racer": ctx.source_racer_idx,
             "card": ability_card(ctx.source.name),
@@ -322,6 +356,18 @@ class Match:
             "dice": self._decision_dice(ctx, thrown),
             "options": options,
         })
+        if self.friends and answer in ("pass", "no") and ctx.source.name not in QUIET_PASSES:
+            # Nobody else saw the question, so they are told it was turned down.
+            who = self._owner(ctx.source_racer_idx).name
+            title = (WILDCARDS["Swap Meet"][0] if ctx.source.name == "SwapMeetTwist"
+                     else CAST.get(ability_card(ctx.source.name) or "", {}).get("power", "a power"))
+            told = {"text": f"{who} passes on {title}.", "racer": ctx.source_racer_idx}
+            if self.engine is None:
+                # Asked while the race is still being set up: there is no board to show yet, so it is told right after.
+                self._late_passes.append(told)
+            else:
+                self._frame("pass", force=True, **told)
+        return answer
 
     # --- match flow ------------------------------------------------------------
     def _deal(self) -> None:
@@ -355,7 +401,7 @@ class Match:
         while draft["turn"] < len(draft["order"]):
             player = self.players[draft["order"][draft["turn"]]]
             if player.human:
-                card = self._ask({"type": "draft"})
+                card = self._ask({"type": "draft", "player": player.id})
             else:
                 if self.cpu_delay:
                     time.sleep(self.cpu_delay)
@@ -398,7 +444,7 @@ class Match:
         for race_index in range(len(self.races)):
             self.race_index = race_index
             self._play_race(race_index)
-            self._ask({"type": "continue"})
+            self._ask({"type": "continue", "player": 0})
         with self.lock:
             self.status = "finished"
             self.lock.notify_all()
@@ -407,10 +453,11 @@ class Match:
         race = self.races[race_index]
         with self.lock:
             self.status = "select"
-        picked = self._ask({"type": "select"})
-        picks: dict[int, str] = {0: picked}
-        for player in self.players[1:]:
-            picks[player.id] = self.rng.choice([card for card in player.hand if card not in player.used])
+        self._picks = {}
+        picks: dict[int, str] = dict(self._ask({"type": "select", "waiting": [p.id for p in self.players if p.human]}))
+        for player in self.players:
+            if not player.human:
+                picks[player.id] = self.rng.choice([card for card in player.hand if card not in player.used])
         for player in self.players:
             player.used.append(picks[player.id])
 
@@ -466,6 +513,7 @@ class Match:
             self._owe_roll = self._turn_told = None
             self.status = "racing"
         self.engine = None
+        self._late_passes: list[dict[str, Any]] = []
         engine = GameEngine(
             state,
             self.rng,
@@ -474,6 +522,9 @@ class Match:
             verbose=False,
         )
         self.engine = engine
+        for told in self._late_passes:
+            self._frame("pass", force=True, **told)
+        self._late_passes = []
         engine.on_event_processed = self._on_event
         engine.on_die_rolled = self._on_die
         engine.on_die_rejected = self._on_reject
@@ -491,7 +542,7 @@ class Match:
             self._frame("trade", force=True, racer=mine, target=theirs,
                         lineup=[{"idx": idx, "player": player.id, "card": cards[idx]} for idx, player in enumerate(control)],
                         text=f"{control[mine].name} and {control[theirs].name} trade racers: {control[mine].name} now runs "
-                             f"{self._name(mine)}, and {control[theirs].name} runs {self._name(theirs)}.")
+                             f"{self._plain(mine)}, and {control[theirs].name} runs {self._plain(theirs)}.")
 
         engine.on_control_swap = trade
         # Costume Change deals from the racers nobody holds, so no card turns up twice in a match.
@@ -536,7 +587,8 @@ class Match:
                     # The power's own question starts this turn. Roll is only asked if that question never comes.
                     self._owe_roll = state.current_racer_idx
                 else:
-                    self._ask({"type": "roll", "racer": state.current_racer_idx, "tripped": current.tripped})
+                    self._ask({"type": "roll", "player": control[state.current_racer_idx].id,
+                               "racer": state.current_racer_idx, "tripped": current.tripped})
             engine.run_turn()
             engine.advance_turn()
             self._flush_dice()
@@ -603,20 +655,21 @@ class Match:
         seats = list(dict.fromkeys(player.id for player in control))
         mine = control[owner]
         guesser = self.players[seats[seats.index(mine.id) - 1]]
-        if not guesser.human or mine.human:
+        if not guesser.human or guesser is mine:
             return None  # the game guesses for a computer player
         self._flush_dice()
         if self._turn_told != owner:
             self._turn_told = owner
-            self._frame("turn", text=f"{self._name(owner)}'s turn.", force=True, racer=owner)
+            self._frame("turn", text=self._turn_text(owner), force=True, racer=owner)
         answer = self._ask({
             "opens_turn": False, "type": "decision", "power": "CardSharkGuess", "racer": owner,
+            "player": guesser.id, "about": owner, "rolled": [],
             "card": ability_card("CheatahSleightOfPaw"), "dice": [],
             "note": f"{self._name(owner)} has set its die in secret. You sit to its right, so the guess is yours. "
                     "Guess the number and it does not move.",
             "options": [{"id": str(face), "label": str(face)} for face in range(1, 7)],
         })
-        self._person_guessed = True
+        self._person_guessed = guesser.name if self.friends else True
         return int(answer)
 
     def _call_race(self, engine: GameEngine) -> None:
@@ -741,7 +794,9 @@ class Match:
         if self.engine is None:
             return
         name, caught = self._name(owner), guess == face
-        who, self._person_guessed = ("You guess" if self._person_guessed else "A rival guesses"), False
+        guessed = self._person_guessed
+        who, self._person_guessed = (f"{guessed} guesses" if isinstance(guessed, str) else
+                                     "You guess" if guessed else "A rival guesses"), False
         text = (f"{name} sets the die to {face}." if guess is None
                 else f"{name} sets the die to {face}. {who} {guess} too, so {name} does not move." if caught
                 else f"{name} sets the die to {face}. {who} {guess}, so {name} moves.")
@@ -805,10 +860,23 @@ class Match:
             self.lock.notify_all()
         return thrown
 
-    def _name(self, idx: int | None) -> str:
+    def _plain(self, idx: int | None) -> str:
         if idx is None or self.engine is None:
             return "Someone"
         return display_name(self.engine.state.racers[idx].name)
+
+    def _owner(self, idx: int) -> Player:
+        """The player running this racer right now (a trade can change it)."""
+        return self.players[getattr(self.engine, "teams", {}).get(idx, 0)]
+
+    def _name(self, idx: int | None) -> str:
+        """A racer as captions call it: its name, and with friends at the table, whose it is ("Ann's Kite")."""
+        if idx is None or self.engine is None or not self.friends:
+            return self._plain(idx)
+        return f"{self._owner(idx).name}'s {self._plain(idx)}"
+
+    def _turn_text(self, idx: int) -> str:
+        return f"{self._owner(idx).name}'s turn ({self._plain(idx)})." if self.friends else f"{self._plain(idx)}'s turn."
 
     def _show_wildcards(self) -> None:
         """Turn over any surprise card the engine has drawn and the screen has not shown yet."""
@@ -833,11 +901,12 @@ class Match:
             self._streak = []
         if kind == "TurnStartEvent":
             if self._turn_told != target:
-                self._frame("turn", text=f"{self._name(target)}'s turn.", force=True, racer=target)
+                self._frame("turn", text=self._turn_text(target), force=True, racer=target)
             self._turn_told = None
             if self._owe_roll == target:
                 self._owe_roll = None
-                self._ask({"type": "roll", "racer": target, "tripped": engine.state.racers[target].tripped})
+                self._ask({"type": "roll", "player": self._owner(target).id, "racer": target,
+                           "tripped": engine.state.racers[target].tripped})
         elif kind == "RollResultEvent":
             die, final = event.dice_value, event.final_value
             text = f"{self._name(target)} rolls {die}." if die is not None else f"{self._name(target)} moves {final}."
@@ -851,7 +920,16 @@ class Match:
         elif kind == "AbilityTriggeredEvent":
             owner = event.responsible_racer_idx
             power = CAST.get(card_id(engine.state.racers[owner].name), {}).get("power", "a power")
-            self._frame("power", text=f"{self._name(owner)} uses {power}.", force=True, racer=owner,
+            text = f"{self._name(owner)} uses {power}."
+            # A prediction is made out loud, so everyone at the table hears what it was.
+            called = next((ability.prediction for ability in engine.state.racers[owner].active_abilities
+                           if ability.name == str(event.source) and getattr(ability, "prediction", None) is not None), None)
+            if str(event.source) == "GeniusPrediction" and called is not None:
+                text = f"{self._name(owner)} predicts a {called}."
+            elif str(event.source) == "MastermindPredict" and called is not None:
+                text = (f"{self._name(owner)} predicts it will win itself." if called.idx == owner
+                        else f"{self._name(owner)} predicts {self._name(called.idx)} will win.")
+            self._frame("power", text=text, force=True, racer=owner,
                         target=event.target_racer_idx, source=str(event.source))
         elif kind in ("PostMoveEvent", "PostWarpEvent"):
             self._frame("warp" if kind == "PostWarpEvent" else "move", racer=target,
@@ -900,15 +978,33 @@ class Match:
             self._frame("state")
 
     # --- what the client sees ---------------------------------------------
-    def view(self, since: int = 0) -> dict[str, Any]:
+    def _pending_view(self, viewer: int) -> dict[str, Any] | None:
+        """What a player is told about the open question. Only the player it is for gets its details:
+        the options and the dice can be secret."""
+        pending = self.pending
+        if pending is None:
+            return None
+        if pending["type"] == "select":
+            return {**pending, "mine": viewer in pending["waiting"], "picked": self._picks.get(viewer)}
+        owner = pending.get("player", 0)
+        if owner == viewer:
+            return {**pending, "player": owner, "mine": True}
+        told = ("type", "racer", "power", "card", "tripped", "about", "rolled", "wildcard")
+        return {key: pending[key] for key in told if key in pending} | {"player": owner, "mine": False}
+
+    def view(self, since: int = 0, viewer: int = 0) -> dict[str, Any]:
         with self.lock:
+            if not 0 <= viewer < len(self.players) or not self.players[viewer].human:
+                raise ValueError("That seat is not a person's.")
             self.touched = time.monotonic()
             race = self.races[min(self.race_index, len(self.races) - 1)]
             board = BOARD_DEFINITIONS[race["track"]]()
             tiles = self._tiles(board)
-            me = self.players[0]
+            me = self.players[viewer]
             return {
                 "id": self.id,
+                "you": viewer,
+                "friends": self.friends,
                 "status": self.status,
                 "error": self.error,
                 "race": {"number": self.race_index + 1, "of": len(self.races), "title": race["title"],
@@ -917,7 +1013,7 @@ class Match:
                          "secondCorner": board.second_turn, "wildcardAfter": board.twist_after_tile},
                 "sets": {"racers": self.racer_set, "tracks": self.track_set},
                 "players": [{"id": p.id, "name": p.name, "human": p.human, "score": p.score,
-                             "used": p.used if p.human else len(p.used), "lapDog": p.lap_dog,
+                             "used": p.used if p.id == viewer else len(p.used), "lapDog": p.lap_dog,
                              "returning": list(p.returning)} for p in self.players],
                 "firstSeat": self.first_seat,
                 "stallRounds": self.stall_rounds,
@@ -934,7 +1030,7 @@ class Match:
                 },
                 "history": self.history,
                 "lineup": self.lineup,
-                "pending": self.pending,
+                "pending": self._pending_view(viewer),
                 "frames": self.frames[since:],
                 "frameCount": len(self.frames),
             }

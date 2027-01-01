@@ -47,7 +47,17 @@ async function detect() {
   return "local";
 }
 
+// A friend who joined someone else's room has no match of their own: their match requests go to the host's device.
+let remote = null;
+export function setRemote(handler) { remote = handler; }
+
 export async function api(path, options) {
+  if (remote && path.startsWith("/api/match")) return remote(path, options);
+  return direct(path, options);
+}
+
+/** Straight to the engine on this device, whoever is hosting. */
+export async function direct(path, options) {
   mode ??= await detect();
   return mode === "server" ? viaServer(path, options) : viaWorker(path, options);
 }
