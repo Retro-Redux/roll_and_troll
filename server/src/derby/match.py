@@ -502,6 +502,9 @@ class Match:
             self._board_shown = {}
             self._wildcards_shown = 0
             self._out_by = {}
+            self._beast_caught: set[int] = set()
+            self._control = control  # the same list, so a trade of racers shows here too
+            self._trips: dict[str, int] = {}
             self._out_shown = set()
             self._returns = None
             self._sent_with: list[str] = []
@@ -622,13 +625,15 @@ class Match:
                             "place": place, "placing": placing, "bonus": points - placing,
                             "idx": idx, "out": bool(racer.eliminated or racer.sidelined), "pos": last,
                             "outBy": self._out_by.get(idx),
+                            # Two fates the trophies tell apart from other knock-outs.
+                            "fate": "beast" if idx in self._beast_caught else "trapdoor" if idx == self._returns else None,
                             "returns": cards[idx] in player.returning})
         # Cards that left the deck during this race stay out of it: drawn and kept, copied, or swapped in.
         self.spent |= set(state._removed_racers) - out_of_deck  # noqa: SLF001
         self.first_seat = self._trailing_player(state, control).id
         self.history.append({"race": race_index + 1, "title": race["title"], "results": results,
                              "wildcards": [WILDCARDS.get(name, (name, ""))[0] for name in state.board.twists],
-                             "called": called})
+                             "called": called, "trips": dict(self._trips)})
         self._frame("race_over", text="The race is over.", force=True, results=results)
         with self.lock:
             self.status = "race_over"
@@ -935,6 +940,8 @@ class Match:
             self._frame("warp" if kind == "PostWarpEvent" else "move", racer=target,
                         text=f"{self._name(target)} {'warps' if kind == 'PostWarpEvent' else 'moves'}.")
         elif kind == "PostTripEvent":
+            owner = str(self._control[target].id)
+            self._trips[owner] = self._trips.get(owner, 0) + 1
             self._frame("trip", text=f"{self._name(target)} trips!", force=True, racer=target)
         elif kind == "TripRecoveryEvent":
             self._frame("recover", text=f"{self._name(target)} gets back up and skips the move.", force=True, racer=target)
@@ -960,6 +967,8 @@ class Match:
             # Remember what knocked the racer out, for the results screen.
             by = getattr(event, "responsible_racer_idx", None)
             source = getattr(event, "source", None)
+            if source == "WeremouthPiece":
+                self._beast_caught.add(target)
             # The loose beast belongs to its surprise card, whoever's turn it was when it ran past.
             if source in ("Board", "WeremouthPiece") or by is None:
                 self._out_by[target] = {"kind": "wildcard"}

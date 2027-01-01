@@ -232,6 +232,7 @@ def test_the_loose_beast_shows_its_roll_and_move_before_its_knock_outs(seed: int
     caught = {(frame["racer"]) for frame in frames if frame.get("by") == "beast"}
     if caught:
         assert any(row["outBy"] == {"kind": "wildcard"} for race in match.history for row in race["results"] if row["out"])
+        assert any(row["fate"] == "beast" and row["out"] for race in match.history for row in race["results"])
 
 
 def test_watching_the_beast_does_not_change_how_a_match_plays_out(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -350,6 +351,26 @@ def test_whoever_trailed_the_last_race_opens_the_next() -> None:
     assert len(openers) > 1, "the first race is opened by a roll-off, not always by the same seat"
 
 
+def test_every_trip_shown_is_counted_in_the_race_result() -> None:
+    seen = 0
+    for seed in range(4):
+        match, shown = Match("Tester", opponents=3, seed=seed, racers="both", tracks="both"), []
+        act = match.act
+
+        def count_then_act(kind: str, value: object) -> None:
+            if kind == "continue":
+                shown.append(sum(frame["kind"] == "trip" for frame in match.frames))  # noqa: B023
+            act(kind, value)  # noqa: B023
+
+        match.act = count_then_act
+        match.start()
+        play_to_end(match)
+        assert match.status == "finished", match.error
+        assert [sum(race["trips"].values()) for race in match.history] == shown
+        seen += sum(shown)
+    assert seen
+
+
 def test_trapdoor_sends_its_racer_on_to_the_next_race(monkeypatch: pytest.MonkeyPatch) -> None:
     from derby import match as match_module
 
@@ -369,6 +390,8 @@ def test_trapdoor_sends_its_racer_on_to_the_next_race(monkeypatch: pytest.Monkey
         first, second, third, fourth = match.history
         sent = [row for row in first["results"] if row["returns"]]
         assert len(sent) == 1 and sent[0]["out"] and sent[0]["outBy"] == {"kind": "wildcard"}
+        assert sent[0]["fate"] == "trapdoor"
+        assert all(set(race["trips"]) <= {"0", "1", "2", "3"} for race in match.history)
         # It runs in the next race for the same player, beside the racer that player picked, and only once.
         again = [row for row in second["results"] if row["card"] == sent[0]["card"]]
         assert len(again) == 1 and again[0]["player"] == sent[0]["player"]

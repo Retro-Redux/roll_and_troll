@@ -9,6 +9,7 @@ import { banner, cameo, clearOver, clearStage, duel, duelWinner, flashPower, mou
 import { creditsHtml, reportLink } from "./help.js";
 import { chatSync, initChat } from "./chat.js";
 import { DRAFT_PICKS, HAND_SIZE, manualHtml, wireManual } from "./manual.js";
+import { countMatch, racerRecordHtml, trophiesButton, trophiesHtml, wireTrophies } from "./trophies.js";
 import { passOn, roomBetweenRaces, setIdle, addMinute, answerClaim, autoPlay, cleanCode, CODE_LENGTH, forgetRoom, forgetSeat, friendNames, hostRoom, inStep, joinRoom, pickFace, renameMe, leaveRoom, MAX_PLAYERS, playFor, rejoinNow, removePlayer, reportShown, resumeRoom, room, roomChanged, roomMatchOver, roomPlaying, roomToLobby, savedRoom, savedSeat, shareSettings, voteRematch } from "./room.js";
 
 const app = document.getElementById("app");
@@ -169,6 +170,13 @@ function drawLayer() {
   } else if (kind === "help") {
     layer.innerHTML = manualHtml(state.cast, state.wildcards, layerStack.length > 1 ? "Back" : "Close");
     wireManual(layer, state.cast);
+  } else if (kind === "trophies") {
+    layer.innerHTML = trophiesHtml(state.cast, back);
+    wireTrophies(layer, (id) => { sounds.click(); openLayer(`record:${id}`); });
+  } else if (kind.startsWith("record:")) {
+    const id = kind.slice(7);
+    layer.innerHTML = racerRecordHtml(id, state.cast, cardHtml(id), back);
+    fitCards();
   } else {
     layer.innerHTML = creditsHtml(back);
   }
@@ -428,7 +436,7 @@ function renderMenu() {
       </div>
       <div class="friends-row"><span>Play with friends, each on their own device</span>
         <div class="stepper"><button data-action="host"${state.busy ? " disabled" : ""}>${state.busy === "host" ? "Opening a room…" : "Host a game"}</button><button data-action="join">Join with a code</button></div></div>
-      <div class="menu-row"><button class="chip-button" data-action="help">How to play</button><button class="chip-button" data-action="gallery">Meet the racers</button>${speedButton()}<button class="chip-button" data-action="credits">Credits</button></div>${volumeSliders()}
+      <div class="menu-row"><button class="chip-button" data-action="help">How to play</button><button class="chip-button" data-action="gallery">Meet the racers</button>${trophiesButton()}${speedButton()}<button class="link-button" data-action="credits">Credits</button></div>${volumeSliders()}
       ${state.error ? `<p class="error" role="alert">${esc(state.error)}</p>` : ""}
     </section>
   </main>`;
@@ -838,6 +846,7 @@ function drawFinal(view, instant) {
 /** The end of the match: the menu rainbow sweeps up over the race, then opens onto the standings. */
 function renderFinal(view) {
   roomMatchOver();
+  countMatch(view, state.cast);
   if (document.querySelector(".rainbow-wipe")) return;
   const fresh = state.screen !== "final";
   if (fresh) state.declared = false;
@@ -1524,6 +1533,7 @@ function vacantNote(race, rows) {
 function showPodium(view) {
   const race = view.history.at(-1);
   if (!race || document.querySelector(".podium")) return;
+  countMatch(view, state.cast);
   // Places come from the race results. Who is out and where everyone stopped come with them too,
   // so a reload shows the same screen; the live pieces are only a fallback for older saves.
   const rows = race.results.map((result) => {
@@ -2514,6 +2524,7 @@ document.addEventListener("click", (event) => {
   if (target.classList.contains("pick")) return act("select", target.dataset.card);
   const action = target.dataset.action;
   if (action === "pause" || action === "help" || action === "credits") return openLayer(action);
+  if (action === "trophies") { openLayer(action); app.querySelector(".trophies-button .fresh")?.remove(); return; }
   if (action === "layer-back") return closeLayer();
   if (action === "enter") { state.error = ""; if (state.joinCode && state.screen === "title") renderJoin(); else { state.joinCode = ""; renderMenu(); } }
   else if (action === "play-for") { target.disabled = true; playFor(Number(target.dataset.seat)); }
