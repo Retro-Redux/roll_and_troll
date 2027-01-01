@@ -53,6 +53,11 @@ export function setRemote(handler) { remote = handler; }
 
 export async function api(path, options) {
   if (remote && path.startsWith("/api/match")) return remote(path, options);
+  return direct(path, options);
+}
+
+/** Straight to the engine on this device, whoever is hosting. */
+export async function direct(path, options) {
   mode ??= await detect();
   return mode === "server" ? viaServer(path, options) : viaWorker(path, options);
 }

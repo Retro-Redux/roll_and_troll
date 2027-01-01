@@ -2,6 +2,8 @@
 import json
 import time
 
+import pytest
+
 from derby.cast import CAST
 from derby.local import LocalMatch, handle
 from derby.match import Match
@@ -295,6 +297,58 @@ def test_a_computer_player_never_shares_a_name_with_a_person():
     names = [player.name.lower() for player in match.players]
     assert len(names) == 6 and len(set(names)) == 6
     assert [player.name for player in LocalMatch("Ann", 5, 3).players][1:] == ["Dot", "Fizz", "Moxie", "Pip", "Juno"]
+
+
+def test_a_saved_match_is_restored_to_exactly_where_it_stopped():
+    """Saved after a choice in the draft, mid-race and between races: the copy shows every player the same thing."""
+    import json as _json
+    import random as _random
+    for seed, draft in ((5, True), (6, False)):
+        match = LocalMatch("Host", 1, seed, draft=draft, friends=["Friend 1", "Friend 2"])
+        pick = _random.Random(seed)
+        compared = 0
+        for step in range(20000):
+            match.tick()
+            views = [match.view(0, seat) for seat in range(3)]
+            if views[0]["status"] == "finished":
+                break
+            mine = [view for view in views if view["pending"] and view["pending"]["mine"]]
+            if not mine:
+                continue
+            view = mine[-1]
+            kind = view["pending"]["type"]
+            if kind == "select":
+                value = next(card for card in view["hand"] if card not in view["players"][view["you"]]["used"])
+            else:
+                kind, value = answer_for(view)
+            match.act(kind, value, view["you"])
+            if pick.random() < 0.08:
+                copy = LocalMatch.restore(_json.loads(_json.dumps(match.save())))
+                assert copy.id == match.id
+                for seat in range(3):
+                    assert copy.view(0, seat) == match.view(0, seat)
+                compared += 1
+        assert compared > 5
+        assert match.view()["status"] == "finished"
+        final = LocalMatch.restore(match.save())
+        assert final.view() == match.view()
+
+
+def test_a_saved_match_that_would_play_out_differently_is_refused():
+    """After an update of the rules the same dice and choices may lead elsewhere: that is said, not passed over."""
+    match = LocalMatch("Ann", 2, 4, draft=True)
+    while match.stage == "draft":
+        view = match.view()
+        if view["pending"]:
+            match.act("draft", view["draft"]["pool"][0])
+        match.tick()
+    saved = match.save()  # the last draft picks came after the last choice
+    assert LocalMatch.restore(saved).view() == match.view()
+    saved["stands"][2][0] += 1
+    with pytest.raises(ValueError, match="updated since"):
+        LocalMatch.restore(saved)
+    del saved["stands"]  # kept by an earlier version, which did not write it down
+    assert LocalMatch.restore(saved).id == match.id
 
 
 def test_a_pass_while_the_race_is_being_set_up_does_not_stop_the_match() -> None:

@@ -8,9 +8,9 @@ const esc = (text) => String(text).replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "
 // Kept in step with server/src/derby/match.py (TRACK_TITLES, REWARDS, HAND_SIZE, DRAFT_PICKS, STALL_ROUNDS) by server/tests/test_manual.py.
 const TRACKS = { sunny: "Sunny Sprint", tangle: "Tangle Trail", wildcard: "Wildcard Way", portal: "Portal Parade" };
 const RACE_POINTS = [[3, 1], [4, 2], [4, 2], [5, 3]];
-const HAND_SIZE = 4;
-const DRAFT_PICKS = 2;
-const STALL_ROUNDS = 40;
+export const HAND_SIZE = 4;
+export const DRAFT_PICKS = 2;
+const STALL_ROUNDS = 15;
 
 // The approved paintings in web/assets/manual, by page id: what each one shows, for people who cannot see it.
 const PAINTED = {
@@ -30,7 +30,7 @@ const PAINTED = {
 const GROUND = { cover: "#6c05be", chaos: "#fc5601", roll: "#03e9e7", powers: "#05d104", "four-races": "#f40291" };
 
 const COLOURS = ["#ff3d7f", "#ff8a1f", "#ffc914", "#3ecf6e", "#19b5fe", "#a45cff"];
-const rainbow = (text) => {
+export const rainbow = (text) => {
   let step = 0;
   return `<span aria-hidden="true">${[...text].map((ch) => (ch === " " ? " " : `<i style="color:${COLOURS[step++ % COLOURS.length]}">${esc(ch)}</i>`)).join("")}</span><span class="manual-sr">${esc(text)}</span>`;
 };
@@ -224,7 +224,7 @@ function pages(cast, wildcards) {
         <li><b>Nobody goes behind Start.</b> A move or warp that would end before Start ends on Start instead.</li>
         <li><b>Copied powers behave like the original.</b> ${name(cast, "copycat")}, ${name(cast, "egg")} and ${name(cast, "twin")} use the copied power exactly as its own card describes.</li>
         <li><b>Endless loops are cut off.</b> If powers keep setting each other off without the board changing, the game stops the loop and play moves on.</li>
-        <li><b>A race that runs too long is called.</b> At the round limit set on the main menu, the racers furthest along take the open places. You are warned when 10, 5, 2 and 1 rounds are left.</li>
+        <li><b>A race that runs too long is called.</b> At the round limit set on the main menu, the racers furthest along take the open places. You are warned when 3, 2 and 1 rounds are left.</li>
       </ul>`,
     scene("odds")),
 
