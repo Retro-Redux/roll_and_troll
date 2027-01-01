@@ -47,6 +47,7 @@ jobs:
       - run: node tools/test_dice.cjs http://localhost:8000 ${{ matrix.browser }}
       - run: node tools/test_manual.cjs http://localhost:8000 ${{ matrix.browser }}
       - run: node tools/test_small_screens.cjs http://localhost:8000 ${{ matrix.browser }}
+      - run: node tools/test_larger_text.cjs http://localhost:8000 ${{ matrix.browser }}
       - run: node tools/test_fonts.cjs http://localhost:8000 ${{ matrix.browser }}
       - run: node tools/test_stage.cjs http://localhost:8000 ${{ matrix.browser }}
       # A solo match is kept by the browser build, whose engine runs in the page.
