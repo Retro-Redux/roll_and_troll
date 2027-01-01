@@ -823,7 +823,16 @@ class Match:
         self._frame("beast", text=f"The Beast rolls {die}.", force=True, die=die, caught=[racer.idx for racer in caught],
                     **{"from": start, "to": min(end, length), "away": end >= length})
 
-    def _flush_dice(self) -> list[dict[str, int]]:
+    def _spray_text(self) -> str:
+        """What the die means that Sprinkler's power rolls once its turn is over: nothing else on screen says so."""
+        if self.engine is None or len(self._dice) != 1 or "Curse Wands" in self.engine.state.board.twists:
+            return ""  # with Musical Chairs in play a die at the end of a turn can be that card's
+        roller, value = self._dice[0]["racer"], self._dice[0]["value"]
+        if "TheHosePowerWash" not in self.engine.state.racers[roller].abilities:
+            return ""
+        return f"{self._name(roller)} rolls {value} and sprays {value} space{'' if value == 1 else 's'} ahead."
+
+    def _flush_dice(self, text: str = "") -> list[dict[str, int]]:
         """Send the dice rolled since the last frame as one throw, ahead of whatever they cause.
 
         Dice rolled together (a six-dice main roll, the two dice of a showdown) land in one frame;
@@ -837,7 +846,6 @@ class Match:
         more = bool(thrown[-1].get("void"))
         self._partial = thrown if more else []
         extra: dict[str, Any] = {}
-        text = ""
         if fresh:
             extra["fresh"] = fresh
         live = [die for die in thrown if not die.get("void")]
@@ -900,7 +908,7 @@ class Match:
             return
         kind = type(event).__name__
         target = getattr(event, "target_racer_idx", None)
-        self._flush_dice()
+        self._flush_dice(self._spray_text() if kind == "TurnEndEvent" else "")
         self._show_wildcards()
         if kind in ("TurnStartEvent", "RollResultEvent"):
             self._streak = []
@@ -944,7 +952,7 @@ class Match:
             self._trips[owner] = self._trips.get(owner, 0) + 1
             self._frame("trip", text=f"{self._name(target)} trips!", force=True, racer=target)
         elif kind == "TripRecoveryEvent":
-            self._frame("recover", text=f"{self._name(target)} gets back up and skips the move.", force=True, racer=target)
+            self._frame("recover", text=f"{self._name(target)} gets back up{' and skips the move' if event.lost_main_move else ''}.", force=True, racer=target)
         elif kind == "MainMoveSkippedEvent":
             by, source = event.responsible_racer_idx, str(getattr(event, "source", ""))
             if source == "MrDiceGuyMore":

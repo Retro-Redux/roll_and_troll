@@ -4,6 +4,7 @@ import time
 import pytest
 
 from derby.cast import CAST
+from derby.local import LocalMatch
 from derby.match import HAND_SIZE, RACES, Match
 from magsim.core.registry import RACER_ABILITIES
 
@@ -589,3 +590,44 @@ def test_costume_change_lets_every_player_swap_in_a_racer_nobody_holds(monkeypat
             rows = [row for race in match.history for row in race["results"] if row["player"] == player.id]
             assert sum(row["points"] for row in rows) == player.score
     assert swapped, "nobody ever took the racer they drew"
+
+
+def _race_frames(human: str, cpus: list[str], seeds: range):
+    """The frames of one race for every seed, the person always taking the first option."""
+    for seed in seeds:
+        match = LocalMatch("Tester", len(cpus), seed)
+        for player, card in zip(match.players, [human, *cpus], strict=True):
+            player.hand = [card, *[other for other in player.hand if other != card][:HAND_SIZE - 1]]
+            if not player.human:
+                player.used = [other for other in player.hand if other != card]
+        match._checkpoint = None
+        match._advance()
+        match.act("select", human)
+        while match.status == "racing" and match.pending["type"] != "continue":
+            match.act(match.pending["type"], match.pending["options"][0]["id"] if match.pending["type"] == "decision" else None)
+        assert match.error is None
+        yield match
+
+
+def test_points_held_during_a_race_add_up_to_its_result() -> None:
+    # The list beside the board counts points from the frames, so it never runs ahead of the race on screen.
+    for match in _race_frames("streaker", ["lovable_loser", "sisyphus", "hotel"], range(6)):
+        last = {racer["idx"]: racer["points"] for racer in match.frames[-1]["racers"]}
+        assert all(last[result["idx"]] == result["points"] for result in match.history[0]["results"])
+
+
+def test_sled_is_not_told_it_skips_a_move_it_makes() -> None:
+    told = [frame["text"] for match in _race_frames("penguin", ["banana", "kingtripper", "baba_yaga"], range(6))
+            for frame in match.frames if frame["kind"] == "recover"]
+    assert "Sled gets back up." in told
+    assert "Sled gets back up and skips the move." not in told
+    assert any(text.endswith("gets back up and skips the move.") for text in told)
+
+
+def test_the_die_sprinkler_rolls_after_its_turn_says_what_it_does() -> None:
+    for match in _race_frames("the_hose", ["legs", "gunk", "magician"], range(3)):
+        frames = match.frames
+        ends = [frame["dice"][0]["value"] for frame in frames if frame["kind"] == "dice" and "sprays" in frame["text"]]
+        assert ends
+        assert all(f"rolls {value} and sprays {value} space" in frame["text"] for value, frame in
+                   zip(ends, [frame for frame in frames if "sprays" in frame["text"]], strict=True))
