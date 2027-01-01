@@ -137,6 +137,12 @@ function drawLayer() {
     layer.innerHTML = `<div class="sheet small" role="alertdialog" aria-modal="true" aria-label="Leave game"><h2>Leave game?</h2>
       <p>${room.canPass ? "The game moves to another player's device and goes on without you. The game plays your racers, and everyone is told." : "Nobody else's device is ready to run the game right now, so everyone waits for you to come back. The game is saved on this device."}</p>
       <div class="sheet-buttons"><button class="chip-button" data-action="layer-back">Stay</button><button class="big-button" data-action="host-leave-yes"${state.busy === "passing" ? " disabled" : ""}>${state.busy === "passing" ? "Leaving…" : "Leave game"}</button></div></div>`;
+  } else if (kind === "close") {
+    // Closing the room sends everyone else away: the host is asked first.
+    const others = list(othersInRoom());
+    layer.innerHTML = `<div class="sheet small" role="alertdialog" aria-modal="true" aria-label="Close the room"><h2>Close the room?</h2>
+      <p>${esc(others)} will be sent back to the menu.</p>
+      <div class="sheet-buttons"><button class="chip-button" data-action="layer-back">Keep it open</button><button class="big-button" data-action="quit">Close the room</button></div></div>`;
   } else if (kind === "leave") {
     layer.innerHTML = `<div class="sheet small" role="alertdialog" aria-modal="true" aria-label="Leave game"><h2>Leave game?</h2>
       <p>Everyone is told that you left. ${esc(room.players.find((player) => player.host)?.name ?? "The host")} then chooses whether the game plays your racers or ends.</p>
@@ -154,6 +160,8 @@ function drawLayer() {
 }
 // Credits also closes on a click anywhere outside its window.
 layer.addEventListener("click", (event) => { if (event.target === layer && layerStack[layerStack.length - 1] === "credits") closeLayer(); });
+/** The other people who still have a seat in this room. */
+const othersInRoom = () => room.players.filter((player, seat) => seat !== room.you && !player.gone).map((player) => player.name);
 function openLayer(kind) { layerStack.push(kind); drawLayer(); }
 function closeLayer(all = false) {
   if (all) layerStack = []; else layerStack.pop();
@@ -412,6 +420,10 @@ function renderMenu() {
 
 /** How many computer players a match gets: at least one when playing alone, and never more than the table seats. */
 function cpuCount(people = 1) { return Math.max(people > 1 ? 0 : 1, Math.min(MAX_PLAYERS - people, state.opponents)); }
+// With friends the host adds computer players on top, none to begin with and four at most: a table of
+// computer players alone is what Play on the main menu is for. It is its own choice, apart from the solo one.
+const MAX_BOTS = 4;
+function botCount(people = 1) { return Math.max(0, Math.min(MAX_PLAYERS - people, MAX_BOTS, state.bots ?? 0)); }
 
 /** The choices that shape a match. The main menu shows them, and so does a host's lobby. */
 /** The note under an option. Every choice's note is laid in the same spot and only the chosen one shows, so the
@@ -424,10 +436,11 @@ function setupFields(people = 1) {
   const racerLabels = { base: GAME_NAME, second: SECOND_SET_NAME, both: MIX_NAME };
   const trackLabels = { base: "First two", second: SECOND_SET_NAME, both: "All four" };
   const trackNotes = { base: "Sunny Sprint, then Tangle Trail, then both again.", second: "Wildcard Way, then Portal Parade, then both again.", both: "One race on each of the four tracks." };
-  const counts = room.role ? [0, 1, 2, 3, 4, 5] : [1, 2, 3, 4, 5];
-  const fits = (count) => count <= MAX_PLAYERS - people && (count > 0 || people > 1);
-  return `<div class="field"><span>Computer opponents</span>
-        <div class="stepper" role="group" aria-label="Computer opponents">${counts.map((count) => `<button data-opponents="${count}" aria-pressed="${count === cpuCount(people)}"${fits(count) ? "" : " disabled"}>${count}</button>`).join("")}</div>
+  const counts = room.role ? [0, 1, 2, 3, 4] : [1, 2, 3, 4, 5];
+  const fits = (count) => count <= MAX_PLAYERS - people;
+  const picked = room.role ? botCount(people) : cpuCount(people);
+  return `<div class="field"><span>${room.role ? "Computer players" : "Computer opponents"}</span>
+        <div class="stepper" role="group" aria-label="${room.role ? "Computer players" : "Computer opponents"}">${counts.map((count) => `<button data-${room.role ? "bots" : "opponents"}="${count}" aria-pressed="${count === picked}"${fits(count) ? "" : " disabled"}>${count}</button>`).join("")}</div>
       </div>
       <div class="field"><span>Getting your racers</span>
         <div class="stepper" role="group" aria-label="Getting your racers"><button data-draft="on" aria-pressed="${state.draft}">Draft them</button><button data-draft="off" aria-pressed="${!state.draft}">Quick deal</button></div>
@@ -1650,7 +1663,7 @@ async function startMatch() {
   const hosting = room.role === "host";
   const friends = hosting ? friendNames() : [];
   try {
-    state.view = await api("/api/match", { body: { name: (hosting ? room.players[0]?.name : state.name) || "Player", friends, opponents: cpuCount(friends.length + 1), draft: state.draft, racers: state.racers, tracks: state.tracks, rounds: state.rounds } });
+    state.view = await api("/api/match", { body: { name: (hosting ? room.players[0]?.name : state.name) || "Player", friends, opponents: hosting ? botCount(friends.length + 1) : cpuCount(), draft: state.draft, racers: state.racers, tracks: state.tracks, rounds: state.rounds } });
     state.played = 0; state.shown = []; state.log = []; state.screen = ""; skipReveal = null;
     clearStage();
     if (hosting) roomPlaying(state.view.id);
@@ -1662,7 +1675,7 @@ async function startMatch() {
 }
 
 // --- playing with friends: the lobby, joining by code, and what the room tells this screen -----------
-const matchChoices = () => ({ opponents: state.opponents, draft: state.draft, racers: state.racers, tracks: state.tracks, rounds: state.rounds, idle: idleChoice() });
+const matchChoices = () => ({ opponents: state.bots ?? 0, draft: state.draft, racers: state.racers, tracks: state.tracks, rounds: state.rounds, idle: idleChoice() });
 
 // How long someone whose game is open may sit on their turn before the game asks "Still there?" and then
 // plays for them. The host picks it; 0 is no limit.
@@ -1722,27 +1735,40 @@ function renderLobby() {
   state.screen = "lobby";
   const hosting = room.role === "host";
   const people = room.players;
+  if (hosting) {
+    // A friend who joins takes a computer player's seat (N, 2026-12-31): one computer player goes for each
+    // friend who arrives. The host can add one again while there is room.
+    const before = state.bots ?? 0;
+    const arrived = Math.max(0, people.length - (state.lobbyPeople ?? people.length));
+    state.lobbyPeople = people.length;
+    state.bots = Math.max(0, Math.min(before - arrived, MAX_PLAYERS - people.length));
+    if (state.bots !== before) shareSettings(matchChoices());
+  }
   const choices = hosting ? matchChoices() : room.settings ?? matchChoices();
-  const cpus = Math.max(people.length > 1 ? 0 : 1, Math.min(MAX_PLAYERS - people.length, choices.opponents));
+  const cpus = Math.max(0, Math.min(MAX_PLAYERS - people.length, MAX_BOTS, choices.opponents));
+  const friends = people.length > 1;
   const setNames = { base: GAME_NAME, second: SECOND_SET_NAME, both: MIX_NAME };
   const trackNames = { base: "Sunny Sprint and Tangle Trail", second: "Wildcard Way and Portal Parade", both: "all four tracks" };
   const address = `${location.host}${location.pathname}`.replace(/\/$/, "");
-  app.innerHTML = `<main class="menu lobby">
+  app.innerHTML = `<main class="menu lobby${hosting ? " hosting" : ""}">
     <header class="menu-title"><p>Game code</p><h1 class="lobby-code" aria-label="${esc(room.code.split("").join(" "))}">${room.code.split("").map((letter) => `<i aria-hidden="true">${esc(letter)}</i>`).join("")}</h1></header>
     <section class="menu-panel">
+      <div class="lobby-cols"><div class="lobby-col">
       <p class="lobby-how">Friends open <b>${esc(address)}</b> on their own phone, tablet or computer, choose <b>Join with a code</b> and type <b>${esc(room.code)}</b>.</p>
       <div class="menu-row"><button class="chip-button" data-action="copy-link">Copy invite link</button>${navigator.share ? `<button class="chip-button" data-action="share-link">Share…</button>` : ""}</div>
       <h2 class="lobby-head">Players <small>${people.length + cpus} of ${MAX_PLAYERS}</small></h2>
       <ol class="lobby-players">${people.map((player, seat) => `<li><i style="background:${PLAYER_COLORS[seat]}"></i><strong>${esc(player.name)}</strong><small>${[seat === room.you ? "you" : "", player.host ? "host" : ""].filter(Boolean).join(", ")}</small>${hosting && seat ? `<button class="chip-button remove-button" data-action="remove-ask" data-seat="${seat}" aria-label="Remove ${esc(player.name)}">Remove</button>` : ""}</li>`).join("")}
         ${Array.from({ length: cpus }, (_, n) => `<li class="cpu"><i style="background:${PLAYER_COLORS[people.length + n]}"></i><strong>Computer player</strong></li>`).join("")}
         ${people.length + cpus < MAX_PLAYERS ? `<li class="open"><i></i><strong>Waiting for friends…</strong></li>` : ""}</ol>
+      </div><div class="lobby-col">
       ${hosting ? `<div class="lobby-fields">${setupFields(people.length)}</div>
         <div class="friends-row idle-row"><span>Time to answer<small class="field-note"> After that the game asks "Still there?" and then plays for that player until they are back.</small></span>
           <div class="stepper"><button data-action="idle-limit" aria-label="Time to answer: ${idleWords(idleChoice())}. Change">${idleWords(idleChoice())}</button></div></div>
-        <button class="big-button" data-action="start">${people.length > 1 ? "Start the game" : "Start without friends"}</button>
-        <p class="field-note lobby-warning">The game runs on this device. Keep this page open and the screen on: if you close it, the game ends for everyone.</p>`
+        <button class="big-button" data-action="start"${friends ? "" : " disabled"}>Start the game</button>
+        <p class="field-note lobby-warning">${friends ? "" : "The game can start once a friend has joined. To play against the computer alone, use Play on the main menu. "}The game runs on this device. Keep this page open and the screen on: if you close it, the game ends for everyone.</p>`
       : `<p class="lobby-how">${esc(setNames[choices.racers])} racers on ${esc(trackNames[choices.tracks])}. ${choices.draft ? "You draft your racers." : "Racers are dealt."}</p>
         <p class="status waiting">Waiting for ${esc(people[0]?.name ?? "the host")} to start the game…</p>`}
+      </div></div>
       ${state.error ? `<p class="error" role="alert">${esc(state.error)}</p>` : ""}
       <div class="menu-row"><button class="chip-button" data-action="help">How to play</button><button class="chip-button" data-action="menu">${hosting ? "Close the room" : "Leave"}</button></div>
     </section></main>`;
@@ -2059,6 +2085,7 @@ async function openRoom() {
   state.error = ""; state.busy = "host";
   renderMenu();
   try {
+    state.bots = 0; state.lobbyPeople = 1;   // a new room has only its host
     await hostRoom(state.name || "Player", matchChoices(), onRoom);
     state.busy = "";
     renderLobby();
@@ -2217,10 +2244,11 @@ document.addEventListener("click", (event) => {
   // Background clicks: anywhere off the buttons on the title screen, and the bare rainbow on the main menu.
   if (!target && (state.screen === "title" || (state.screen === "menu" && event.target.matches("main.menu")))) return climbRainbow();
   if (!target) return;
-  if (target.dataset.opponents || target.dataset.rounds) {
+  if (target.dataset.opponents || target.dataset.rounds || target.dataset.bots) {
     const input = document.getElementById("name");
     if (input) state.name = input.value;
-    if (target.dataset.opponents) state.opponents = Number(target.dataset.opponents);
+    if (target.dataset.bots) state.bots = Number(target.dataset.bots);
+    else if (target.dataset.opponents) state.opponents = Number(target.dataset.opponents);
     else state.rounds = Number(target.dataset.rounds);
     return redrawSetup();
   }
@@ -2310,7 +2338,7 @@ document.addEventListener("click", (event) => {
   else if (action === "start" || action === "again") startMatch();
   else if (action === "roll" || action === "continue") act(action, null);
   else if (action === "gallery") renderGallery();
-  else if (action === "menu") quit();
+  else if (action === "menu") { if (room.role === "host" && othersInRoom().length) openLayer("close"); else quit(); }
   else if (action === "quit") quit();
   else if (action === "sound") setAudio(state.music, !state.sound);
   else if (action === "music") setAudio(!state.music, state.sound);
