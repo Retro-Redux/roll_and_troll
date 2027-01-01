@@ -321,6 +321,11 @@ button.card:hover, button.card:focus-visible { transform: translateY(-10px) rota
 /* --- second set: menu choices, portals, wildcards ------------------------------------------ */
 .menu-subtitle { margin-top: 6px; font-family: var(--display); font-size: clamp(1.6rem, 5vw, 3rem); color: var(--yellow); -webkit-text-stroke: 2px var(--ink); paint-order: stroke fill; text-shadow: 0 4px 0 var(--ink); }
 .field-note { font-weight: 600; font-size: .78rem; opacity: .75; }
+/* Every choice's note sits in the same cell and the ones not chosen are only made invisible, so the note is always
+   as tall as its longest text and switching never moves what is below it. */
+.note-stack { display: grid; }
+.note-stack > span { grid-area: 1 / 1; }
+.note-stack > span[hidden] { display: block; visibility: hidden; }
 .stepper button { padding: 0 6px; }
 .set-head { margin: 26px 0 12px; font-family: var(--display); font-size: 1.5rem; color: #fff; -webkit-text-stroke: 1.5px var(--ink); paint-order: stroke fill; }
 .tile-portal { fill: #2b1a55; stroke: #fff; stroke-width: 5; }
@@ -361,7 +366,8 @@ button.card:hover, button.card:focus-visible { transform: translateY(-10px) rota
 
 /* --- approved art: logos, chips, board icons, backdrops, surprise cards ------------------------- */
 .menu-logo { margin: 0; font-family: var(--display); font-size: clamp(3rem, 10vw, 6.5rem); line-height: .95; }
-.menu-logo img { display: block; width: min(600px, 86vw); height: auto; margin: 0 auto; filter: drop-shadow(0 8px 0 #0005); }
+/* The name stays on the picture for screen readers, but is never drawn while the picture is on its way. */
+.menu-logo img { color: transparent; display: block; width: min(600px, 86vw); height: auto; margin: 0 auto; filter: drop-shadow(0 8px 0 #0005); }
 .chip { position: relative; display: inline-grid; place-items: center; width: clamp(38px, 4.6vw, 62px); aspect-ratio: 1; container-type: inline-size; vertical-align: middle; }
 .chip img { width: 100%; height: 100%; }
 .chip b { position: absolute; left: 0; right: 0; top: 41%; translate: 0 -50%; text-align: center; color: var(--ink); font: 900 34cqw/1 var(--body); }
@@ -408,8 +414,10 @@ button.card:hover, button.card:focus-visible { transform: translateY(-10px) rota
 /* Rows: name and opponents, then racers and tracks, then how racers are handed out beside Play. */
 .menu-fields > :nth-child(3) { order: 3; } .menu-fields > :nth-child(4) { order: 1; } .menu-fields > :nth-child(5) { order: 2; } .menu-fields > :nth-child(-n+2) { order: 0; }
 .menu-fields .big-button { order: 4; align-self: end; width: 100%; }
+/* How racers are handed out also owns the empty cell beside Play, so a long note runs down into it. */
+.menu-fields > :nth-child(3) { grid-row: span 2; }
 .main-menu .menu-row { align-items: center; }
-@media (max-width: 760px) { .menu-fields { grid-template-columns: 1fr; } .menu-fields > * { order: 0 !important; } }
+@media (max-width: 760px) { .menu-fields { grid-template-columns: 1fr; } .menu-fields > * { order: 0 !important; grid-row: auto !important; } }
 @media (max-height: 720px) and (min-width: 761px) { .main-menu .menu-logo img { height: 17vh; } .main-menu .field input, .main-menu .stepper button { min-height: 40px; } .main-menu .menu-panel { padding: 14px 20px; gap: 10px; } }
 /* The backdrop is pinned to the window, at its own proportions, so it never stretches when the page grows. */
 .race { background-attachment: fixed; }

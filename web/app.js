@@ -152,6 +152,8 @@ function drawLayer() {
   }
   layer.querySelector(".big-button, .chip-button")?.focus();
 }
+// Credits also closes on a click anywhere outside its window.
+layer.addEventListener("click", (event) => { if (event.target === layer && layerStack[layerStack.length - 1] === "credits") closeLayer(); });
 function openLayer(kind) { layerStack.push(kind); drawLayer(); }
 function closeLayer(all = false) {
   if (all) layerStack = []; else layerStack.pop();
@@ -218,8 +220,26 @@ window.addEventListener("keydown", (event) => {
 });
 
 // The three painted logos are fetched and decoded up front, so switching Racers on the menu never shows the name in plain text first.
-const LOGOS = { base: "logo.png", second: "logo-second-spin.png", both: "logo-full-troll.png" };
-const logoImages = Object.values(LOGOS).map((file) => { const image = new Image(); image.src = `assets/${file}`; image.decode?.().catch(() => {}); return image; });
+const LOGOS = { base: "logo.webp", second: "logo-second-spin.webp", both: "logo-full-troll.webp" };
+// All three are fetched as soon as the game opens. The menu only ever shows a logo that has arrived: until the
+// chosen one has, the one already up stays (see menuLogo), so the name is never seen as plain text in its place.
+const logoReady = {};
+let logoShown = "";
+for (const [set, file] of Object.entries(LOGOS)) {
+  const image = new Image();
+  image.onload = () => { logoReady[set] = true; (image.decode?.() ?? Promise.resolve()).catch(() => {}).then(() => showMenuLogo()); };
+  image.src = `assets/${file}`;
+}
+/** The logo the menu can show right now: the chosen set's if it has arrived, otherwise the one that was up. */
+const menuLogo = () => (logoReady[state.racers] ? state.racers : logoReady[logoShown] ? logoShown : state.racers);
+/** Swap the menu's picture once the chosen set's logo is ready. */
+function showMenuLogo() {
+  const image = document.querySelector(".menu-logo img");
+  if (!image || state.screen !== "menu") return;
+  const set = menuLogo(), src = `assets/${LOGOS[set]}`;
+  logoShown = set;
+  if (image.getAttribute("src") !== src) image.src = src;
+}
 
 const SOUND_ICONS = {
   music: `<path d="M9 4.5v10.2a3.2 3.2 0 1 0 2 3V8.6l7-1.6v5.7a3.2 3.2 0 1 0 2 3V3L9 4.5z" fill="currentColor"/>`,
@@ -369,7 +389,8 @@ function renderMenu() {
   const setNames = { base: GAME_NAME, second: SECOND_SET_NAME, both: MIX_NAME };
   // Two halves, so narrow screens can break the line in the middle instead of leaving one word alone.
   const tagline = () => { const words = TAGLINE.split(" "), half = Math.ceil(words.length / 2); return `<span>${esc(words.slice(0, half).join(" "))}</span> <span>${esc(words.slice(half).join(" "))}</span>`; };
-  const heading = `<h1 class="menu-logo"><img src="assets/${LOGOS[state.racers]}" alt="${esc(setNames[state.racers])}" width="1500" height="500" /></h1>`;
+  logoShown = menuLogo();
+  const heading = `<h1 class="menu-logo"><img src="assets/${LOGOS[logoShown]}" alt="${esc(setNames[state.racers])}" width="1500" height="500" /></h1>`;
   app.innerHTML = `<main class="menu main-menu">
     <header class="menu-title">${heading}<p class="tagline">${tagline()}</p></header>
     <section class="menu-panel">
@@ -386,14 +407,20 @@ function renderMenu() {
     </section>
   </main>`;
   // If a logo file is missing, fall back to the name in text.
-  app.querySelector(".menu-logo img")?.addEventListener("error", (event) => { event.target.parentElement.textContent = setNames[state.racers]; });
+  app.querySelector(".menu-logo img")?.addEventListener("error", (event) => { if (event.target.getAttribute("src") === `assets/${LOGOS[state.racers]}`) event.target.parentElement.textContent = setNames[state.racers]; });
 }
 
 /** How many computer players a match gets: at least one when playing alone, and never more than the table seats. */
 function cpuCount(people = 1) { return Math.max(people > 1 ? 0 : 1, Math.min(MAX_PLAYERS - people, state.opponents)); }
 
 /** The choices that shape a match. The main menu shows them, and so does a host's lobby. */
+/** The note under an option. Every choice's note is laid in the same spot and only the chosen one shows, so the
+    note keeps the height of its longest text and switching choices never moves the rest of the menu. */
+const fieldNotes = (notes, chosen) => `<small class="field-note note-stack">${Object.entries(notes).map(([key, text]) => `<span${String(key) === String(chosen) ? "" : " hidden"}>${text}</span>`).join("")}</small>`;
+
 function setupFields(people = 1) {
+  const racerNotes = { base: `The original ${setCount("base")}: show-offs, schemers and sore losers.`, second: `${setCount("second")} new faces with stranger tricks and even less shame.`, both: `All ${setCount("both")} at once. Nobody is safe.` };
+  const draftNotes = { on: `Racers are laid out face up, twice. Each time, everyone takes turns picking ${DRAFT_PICKS}, for a team of ${HAND_SIZE}.`, off: `Everyone is dealt ${HAND_SIZE} racers at random, and you go straight to the first race.` };
   const racerLabels = { base: GAME_NAME, second: SECOND_SET_NAME, both: MIX_NAME };
   const trackLabels = { base: "First two", second: SECOND_SET_NAME, both: "All four" };
   const trackNotes = { base: "Sunny Sprint, then Tangle Trail, then both again.", second: "Wildcard Way, then Portal Parade, then both again.", both: "One race on each of the four tracks." };
@@ -404,19 +431,19 @@ function setupFields(people = 1) {
       </div>
       <div class="field"><span>Getting your racers</span>
         <div class="stepper" role="group" aria-label="Getting your racers"><button data-draft="on" aria-pressed="${state.draft}">Draft them</button><button data-draft="off" aria-pressed="${!state.draft}">Quick deal</button></div>
-        <small class="field-note">${state.draft ? `Racers are laid out face up, twice. Each time, everyone takes turns picking ${DRAFT_PICKS}, for a team of ${HAND_SIZE}.` : `Everyone is dealt ${HAND_SIZE} racers at random, and you go straight to the first race.`}</small>
+        ${fieldNotes(draftNotes, state.draft ? "on" : "off")}
       </div>
       <div class="field"><span>Racers</span>
         <div class="stepper" role="group" aria-label="Racers">${SET_CHOICES.map((set) => `<button data-racers="${set}" aria-pressed="${set === state.racers}">${esc(racerLabels[set])}</button>`).join("")}</div>
-        <small class="field-note">${state.racers === "both" ? `All ${setCount("both")} racers from both sets, shuffled together.` : `The ${setCount(state.racers)} racers of ${state.racers === "base" ? "the first set" : esc(SECOND_SET_NAME)}.`}</small>
+        ${fieldNotes(racerNotes, state.racers)}
       </div>
       <div class="field"><span>Tracks</span>
         <div class="stepper" role="group" aria-label="Tracks">${SET_CHOICES.map((set) => `<button data-tracks="${set}" aria-pressed="${set === state.tracks}">${esc(trackLabels[set])}</button>`).join("")}</div>
-        <small class="field-note">${trackNotes[state.tracks]}</small>
+        ${fieldNotes(trackNotes, state.tracks)}
       </div>
       <div class="field"><span>Longest race, in rounds</span>
         <div class="stepper" role="group" aria-label="Longest race, in rounds">${ROUND_CHOICES.map((count) => `<button data-rounds="${count}" aria-pressed="${count === state.rounds}">${count}</button>`).join("")}</div>
-        <small class="field-note">${ROUND_NOTES[state.rounds]}</small>
+        ${fieldNotes(ROUND_NOTES, state.rounds)}
       </div>`;
 }
 
