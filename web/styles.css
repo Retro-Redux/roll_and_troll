@@ -216,12 +216,15 @@ button.card:hover, button.card:focus-visible { transform: translateY(-10px) rota
 /* Shown while the engine loads */
 .loading { text-align: center; color: #fff; }
 .loading h1 { font-family: var(--display); font-size: clamp(3rem, 11vw, 7.5rem); line-height: .95; -webkit-text-stroke: 4px var(--ink); paint-order: stroke fill; text-shadow: 0 8px 0 var(--ink); }
-/* The same size as the logo on the title screen that follows, so it does not jump. */
-.loading h1:has(.loading-logo) { margin: 0; }
-.loading-logo { display: block; width: min(820px, 88vw); height: auto; max-height: 46vh; margin: 0 auto; object-fit: contain; filter: drop-shadow(0 10px 0 #0005); }
-.loading p[hidden] { display: block; visibility: hidden; }
 .loading p { padding: 10px 24px; border-radius: 999px; background: var(--ink); font-size: clamp(1.1rem, 2.4vw, 1.5rem); font-weight: 700; }
 .loading p::after { content: ""; display: inline-block; width: .6em; height: .6em; margin-left: .6em; border-radius: 50%; background: var(--yellow); animation: loading-pulse 1s ease-in-out infinite; }
+/* The first loading screen borrows the title screen's layout; see index.html. */
+.first-load .title-word { cursor: default; }
+.first-load .loading-logo, .loading-space { animation: none; }
+.loading-space, .first-load .loading-note[hidden] { display: block; visibility: hidden; }
+.loading-slot { display: grid; place-items: center; }
+.loading-slot > * { grid-area: 1 / 1; margin: 0; }
+.loading-note::after { content: ""; display: inline-block; width: .6em; height: .6em; margin-left: .6em; border-radius: 50%; background: var(--yellow); animation: loading-pulse 1s ease-in-out infinite; }
 @keyframes loading-pulse { 50% { opacity: 0.35; } }
 
 /* Title screen */
