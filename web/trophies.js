@@ -35,7 +35,7 @@ export const TROPHIES = [
   { id: "full-troll", name: "Full Troll", how: "Won a race with all 72 racers.", hint: "Leave no frame empty.", art: "assets/logo-full-troll-square-192.webp" },
 ];
 
-const blank = () => ({ v: 1, since: 0, races: 0, runs: {}, wins: {}, played: 0, won: 0, streak: 0, best: 0, places: {}, comeback: null, seconds: 0, tracks: [], found: {}, fresh: [], seen: [] });
+const blank = () => ({ v: 1, since: 0, races: 0, runs: {}, wins: {}, played: 0, won: 0, streak: 0, best: 0, places: {}, comeback: null, seconds: 0, tracks: [], shame: { beast: 0, trapdoor: 0, trips: 0, last: 0 }, beatenBy: {}, found: {}, fresh: [], seen: [] });
 
 export function record() {
   try {
@@ -82,10 +82,13 @@ export function countMatch(view, cast = {}) {
         if (all("base") && all("second")) find("full-troll");
       }
       if (row.out && !row.place) find("tombstone");
-      if (row.fate === "beast") find("beast-bait");
-      if (row.fate === "trapdoor") find("down-the-hatch");
+      if (row.fate === "beast") { data.shame.beast += 1; find("beast-bait"); }
+      if (row.fate === "trapdoor") { data.shame.trapdoor += 1; find("down-the-hatch"); }
       if (!row.out && !row.place && row.pos != null && row.pos <= 5) find("still-stretching");
     }
+    data.shame.trips += race.trips?.[me] ?? 0;
+    const winner = race.results.find((row) => row.place === 1);
+    if (winner && winner.player !== me) data.beatenBy[winner.card] = (data.beatenBy[winner.card] ?? 0) + 1;
     data.seconds = mine.some((row) => row.place === 2) ? data.seconds + 1 : 0;
     if (data.seconds >= 3) find("bridesmaid");
     if (data.races >= 100) find("old-boots");
@@ -102,6 +105,7 @@ export function countMatch(view, cast = {}) {
     data.streak = won ? data.streak + 1 : 0;
     data.best = Math.max(data.best, data.streak);
     if (score[me] === 0) find("empty-pockets");
+    if (others.every((points) => points > score[me])) data.shame.last += 1;
     if (data.streak >= 3) find("on-a-roll");
     if (won) {
       data.won += 1;
@@ -138,6 +142,7 @@ export function trophiesButton() {
 const picture = (trophy) => `<img src="${trophy.art ?? `assets/trophies/${trophy.id}.webp`}" alt="" loading="lazy" />`;
 const plural = (count, one, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
 const top = (counts, tie = {}) => Object.keys(counts).sort((a, b) => counts[b] - counts[a] || (tie[b] ?? 0) - (tie[a] ?? 0))[0];
+const times = (count) => (count === 1 ? "once" : count === 2 ? "twice" : `${count} times`);
 const ordinal = (place) => `${place}${["st", "nd", "rd"][place - 1] ?? "th"}`;
 const day = (time) => new Date(time).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
 
@@ -171,6 +176,7 @@ export function trophiesHtml(cast, back) {
   const favorite = top(data.runs, data.wins), comeback = data.comeback;
   const racer = (id) => `<span class="medal">${portrait(id)}</span>`, empty = '<span class="medal none" aria-hidden="true">?</span>';
   const most = Math.max(1, ...Object.values(data.places)), lowest = Math.max(4, ...Object.keys(data.places).map(Number));
+  const nemesis = top(data.beatenBy), shame = data.shame;
   const wonWith = Object.keys(data.wins).filter((id) => cast[id]).length, everyone = Object.keys(cast).length;
   const found = TROPHIES.filter((trophy) => data.found[trophy.id]).length;
   const best = Math.max(0, ...Object.values(data.wins));
@@ -199,10 +205,13 @@ export function trophiesHtml(cast, back) {
           <button data-tab="wall"><b>${wonWith}</b><span>of ${everyone} racers framed</span></button>
         </div>
         <div class="trophies-low">
-          <div class="finishes"><h3>Where your matches end</h3>${Array.from({ length: lowest }, (_, index) => { const count = data.places[index + 1] ?? 0;
+          <div class="trophies-side"><div class="finishes"><h3>Where your matches end</h3>${Array.from({ length: lowest }, (_, index) => { const count = data.places[index + 1] ?? 0;
             return `<div><span>${ordinal(index + 1)}</span><i><u style="width:${(count / most) * 100}%"${count ? "" : " hidden"}></u></i><b>${count}</b></div>`; }).join("")}</div>
+          <div class="shame"><h3>Hall of shame</h3><div class="shame-body">
+            <div class="nemesis">${nemesis ? racer(nemesis) : empty}<p><small>Your nemesis</small><strong>${nemesis ? esc(cast[nemesis]?.name ?? nemesis) : "Nobody yet"}</strong><small>${nemesis ? `beat you ${times(data.beatenBy[nemesis])}` : "Give it time"}</small></p></div>
+            <dl>${[["beast", "eaten by the Beast"], ["trapdoor", "lost to trapdoors"], ["trips", shame.trips === 1 ? "trip" : "trips"], ["last", "matches dead last"]].map(([key, label]) => `<div><dd>${shame[key]}</dd><dt>${label}</dt></div>`).join("")}</dl></div></div></div>
           <div class="odd"><h3>Odd trophies, ${found} of ${TROPHIES.length} found</h3>
-            <div class="odd-grid">${TROPHIES.map((trophy) => `<button data-trophy="${trophy.id}" aria-pressed="false" class="${data.found[trophy.id] ? "" : "dark"}${data.fresh.includes(trophy.id) ? " new" : ""}" aria-label="${data.found[trophy.id] ? esc(trophy.name) : "Hidden trophy"}">${picture(trophy)}</button>`).join("")}</div>
+            <div class="odd-box"><div class="odd-grid">${TROPHIES.map((trophy) => `<button data-trophy="${trophy.id}" aria-pressed="false" class="${data.found[trophy.id] ? "" : "dark"}${data.fresh.includes(trophy.id) ? " new" : ""}" aria-label="${data.found[trophy.id] ? esc(trophy.name) : "Hidden trophy"}">${picture(trophy)}</button>`).join("")}</div></div>
             <p class="odd-note" aria-live="polite">${note(null, data)}</p></div>
         </div>
       </section>

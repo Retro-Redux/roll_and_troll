@@ -6,7 +6,7 @@ const assert = require("node:assert/strict");
 
 const KEY = "rollandtroll-trophies";
 const SCREENS = [{ name: "computer", width: 1440, height: 900 }, { name: "laptop", width: 1280, height: 720 }, { name: "phone", width: 390, height: 844 }, { name: "small phone", width: 320, height: 568 }, { name: "phone sideways", width: 844, height: 390 }];
-const SAMPLE = { v: 1, since: 1, races: 92, played: 23, won: 9, streak: 1, best: 4, places: { 1: 9, 2: 7, 3: 4, 4: 3 },
+const SAMPLE = { v: 1, since: 1, races: 92, played: 23, won: 9, streak: 1, best: 4, places: { 1: 9, 2: 7, 3: 4, 4: 3 }, shame: { beast: 6, trapdoor: 2, trips: 41, last: 3 }, beatenBy: { icarus: 8, hare: 3 },
   runs: { hare: 14, leaptoad: 11, banana: 9 }, comeback: { gap: 7, card: "leaptoad" }, fresh: ["photo-finish"], seen: [],
   wins: { hare: 6, leaptoad: 5, banana: 4, rocket_scientist: 3, inchworm: 2, centaur: 2, mouth: 2, blimp: 1, egg: 1, heckler: 1, magician: 1, sisyphus: 1, skipper: 1, icarus: 1 },
   found: { "first-across": 1.7985e12, "slow-and-steady": 1.7986e12, "photo-finish": 1.7986e12, "big-family": 1.7986e12, tombstone: 1.7986e12 } };
@@ -28,7 +28,7 @@ async function counting(page) {
     const row = (player, card, place, points, more = {}) => ({ player, card, place, points, out: false, pos: 20, ...more });
     const match = (id, races, status = "finished", you = 0, friends = false) => {
       const ids = [...new Set(races.flat().map((entry) => entry.player))];
-      return { id, you, status, history: races.map((results, index) => ({ race: index + 1, title: results.title ?? "Sunny Sprint", results, called: results.called ?? false })),
+      return { id, you, status, history: races.map((results, index) => ({ race: index + 1, title: results.title ?? "Sunny Sprint", trips: results.trips, results, called: results.called ?? false })),
         players: ids.map((player) => ({ id: player, human: player === 0 || Boolean(friends), score: races.flat().filter((entry) => entry.player === player).reduce((total, entry) => total + entry.points, 0) })) };
     };
     const run = (...views) => { localStorage.removeItem(key); for (const view of views) countMatch(view, CAST); const data = record(); return { ...data, found: Object.keys(data.found).sort() }; };
@@ -51,7 +51,7 @@ async function counting(page) {
       family: run(match("f", [Array.from({ length: 10 }, (_, index) => row(0, `racer${index}`, 1, 1)).concat(row(1, "egg", null, 0))])),
       three: run(match("3t", ["Sunny Sprint", "Tangle Trail", "Wildcard Way", "Sunny Sprint"].map((title) => on(title, win)))),
       world: run(match("w", ["Sunny Sprint", "Tangle Trail", "Wildcard Way", "Portal Parade"].map((title) => on(title, win)))),
-      fates: run(match("z", [[row(0, "hare", null, 1, { out: true, fate: "beast" }), row(1, "egg", 1, 3)], [row(0, "twin", null, 0, { out: true, fate: "trapdoor" }), row(1, "egg", 1, 3)]])),
+      fates: run(match("z", [Object.assign([row(0, "hare", null, 1, { out: true, fate: "beast" }), row(1, "egg", 1, 3)], { trips: { 0: 5, 1: 9 } }), [row(0, "twin", null, 0, { out: true, fate: "trapdoor" }), row(1, "egg", 1, 3)]])),
       second: run(match("y", [lose, lose]), match("x", [lose])), notSecond: run(match("y", [lose, lose]), match("x", [win, lose])),
       crowd: run(match("h", [win], "finished", 0, true)),
       roll: run(...["1", "2", "3"].map((id) => match(id, [win]))),
@@ -76,6 +76,8 @@ async function counting(page) {
   const has = (data, id) => data.found.includes(id);
   assert.ok(has(result.world, "globe-trotter") && !has(result.three, "globe-trotter"));
   assert.ok(has(result.fates, "beast-bait") && has(result.fates, "down-the-hatch")); assert.ok(!has(result.broke, "beast-bait") && !has(result.broke, "down-the-hatch"));
+  assert.deepEqual(result.fates.shame, { beast: 1, trapdoor: 1, trips: 5, last: 1 }); assert.deepEqual(result.fates.beatenBy, { egg: 2 });
+  assert.deepEqual(result.sweep.shame, { beast: 0, trapdoor: 0, trips: 0, last: 0 }); assert.deepEqual(result.sweep.beatenBy, {});
   assert.ok(has(result.second, "bridesmaid") && !has(result.notSecond, "bridesmaid"));
   assert.ok(has(result.crowd, "home-crowd") && !has(result.sweep, "home-crowd"));
   assert.ok(has(result.roll, "on-a-roll") && !has(result.streak, "on-a-roll"));
@@ -142,6 +144,13 @@ async function page_(page, url, screen) {
   assert.deepEqual(await page.evaluate(async () => { const { TROPHIES } = await import(new URL("./trophies.js", document.baseURI).href);
     const missing = []; for (const trophy of TROPHIES) { const image = new Image(); image.src = trophy.art ?? `assets/trophies/${trophy.id}.webp`; await image.decode().catch(() => missing.push(trophy.id)); } return missing; }), [], "every trophy has its picture");
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/empty-${screen.name}.png` });
+  // Six places, for a full table.
+  await menu(page, url, { ...SAMPLE, places: { 1: 2, 4: 1, 6: 3 } });
+  await page.click('[data-action="trophies"]');
+  assert.equal(await page.locator(".finishes > div").count(), 6);
+  assert.deepEqual(await fits(`${screen.name}, six places`), []);
+  assert.ok(await page.evaluate(() => { const box = document.querySelector(".finishes"); return box.scrollHeight <= box.clientHeight + 1; }), "six bars fit their box");
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/six-${screen.name}.png` });
   // A well-filled record.
   await menu(page, url, SAMPLE);
   assert.match(await page.locator(".trophies-button .fresh").textContent(), /^1/);
@@ -150,6 +159,9 @@ async function page_(page, url, screen) {
   await page.waitForTimeout(300);
   assert.deepEqual(await fits(screen.name), []);
   assert.equal(await page.locator(".odd-grid button:not(.dark)").count(), 5);
+  // The two boxes on the left end level with the trophy box, also with six places in the bars.
+  const level = () => page.evaluate(() => { const box = (name) => document.querySelector(name).getBoundingClientRect(); return innerWidth <= 700 || (Math.abs(box(".shame").bottom - box(".odd").bottom) < 2 && Math.abs(box(".finishes").top - box(".odd").top) < 2); });
+  assert.ok(await level(), `${screen.name}: the boxes end level`);
   const size = () => page.evaluate(() => { const box = document.querySelector(".sheet.trophies").getBoundingClientRect(); return [box.width, box.height]; });
   const before = await size();
   await page.click('[data-trophy="photo-finish"]');

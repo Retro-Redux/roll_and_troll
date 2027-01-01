@@ -503,6 +503,8 @@ class Match:
             self._wildcards_shown = 0
             self._out_by = {}
             self._beast_caught: set[int] = set()
+            self._control = control  # the same list, so a trade of racers shows here too
+            self._trips: dict[str, int] = {}
             self._out_shown = set()
             self._returns = None
             self._sent_with: list[str] = []
@@ -631,7 +633,7 @@ class Match:
         self.first_seat = self._trailing_player(state, control).id
         self.history.append({"race": race_index + 1, "title": race["title"], "results": results,
                              "wildcards": [WILDCARDS.get(name, (name, ""))[0] for name in state.board.twists],
-                             "called": called})
+                             "called": called, "trips": dict(self._trips)})
         self._frame("race_over", text="The race is over.", force=True, results=results)
         with self.lock:
             self.status = "race_over"
@@ -938,6 +940,8 @@ class Match:
             self._frame("warp" if kind == "PostWarpEvent" else "move", racer=target,
                         text=f"{self._name(target)} {'warps' if kind == 'PostWarpEvent' else 'moves'}.")
         elif kind == "PostTripEvent":
+            owner = str(self._control[target].id)
+            self._trips[owner] = self._trips.get(owner, 0) + 1
             self._frame("trip", text=f"{self._name(target)} trips!", force=True, racer=target)
         elif kind == "TripRecoveryEvent":
             self._frame("recover", text=f"{self._name(target)} gets back up and skips the move.", force=True, racer=target)
