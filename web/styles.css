@@ -1053,3 +1053,15 @@ body input, body textarea, body [contenteditable] { -webkit-user-select: text; u
 .name-button { overflow-wrap: normal; }
 /* The game's address breaks after a slash, and inside a word only when a part alone is too wide. */
 .address > span { display: inline-block; max-width: 100%; overflow-wrap: anywhere; }
+/* One line per player, so every row keeps one height: a long name is cut short, never the points. */
+.seat summary { grid-template-columns: 12px 38px minmax(0, 1fr) auto; }
+.seat summary small { display: flex; min-width: 0; white-space: pre; }
+.seat summary small bdi { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.seat summary small b { flex: none; font-weight: inherit; }
+@media (orientation: landscape) and (max-height: 520px) and (min-width: 600px) { .seat summary { grid-template-columns: 10px 32px minmax(0, 1fr) auto; } }
+/* Long names: the turn label stays inside the stage, on two lines if it must, and the line about the rematch wraps beside Leave. */
+.onstage-turn { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.board-wrap.tall .onstage-turn { border-radius: 1.2em; white-space: normal; }
+.final .menu-panel .rematch-in .menu-row { align-items: center; }
+.final .menu-panel .rematch-in .menu-row > .status { min-width: 0; white-space: normal; }
+.final .menu-panel .rematch-in .menu-row > .status + .chip-button { flex: 0 0 auto; }

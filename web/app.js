@@ -648,7 +648,7 @@ function renderLineup(view) {
       <p><b>${esc(racer.power)}.</b> ${esc(racer.summary)} ${esc(racer.details)}</p>`;
     }
     row.querySelector("em").textContent = status;
-    row.querySelector("small").textContent = `${player.name}${isMe(player) ? " (you)" : ""} · ${player.score} pts`;
+    row.querySelector("small").innerHTML = `<bdi>${esc(player.name)}</bdi><b>${isMe(player) ? " (you)" : ""} · ${player.score} pts</b>`;
   });
 }
 
