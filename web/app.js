@@ -10,6 +10,7 @@ import { creditsHtml, reportLink } from "./help.js";
 import { chatSync, initChat } from "./chat.js";
 import { DRAFT_PICKS, HAND_SIZE, manualHtml, wireManual } from "./manual.js";
 import { countMatch, racerRecordHtml, trophiesButton, trophiesHtml, wireTrophies } from "./trophies.js";
+import { freshen, rest, startOffline } from "./offline.js";
 import { passOn, roomBetweenRaces, setIdle, addMinute, answerClaim, autoPlay, cleanCode, CODE_LENGTH, forgetRoom, forgetSeat, friendNames, hostRoom, inStep, joinRoom, pickFace, renameMe, leaveRoom, MAX_PLAYERS, playFor, rejoinNow, removePlayer, reportShown, resumeRoom, room, roomChanged, roomMatchOver, roomPlaying, roomToLobby, savedRoom, savedSeat, shareSettings, voteRematch } from "./room.js";
 
 const app = document.getElementById("app");
@@ -384,6 +385,7 @@ function shuffleTitle() {
 
 function renderTitle() {
   state.screen = "title";
+  rest();
   app.innerHTML = `<main class="menu title-screen">
     <h1><button class="title-word" data-action="title" aria-label="${esc(GAME_NAME)}"><img class="title-logo" src="assets/logo.webp" alt="" width="1500" height="500" /><span class="title-letters">${titleLetters()}</span></button></h1>
     <p class="title-tag">${esc(TAGLINE)}</p>
@@ -415,7 +417,7 @@ function setCount(set) { return Object.values(state.cast).filter((racer) => set 
 
 function renderMenu() {
   // Someone who came in by an invite link and now looks at the menu may play alone or host: get the engine ready.
-  if (state.engineLater) { state.engineLater = false; api("/api/cast").catch(() => {}); }
+  if (state.engineLater) { state.engineLater = false; startOffline(calm); api("/api/cast").catch(() => {}); }
   state.screen = "menu";
   state.racers = pickSet(state.racers);
   state.tracks = pickSet(state.tracks);
@@ -2306,12 +2308,30 @@ function onRoom(event) {
   if (room.phase === "lobby" && !state.view && ["lobby", "join", "menu", "final", ""].includes(state.screen)) renderLobby();
 }
 
+/** Nothing is lost by a reload on the title screen, unless this device holds a place in a game with friends:
+ * then it stays on the version that game is played with. */
+const calm = () => state.screen === "title" && !savedSeat() && !savedRoom();
+
+/** Friends should meet on the newest version. When there is a newer one the page reloads into it, and goes on
+ * from there with what the person asked for (see the end of this file). */
+async function newerFirst(what, code = "") {
+  const note = (value) => { try { if (value) sessionStorage.setItem(AFTER_KEY, value); else sessionStorage.removeItem(AFTER_KEY); } catch { /* the title screen, then */ } };
+  const moving = await freshen(() => note(JSON.stringify({ what, code })));
+  if (!moving) note(null);
+  return moving;
+}
+const AFTER_KEY = "rollandtroll-after-update";
+function afterUpdate() {
+  try { const note = JSON.parse(sessionStorage.getItem(AFTER_KEY)); sessionStorage.removeItem(AFTER_KEY); return note; } catch { return null; }
+}
+
 async function openRoom() {
   const input = document.getElementById("name");
   if (input) state.name = input.value.trim();
   store.set("rollandtroll-name", state.name);
   state.error = ""; state.busy = "host";
   renderMenu();
+  if (await newerFirst("host")) return;
   try {
     state.bots = 0; state.lobbyPeople = 1; state.lobbyNames = null;   // a new room has only its host
     await hostRoom(state.name || "Player", matchChoices(), onRoom);
@@ -2336,6 +2356,7 @@ async function enterRoom(claim = null, tries = 0) {
   }
   state.error = ""; state.busy = "join";
   renderJoin();
+  if (claim == null && tries === 0 && await newerFirst("join", state.joinCode)) return;
   try {
     state.lobbyNames = null;
     pickFace(store.get("rollandtroll-face", "") || null);
@@ -2634,7 +2655,12 @@ async function loadTexts() {
 }
 try {
   await loadTexts();
-  renderTitle();
+  const after = afterUpdate();
+  if (after) addEventListener("pointerdown", unlockAudio, { once: true });   // the title's Start button did not do it
+  if (after?.what === "host") { renderMenu(); openRoom(); }
+  else if (after?.what === "join") { state.joinCode = cleanCode(after.code); renderJoin(); enterRoom(); }
+  else renderTitle();
+  startOffline(calm, state.engineLater);
 } catch (error) {
   app.innerHTML = `<main class="menu loading"><h1>${esc(GAME_NAME)}</h1><p>The game could not start: ${esc(error.message)}</p></main>`;
 }
