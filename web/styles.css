@@ -1006,3 +1006,10 @@ body input, body textarea, body [contenteditable] { -webkit-user-select: text; u
 .board-wrap:not(.tall) .onstage-star > .onstage-art { translate: 0 calc(var(--u) * -2.35); }
 /* On the wide board the starburst meets the stage's left edge: it fades out towards it instead of being cut. */
 .board-wrap:not(.tall) .onstage-glow { -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 calc(var(--u) * 46)); mask-image: linear-gradient(90deg, transparent 0, #000 calc(var(--u) * 46)); }
+/* --- the host's lobby: as wide as the main menu on computers, players on the left and the choices on the right --- */
+.lobby-cols, .lobby-col { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); align-content: start; }
+@media (min-width: 761px) {
+  .lobby.hosting .menu-panel { width: min(940px, 100%); padding: 20px 24px; }
+  .lobby.hosting .lobby-cols { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px 28px; }
+  .lobby.hosting .lobby-col .big-button { width: 100%; }
+}
