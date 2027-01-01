@@ -354,7 +354,8 @@ button.card:hover, button.card:focus-visible { transform: translateY(-10px) rota
 
 /* --- approved art: logos, chips, board icons, backdrops, surprise cards ------------------------- */
 .menu-logo { margin: 0; font-family: var(--display); font-size: clamp(3rem, 10vw, 6.5rem); line-height: .95; }
-.menu-logo img { display: block; width: min(600px, 86vw); height: auto; margin: 0 auto; filter: drop-shadow(0 8px 0 #0005); }
+/* The name stays on the picture for screen readers, but is never drawn while the picture is on its way. */
+.menu-logo img { color: transparent; display: block; width: min(600px, 86vw); height: auto; margin: 0 auto; filter: drop-shadow(0 8px 0 #0005); }
 .chip { position: relative; display: inline-grid; place-items: center; width: clamp(38px, 4.6vw, 62px); aspect-ratio: 1; container-type: inline-size; vertical-align: middle; }
 .chip img { width: 100%; height: 100%; }
 .chip b { position: absolute; left: 0; right: 0; top: 41%; translate: 0 -50%; text-align: center; color: var(--ink); font: 900 34cqw/1 var(--body); }

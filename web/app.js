@@ -211,8 +211,26 @@ window.addEventListener("keydown", (event) => {
 });
 
 // The three painted logos are fetched and decoded up front, so switching Racers on the menu never shows the name in plain text first.
-const LOGOS = { base: "logo.png", second: "logo-second-spin.png", both: "logo-full-troll.png" };
-const logoImages = Object.values(LOGOS).map((file) => { const image = new Image(); image.src = `assets/${file}`; image.decode?.().catch(() => {}); return image; });
+const LOGOS = { base: "logo.webp", second: "logo-second-spin.webp", both: "logo-full-troll.webp" };
+// All three are fetched as soon as the game opens. The menu only ever shows a logo that has arrived: until the
+// chosen one has, the one already up stays (see menuLogo), so the name is never seen as plain text in its place.
+const logoReady = {};
+let logoShown = "";
+for (const [set, file] of Object.entries(LOGOS)) {
+  const image = new Image();
+  image.onload = () => { logoReady[set] = true; (image.decode?.() ?? Promise.resolve()).catch(() => {}).then(() => showMenuLogo()); };
+  image.src = `assets/${file}`;
+}
+/** The logo the menu can show right now: the chosen set's if it has arrived, otherwise the one that was up. */
+const menuLogo = () => (logoReady[state.racers] ? state.racers : logoReady[logoShown] ? logoShown : state.racers);
+/** Swap the menu's picture once the chosen set's logo is ready. */
+function showMenuLogo() {
+  const image = document.querySelector(".menu-logo img");
+  if (!image || state.screen !== "menu") return;
+  const set = menuLogo(), src = `assets/${LOGOS[set]}`;
+  logoShown = set;
+  if (image.getAttribute("src") !== src) image.src = src;
+}
 
 const SOUND_ICONS = {
   music: `<path d="M9 4.5v10.2a3.2 3.2 0 1 0 2 3V8.6l7-1.6v5.7a3.2 3.2 0 1 0 2 3V3L9 4.5z" fill="currentColor"/>`,
@@ -359,7 +377,8 @@ function renderMenu() {
   const setNames = { base: GAME_NAME, second: SECOND_SET_NAME, both: MIX_NAME };
   // Two halves, so narrow screens can break the line in the middle instead of leaving one word alone.
   const tagline = () => { const words = TAGLINE.split(" "), half = Math.ceil(words.length / 2); return `<span>${esc(words.slice(0, half).join(" "))}</span> <span>${esc(words.slice(half).join(" "))}</span>`; };
-  const heading = `<h1 class="menu-logo"><img src="assets/${LOGOS[state.racers]}" alt="${esc(setNames[state.racers])}" width="1500" height="500" /></h1>`;
+  logoShown = menuLogo();
+  const heading = `<h1 class="menu-logo"><img src="assets/${LOGOS[logoShown]}" alt="${esc(setNames[state.racers])}" width="1500" height="500" /></h1>`;
   app.innerHTML = `<main class="menu main-menu">
     <header class="menu-title">${heading}<p class="tagline">${tagline()}</p></header>
     <section class="menu-panel">
@@ -376,7 +395,7 @@ function renderMenu() {
     </section>
   </main>`;
   // If a logo file is missing, fall back to the name in text.
-  app.querySelector(".menu-logo img")?.addEventListener("error", (event) => { event.target.parentElement.textContent = setNames[state.racers]; });
+  app.querySelector(".menu-logo img")?.addEventListener("error", (event) => { if (event.target.getAttribute("src") === `assets/${LOGOS[state.racers]}`) event.target.parentElement.textContent = setNames[state.racers]; });
 }
 
 /** How many computer players a match gets: at least one when playing alone, and never more than the table seats. */
