@@ -76,6 +76,15 @@
 .wall-clue strong { color: var(--yellow); font-family: var(--display); font-size: 1.1rem; }
 
 .sheet.racer-record { border-color: var(--cream); background: var(--ink); color: var(--cream); box-shadow: 0 10px 0 #0008; }
+.racer-record .inspect-body { padding-top: 18px; }   /* room for the near edge of the card as it turns */
+.racer-record .inspect-card { perspective: 1200px; }
+.card-flip { position: relative; transform-style: preserve-3d; animation: card-turn 1.1s cubic-bezier(.3, 1.2, .5, 1) both; }
+.card-flip > * { backface-visibility: hidden; -webkit-backface-visibility: hidden; }
+.card-flip-back { position: absolute; inset: 0; border-radius: 5% / 3.6%; background: url("assets/cards/back.webp") center / cover; transform: rotateY(180deg); }
+.racer-record .inspect-text { animation: card-told .35s .6s both; }
+@keyframes card-turn { from { transform: rotateY(180deg) scale(.8); } 40% { transform: rotateY(180deg) scale(1); } to { transform: none; } }
+@keyframes card-told { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .card-flip, .racer-record .inspect-text { animation: none; } }
 .racer-record .tallies { grid-template-columns: repeat(3, 1fr); margin: 0 0 14px; }
 .racer-record .tallies > * { padding: 6px 10px 8px; }
 

@@ -174,10 +174,27 @@ async function page_(page, url, screen) {
   assert.equal(await page.locator(".trophies-button .fresh").count(), 0, "the new mark clears once the page was opened");
 }
 
+/** The card arrives face down and turns over; the words wait for it. With reduced motion it is simply there. */
+async function flip(browser, url) {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  await menu(page, url, SAMPLE);
+  await page.click('[data-action="trophies"]');
+  await page.click('.tallies [data-tab="wall"]');
+  const at = async (time) => { await page.evaluate((time) => { for (const entry of document.querySelector(".racer-record").getAnimations({ subtree: true })) { if (!/card-t/.test(entry.animationName)) continue; entry.pause(); entry.currentTime = time; } }, time);
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/flip-${time}.png` });
+    return page.evaluate(() => ({ front: new DOMMatrix(getComputedStyle(document.querySelector(".card-flip")).transform).m11 > 0, told: Number(getComputedStyle(document.querySelector(".racer-record .inspect-text")).opacity) })); };
+  await page.click("[data-framed=hare]");
+  assert.deepEqual(await at(300), { front: false, told: 0 });
+  await at(560);
+  assert.deepEqual(await at(1100), { front: true, told: 1 });
+  await page.close();
+}
+
 (async () => {
   const [url = "http://localhost:8000", which = "chromium"] = process.argv.slice(2);
   const browser = await { chromium, firefox }[which].launch();
   const errors = [];
+  await flip(browser, url);
   for (const screen of SCREENS) {
     const page = await browser.newPage({ viewport: { width: screen.width, height: screen.height }, reducedMotion: "reduce", deviceScaleFactor: process.env.SHOTS ? 2 : 1 });
     page.on("pageerror", (error) => errors.push(String(error)));

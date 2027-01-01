@@ -130,12 +130,13 @@ function prize(art, plaque, line) {
 
 const WALL_NOTE = "<strong>Tap a frame</strong><span>A racer shows your record with it. An empty frame gives a clue.</span>";
 
-/** One framed racer: its big card (`card`, drawn by the caller) beside what this device did with it. */
+/** One framed racer: its big card (`card`, drawn by the caller) turns over from its back, like a surprise card,
+ * beside what this device did with it. */
 export function racerRecordHtml(id, cast, card, back) {
   const data = record(), racer = cast[id], runs = data.runs[id] ?? 0, wins = data.wins[id] ?? 0;
   const rate = runs ? Math.round((wins / runs) * 100) : 0;
   return `<div class="sheet inspect racer-record" role="dialog" aria-modal="true" aria-label="${esc(racer.name)}"><div class="sheet-top">${back}</div>
-    <div class="inspect-body"><div class="inspect-card">${card}</div>
+    <div class="inspect-body"><div class="inspect-card"><div class="card-flip">${card}<span class="card-flip-back" aria-hidden="true"></span></div></div>
       <div class="inspect-text"><h2>${esc(racer.name)}</h2>
         <div class="tallies"><div><b>${runs}</b><span>${runs === 1 ? "race" : "races"} run</span></div><div><b>${wins}</b><span>${wins === 1 ? "race" : "races"} won</span></div><div><b>${rate}%</b><span>of its races won</span></div></div>
         <p><b>${esc(racer.power)}.</b> ${esc(racer.summary)}</p><p>${esc(racer.details)}</p></div></div></div>`;
@@ -196,6 +197,7 @@ export function wireTrophies(root, openRacer) {
   const data = record();
   if (data.fresh.length) keep({ ...data, fresh: [] });
   const sheet = root.querySelector(".sheet.trophies");
+  new Image().src = "assets/cards/back.webp";   // ready before the first card turns over
   const pages = sheet.querySelector(".trophies-pages"), clue = sheet.querySelector(".wall-clue");
   const show = (tab) => {
     for (const page of sheet.querySelectorAll("[data-page]")) page.hidden = page.dataset.page !== tab;
