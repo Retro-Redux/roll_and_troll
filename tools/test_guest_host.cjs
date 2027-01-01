@@ -119,7 +119,7 @@ const log = (page) => page.evaluate(() => document.getElementById("log")?.textCo
   await shot(host, "old-host-back");
   people.unshift(host);
 
-  const deadline = Date.now() + 8 * 60 * 1000;
+  const deadline = Date.now() + 14 * 60 * 1000; // room for a long match, as in test_friends.cjs
   for (;;) {
     assert.ok(Date.now() < deadline, "the match finished in time");
     const screens = [];

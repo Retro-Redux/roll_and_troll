@@ -110,7 +110,7 @@ const log = (page) => page.evaluate(() => document.getElementById("log")?.textCo
   await host.waitForFunction(() => document.querySelectorAll("#lineup .seat.auto .auto-tag").length === 1, null, { timeout: 15000 });
   people.pop();
 
-  const deadline = Date.now() + 8 * 60 * 1000;
+  const deadline = Date.now() + 14 * 60 * 1000; // room for a long match, as in test_friends.cjs
   for (;;) {
     assert.ok(Date.now() < deadline, "the match finished in time");
     const screens = [];

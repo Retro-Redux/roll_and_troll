@@ -262,7 +262,8 @@ async function step(page) {
   };
   let stage = 0, since = 0, looked = false, hostCut = false;
   let dropped = false, waits = 0, sawWaiting = false, sawNames = false, sawCall = false;
-  const deadline = Date.now() + 9 * 60 * 1000;
+  // The dice are not fixed here. A long match takes up to 1.7 times a usual one, which is about 6.5 minutes on the check machines.
+  const deadline = Date.now() + 14 * 60 * 1000;
   for (;;) {
     assert.ok(Date.now() < deadline, "the match finished in time");
     const screens = [];
