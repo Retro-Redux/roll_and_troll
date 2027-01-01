@@ -145,6 +145,8 @@ function drawLayer() {
   }
   layer.querySelector(".big-button, .chip-button")?.focus();
 }
+// Credits also closes on a click anywhere outside its window.
+layer.addEventListener("click", (event) => { if (event.target === layer && layerStack[layerStack.length - 1] === "credits") closeLayer(); });
 function openLayer(kind) { layerStack.push(kind); drawLayer(); }
 function closeLayer(all = false) {
   if (all) layerStack = []; else layerStack.pop();
@@ -402,7 +404,13 @@ function renderMenu() {
 function cpuCount(people = 1) { return Math.max(people > 1 ? 0 : 1, Math.min(MAX_PLAYERS - people, state.opponents)); }
 
 /** The choices that shape a match. The main menu shows them, and so does a host's lobby. */
+/** The note under an option. Every choice's note is laid in the same spot and only the chosen one shows, so the
+    note keeps the height of its longest text and switching choices never moves the rest of the menu. */
+const fieldNotes = (notes, chosen) => `<small class="field-note note-stack">${Object.entries(notes).map(([key, text]) => `<span${String(key) === String(chosen) ? "" : " hidden"}>${text}</span>`).join("")}</small>`;
+
 function setupFields(people = 1) {
+  const racerNotes = { base: `The original ${setCount("base")}: show-offs, schemers and sore losers.`, second: `${setCount("second")} new faces with stranger tricks and even less shame.`, both: `All ${setCount("both")} at once. Nobody is safe.` };
+  const draftNotes = { on: `Racers are laid out face up, twice. Each time, everyone takes turns picking ${DRAFT_PICKS}, for a team of ${HAND_SIZE}.`, off: `Everyone is dealt ${HAND_SIZE} racers at random, and you go straight to the first race.` };
   const racerLabels = { base: GAME_NAME, second: SECOND_SET_NAME, both: MIX_NAME };
   const trackLabels = { base: "First two", second: SECOND_SET_NAME, both: "All four" };
   const trackNotes = { base: "Sunny Sprint, then Tangle Trail, then both again.", second: "Wildcard Way, then Portal Parade, then both again.", both: "One race on each of the four tracks." };
@@ -413,19 +421,19 @@ function setupFields(people = 1) {
       </div>
       <div class="field"><span>Getting your racers</span>
         <div class="stepper" role="group" aria-label="Getting your racers"><button data-draft="on" aria-pressed="${state.draft}">Draft them</button><button data-draft="off" aria-pressed="${!state.draft}">Quick deal</button></div>
-        <small class="field-note">${state.draft ? `Racers are laid out face up, twice. Each time, everyone takes turns picking ${DRAFT_PICKS}, for a team of ${HAND_SIZE}.` : `Everyone is dealt ${HAND_SIZE} racers at random, and you go straight to the first race.`}</small>
+        ${fieldNotes(draftNotes, state.draft ? "on" : "off")}
       </div>
       <div class="field"><span>Racers</span>
         <div class="stepper" role="group" aria-label="Racers">${SET_CHOICES.map((set) => `<button data-racers="${set}" aria-pressed="${set === state.racers}">${esc(racerLabels[set])}</button>`).join("")}</div>
-        <small class="field-note">${state.racers === "both" ? `All ${setCount("both")} racers from both sets, shuffled together.` : `The ${setCount(state.racers)} racers of ${state.racers === "base" ? "the first set" : esc(SECOND_SET_NAME)}.`}</small>
+        ${fieldNotes(racerNotes, state.racers)}
       </div>
       <div class="field"><span>Tracks</span>
         <div class="stepper" role="group" aria-label="Tracks">${SET_CHOICES.map((set) => `<button data-tracks="${set}" aria-pressed="${set === state.tracks}">${esc(trackLabels[set])}</button>`).join("")}</div>
-        <small class="field-note">${trackNotes[state.tracks]}</small>
+        ${fieldNotes(trackNotes, state.tracks)}
       </div>
       <div class="field"><span>Longest race, in rounds</span>
         <div class="stepper" role="group" aria-label="Longest race, in rounds">${ROUND_CHOICES.map((count) => `<button data-rounds="${count}" aria-pressed="${count === state.rounds}">${count}</button>`).join("")}</div>
-        <small class="field-note">${ROUND_NOTES[state.rounds]}</small>
+        ${fieldNotes(ROUND_NOTES, state.rounds)}
       </div>`;
 }
 
