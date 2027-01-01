@@ -497,7 +497,7 @@ async function hostTick() {
   if (returnedAt && (now - returnedAt > RETURN_GRACE_MS || seats.every((seat, index) => index === self || seat.online || !seat.returning))) settleReturn();
   pickStandby();
   watchForGuestHost();
-  if (between && room.moved && standby?.first && room.canPass && !missing().length) passOn(false).then((done) => { if (done) tell({ steppedDown: true }); });
+  handBack();
   if (dirty) persist();
   if (room.phase !== "playing" || !room.matchId || standingIn) return;
   standingIn = true;
@@ -772,7 +772,15 @@ let between = false;
 let passing = false;
 let passed = null;
 /** The app says whether the match stands between two races: the moment the game can move without anyone noticing. */
-export function roomBetweenRaces(yes) { between = Boolean(yes); }
+export function roomBetweenRaces(yes) {
+  between = Boolean(yes);
+  handBack();   // at once: quick picks can be over before the next round of hostTick
+}
+/** A guest host gives the game back to the first host, once that device is back and ready. */
+function handBack() {
+  if (room.role !== "host" || passing || !between || !room.moved || !standby?.first || !room.canPass || missing().length) return;
+  passOn(false).then((done) => { if (done) tell({ steppedDown: true }); });
+}
 
 /** Hand the running game to the standby on purpose: the host leaves for good, or a guest host gives the
  * game back to the first host. Resolves true once the other device has it. */
