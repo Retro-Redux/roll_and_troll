@@ -30,8 +30,11 @@ async function check(browser) {
   await page.waitForSelector("#die canvas.die-face");
   // Some racers ask a question while the race is being set up, before any piece is on the board
   // (Mystery Box choosing whom to copy). Answer those until the pieces are out and a question is waiting.
+  // Two racers can also chain powers all the way to the finish before the person's first turn: go on to the next race.
   for (let tries = 0; tries < 20; tries += 1) {
-    await page.waitForFunction(() => document.querySelector("#prompt button:not([disabled])"), null, { timeout: 60000 });
+    await page.waitForFunction(() => document.querySelector("#prompt button:not([disabled]), .podium-card button:not([hidden]), button.card.pick"), null, { timeout: 60000 });
+    const onward = page.locator(".podium-card button:not([hidden]), button.card.pick").first();
+    if (await onward.count()) { await onward.click({ timeout: 2000 }).catch(() => {}); await page.waitForTimeout(300); continue; }
     if (await page.locator(".board .piece").count()) break;
     await page.locator("#prompt button:not([disabled])").first().click().catch(() => {});
     await page.waitForTimeout(300);

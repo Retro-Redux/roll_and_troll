@@ -367,10 +367,12 @@ export function wireManual(root, cast = {}) {
   // made smaller, a step at a time, until it fits. Phones scroll with a finger instead, so they are left alone.
   const phone = matchMedia("(max-width: 760px), (orientation: portrait) and (max-width: 1000px), (max-height: 520px) and (orientation: landscape)");
   function fitPages() {
+    // Larger text starts from bigger type (larger-text.css), so it is stepped down finely to keep all it can.
+    const step = document.documentElement.classList.contains("larger-text") ? 0.01 : 0.04;
     for (const sheet of sheets) {
       sheet.style.removeProperty("--fit");
       if (phone.matches || sheet.matches(".panel, .scrolls")) continue;
-      for (let fit = 0.96; fit >= 0.5 && (sheet.scrollHeight > sheet.clientHeight + 1 || sheet.scrollWidth > sheet.clientWidth + 1); fit -= 0.04) sheet.style.setProperty("--fit", fit.toFixed(2));
+      for (let fit = 1 - step; fit >= 0.5 && (sheet.scrollHeight > sheet.clientHeight + 1 || sheet.scrollWidth > sheet.clientWidth + 1); fit -= step) sheet.style.setProperty("--fit", fit.toFixed(2));
     }
   }
   const refit = () => { if (manual.isConnected) { fitPages(); fitCards(); } else removeEventListener("resize", refit); };

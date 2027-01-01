@@ -1259,3 +1259,7 @@ body:has(#notice-layer .notice) .chat-home { z-index: 185; }
 .onstage-power { margin-inline: -1em; padding-inline: 1em; }
 /* On a phone the rows nearly touch the screen's edges: a smaller bounce, or the page could be pushed sideways for a moment. */
 @media (max-width: 600px) { .seat { --pulse: 1.03; } }
+
+/* Six buttons in the main menu's lower row: one line where they fit, two even lines of three where they do not. */
+@media (min-width: 761px) { .main-menu .menu-row .chip-button { padding: 0 14px; } }
+@media (min-width: 761px) and (max-width: 939px) { .main-menu .menu-row .chip-button { flex: 1 1 30%; } }
