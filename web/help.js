@@ -10,7 +10,7 @@ export function creditsHtml() {
   <section><h3>Rules engine</h3>
     <p>Races are run by <a href="https://github.com/pschonev/magsim" target="_blank" rel="noopener">magsim</a> by Philipp Schoneville, used under the MIT license. <a href="magsim-LICENSE.txt" target="_blank" rel="noopener">License text</a>.</p>
     <p>The engine runs in your browser with <a href="https://pyodide.org" target="_blank" rel="noopener">Pyodide</a> (Mozilla Public License 2.0).</p>
-    <p>Games with friends connect your devices with <a href="https://peerjs.com" target="_blank" rel="noopener">PeerJS</a> (MIT license). <a href="peerjs-LICENSE.txt" target="_blank" rel="noopener">License text</a>.</p></section>
+    <p>Games with friends connect your devices with <a href="https://peerjs.com" target="_blank" rel="noopener">PeerJS</a> (MIT license). <a href="peerjs-LICENSE.txt" target="_blank" rel="noopener">License text</a>. The invite picture in the lobby is drawn with QR Code Generator by Kazuhiko Arase (MIT license). <a href="qrcode-generator-LICENSE.txt" target="_blank" rel="noopener">License text</a>. QR Code is a registered trademark of DENSO WAVE INCORPORATED.</p></section>
   <section><h3>Fonts</h3>
     <p>Headings and buttons are set in Fredoka and the rest in Nunito, both under the SIL Open Font License 1.1. The words on the start, Play, Roll, Get up, Next race, Final scores, Play again and Main menu buttons are pictures drawn with Super Sense and Super Feel by All Super Font.</p>
     <p>The title screen's alternate fonts are used under the SIL Open Font License 1.1: Shrikhand, Monoton, Bungee Shade, Righteous, Lobster, Rye, Modak and Fascinate, by their respective designers.</p></section>

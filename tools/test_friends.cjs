@@ -72,6 +72,12 @@ async function step(page) {
   const host = await open(browser, { width: 1280, height: 900 });
   await host.goto(base);
   await host.locator('[data-action="enter"]').press("Enter", { timeout: 120000 });
+  // Nobody has to think of a name: two silly words are suggested, and the dice button draws another pair.
+  const suggested = await host.inputValue("#name");
+  assert.match(suggested, /^[A-Z][a-z]+ [A-Z][a-z]+$/, `a name is suggested (${suggested})`);
+  assert.ok(suggested.length <= 24);
+  await host.click('[data-action="new-name"]');
+  assert.notEqual(await host.inputValue("#name"), suggested, "the dice button suggests another name");
   await host.fill("#name", "Hattie");
   await shot(host, "menu");
   await host.click('[data-action="host"]');
@@ -102,6 +108,9 @@ async function step(page) {
   assert.match(await host.textContent(".lobby-warning"), /can start once a friend has joined/);
   const wide = await host.evaluate(() => ({ panel: document.querySelector(".lobby .menu-panel").getBoundingClientRect().width, columns: new Set([...document.querySelectorAll(".lobby-col")].map((column) => Math.round(column.getBoundingClientRect().left))).size }));
   assert.ok(wide.panel > 800 && wide.columns === 2, `the host's lobby is wide with two columns on a computer (${JSON.stringify(wide)})`);
+  // The invite link is also a picture to scan, drawn on this device.
+  await host.waitForSelector("#qr svg path", { timeout: 15000 });
+  assert.ok(await host.locator("#qr svg path").getAttribute("d").then((dots) => dots.length > 500), "the QR code is drawn");
   await host.click('[data-bots="2"]');
   assert.equal(await host.locator(".lobby-players li.cpu").count(), 2);
   await shot(host, "lobby-alone");
@@ -114,12 +123,26 @@ async function step(page) {
   await phone.fill("#name", "Pho");
   await shot(phone, "join-phone");
   await tidy(phone, "join screen on a phone");
-  await phone.click("#join-form button");
+  await phone.click("#join-form button[type=submit]");
   await phone.waitForSelector(".lobby-players", { timeout: 30000 });
   // The friend takes a computer player's seat: one of the two is gone, on both screens.
   await host.waitForFunction(() => document.querySelectorAll(".lobby-players li.cpu").length === 1, null, { timeout: 15000 });
   await phone.waitForFunction(() => document.querySelectorAll(".lobby-players li.cpu").length === 1, null, { timeout: 15000 });
   assert.equal(await host.locator('[data-action="start"]').isDisabled(), false);
+  // Friends see every setting, also the round limit and the time to answer.
+  assert.match(await phone.textContent(".lobby"), /A race is called after \d+ rounds\. Time to answer: 2 min\./);
+  // A racer's picture as a face: the phone picks one, the host sees it and cannot take the same.
+  await phone.click('[data-action="face-pick"]');
+  await phone.waitForSelector(".face-grid button");
+  assert.match(await phone.textContent(".sheet"), /only your face in the lobby, not the racer you will play/);
+  const faceCard = await phone.locator(".face-grid button").nth(5).getAttribute("data-card");
+  await phone.locator(".face-grid button").nth(5).click();
+  await host.waitForFunction((card) => Boolean(document.querySelector(`.lobby-players .lobby-face [data-racer="${card}"]`)), faceCard, { timeout: 15000 });
+  await host.click('[data-action="face-pick"]');
+  assert.equal(await host.locator(`.face-grid button[data-card="${faceCard}"]`).isDisabled(), true, "a face someone wears is taken");
+  await host.locator(".face-grid button:not(:disabled)").first().click();
+  await phone.waitForFunction(() => document.querySelectorAll(".lobby-players .lobby-face").length === 2, null, { timeout: 15000 });
+  await shot(host, "lobby-faces");
 
   // A wrong code says so and stays on the join screen.
   const laptop = await open(browser, { width: 1100, height: 800 });
@@ -132,14 +155,14 @@ async function step(page) {
   await laptop.setViewportSize({ width: 1100, height: 800 });
   await laptop.fill("#name", "Hattie");   // same name as the host: not allowed
   await laptop.fill("#code", code === "ZZZZ" ? "BBBB" : "zzzz");
-  await laptop.click("#join-form button");
+  await laptop.click("#join-form button[type=submit]");
   await laptop.waitForSelector(".error", { timeout: 30000 });
   assert.match(await laptop.textContent(".error"), /No game is running with that code.*try another one/);
   await laptop.fill("#code", code.toLowerCase());
-  await laptop.click("#join-form button");
+  await laptop.click("#join-form button[type=submit]");
   await laptop.waitForFunction(() => /already called Hattie/.test(document.querySelector(".error")?.textContent ?? ""), null, { timeout: 30000 });
   await laptop.fill("#name", "Zed");
-  await laptop.click("#join-form button");
+  await laptop.click("#join-form button[type=submit]");
   await laptop.waitForSelector(".lobby-players", { timeout: 30000 });
 
   await host.waitForFunction(() => document.querySelectorAll(".lobby-players li:not(.cpu):not(.open)").length === 3);
@@ -265,7 +288,7 @@ async function step(page) {
       await shot(back, "menu-rejoin");
       await back.goto(`${base}/?join=${code}`);
       await back.locator('[data-action="enter"]').press("Enter", { timeout: 120000 });
-      await back.click("#join-form button");
+      await back.click("#join-form button[type=submit]");
       await noticed(back, "Welcome back, Zed");
       await tidy(back, "welcome back notice");
       await shot(back, "welcome-back");
@@ -280,7 +303,7 @@ async function step(page) {
       await late.goto(`${base}/?join=${code}`);
       await late.locator('[data-action="enter"]').press("Enter", { timeout: 120000 });
       await late.fill("#name", "Late");
-      await late.click("#join-form button");
+      await late.click("#join-form button[type=submit]");
       await late.waitForFunction(() => /already started.*Try another code/.test(document.querySelector(".error")?.textContent ?? ""), null, { timeout: 30000 });
       await late.context().close();
     }
@@ -302,7 +325,7 @@ async function step(page) {
       await other.goto(`${base}/?join=${code}`);
       await other.locator('[data-action="enter"]').press("Enter", { timeout: 120000 });
       await other.fill("#name", "Someone");
-      await other.click("#join-form button");
+      await other.click("#join-form button[type=submit]");
       await other.waitForSelector('[data-action="who"]', { timeout: 30000 });
       assert.deepEqual(await other.locator('[data-action="who"]').allTextContents(), ["Zed"], "only the missing player's seat is offered");
       await tidy(other, "Who are you on a tablet");
@@ -347,7 +370,7 @@ async function step(page) {
       // The code does not let that device back in.
       await other.click('[data-action="join"]');
       await other.fill("#code", code);
-      await other.click("#join-form button");
+      await other.click("#join-form button[type=submit]");
       await other.waitForFunction(() => /removed you/.test(document.querySelector(".error")?.textContent ?? ""), null, { timeout: 30000 });
       await other.context().close();
       people[2] = { isClosed: () => true };
@@ -447,7 +470,7 @@ async function step(page) {
   // The room is still open under the same code: the friend can come in again for another game.
   await phone.click('[data-action="join"]');
   await phone.fill("#code", code);
-  await phone.click("#join-form button");
+  await phone.click("#join-form button[type=submit]");
   await phone.waitForSelector(".lobby-players", { timeout: 30000 });
   // The host picks how long a player may sit on their turn. Someone who sits past it is asked "Still there?";
   // a tap keeps them in, and without one the game plays for them, without a pause, until they are back.

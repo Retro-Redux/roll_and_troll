@@ -4,10 +4,11 @@ import { BEAST, boardSvg, chomp, clearMishaps, drawPieces, drawTiles, flipFace, 
 import { setMusic, setMusicVolume, setSound, setSoundVolume, sounds, unlockAudio } from "./audio.js";
 import { dieHtml, diceFaces, repaintDice, setDie, setDiceFaces, throwDice } from "./dice.js";
 import { api } from "./backend.js";
+import { sillyName } from "./names.js";
 import { banner, cameo, clearOver, clearStage, duel, duelWinner, flashPower, mountStage, onStage, showBeast, showGrid, showRacer, stageHtml, stagePaused, stageRoll, stageTap } from "./stage.js";
 import { creditsHtml } from "./help.js";
 import { manualHtml, wireManual } from "./manual.js";
-import { setIdle, answerClaim, autoPlay, cleanCode, CODE_LENGTH, forgetSeat, friendNames, hostRoom, inStep, joinRoom, leaveRoom, MAX_PLAYERS, playFor, rejoinNow, removePlayer, reportShown, room, roomMatchOver, roomPlaying, roomToLobby, savedSeat, shareSettings, voteRematch } from "./room.js";
+import { setIdle, answerClaim, autoPlay, cleanCode, CODE_LENGTH, forgetSeat, friendNames, hostRoom, inStep, joinRoom, pickFace, leaveRoom, MAX_PLAYERS, playFor, rejoinNow, removePlayer, reportShown, room, roomMatchOver, roomPlaying, roomToLobby, savedSeat, shareSettings, voteRematch } from "./room.js";
 
 const app = document.getElementById("app");
 enablePortraits(document.body);
@@ -29,6 +30,7 @@ const state = {
   timer: null,
   log: [],
   name: store.get("rollandtroll-name", ""),
+  suggested: "",
   opponents: Number(store.get("rollandtroll-opponents", "3")),
   rounds: ROUND_CHOICES.includes(Number(store.get("rollandtroll-rounds", "40"))) ? Number(store.get("rollandtroll-rounds", "40")) : 40,
   fast: store.get("rollandtroll-speed", "normal") === "fast",
@@ -121,6 +123,14 @@ function drawLayer() {
     layer.innerHTML = `<div class="sheet small" role="alertdialog" aria-modal="true" aria-label="End game"><h2>End the game for everyone?</h2>
       <p>The scores so far will be shown, and everyone goes back to the lobby.</p>
       <div class="sheet-buttons"><button class="chip-button" data-action="layer-back">Keep playing</button><button class="big-button" data-action="end-yes">End game</button></div></div>`;
+  } else if (kind === "faces") {
+    // A racer's picture as your face in the lobby. Two people cannot wear the same one.
+    const mine = room.players[room.you]?.face ?? null;
+    const taken = new Set(room.players.filter((player, seat) => seat !== room.you && !player.gone && player.face).map((player) => player.face));
+    layer.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-label="Pick a face"><div class="sheet-top">${back}<h2>Pick a face</h2></div>
+      <div class="sheet-body"><p class="field-note face-note">It is only your face in the lobby, not the racer you will play.</p>
+      <div class="face-grid">${Object.entries(state.cast).map(([card, racer]) => `<button data-action="face" data-card="${esc(card)}" aria-pressed="${card === mine}" aria-label="${esc(racer.name)}${taken.has(card) ? ", taken" : ""}" title="${esc(racer.name)}"${taken.has(card) ? " disabled" : ""}>${portrait(card, { face: true })}</button>`).join("")}</div>
+      ${mine ? `<div class="sheet-buttons"><button class="chip-button" data-action="face" data-card="">No face</button></div>` : ""}</div></div>`;
   } else if (kind === "close") {
     // Closing the room sends everyone else away: the host is asked first.
     const others = list(othersInRoom());
@@ -340,6 +350,8 @@ const pickSet = (value) => (SET_CHOICES.includes(value) ? value : "base");
 function setCount(set) { return Object.values(state.cast).filter((racer) => set === "both" || racer.set === set).length; }
 
 function renderMenu() {
+  // Someone who came in by an invite link and now looks at the menu may play alone or host: get the engine ready.
+  if (state.engineLater) { state.engineLater = false; api("/api/cast").catch(() => {}); }
   state.screen = "menu";
   state.racers = pickSet(state.racers);
   state.tracks = pickSet(state.tracks);
@@ -354,7 +366,7 @@ function renderMenu() {
     <section class="menu-panel">
       ${rejoinRow()}
       <div class="menu-fields">
-      <label class="field"><span>Your name</span><input id="name" maxlength="24" placeholder="Player" value="${esc(state.name)}" /></label>
+      ${nameField()}
       ${setupFields()}
       <button class="big-button${stillIn() ? " second" : ""}" data-action="start">${lettered("Play")}</button>
       </div>
@@ -369,6 +381,12 @@ function renderMenu() {
 }
 
 /** How many computer players a match gets: at least one when playing alone, and never more than the table seats. */
+/** The name box, with a button that suggests a silly name. A typed name always wins. */
+const DIE_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4" fill="#fff" stroke="currentColor" stroke-width="2.4"/><circle cx="8.3" cy="8.3" r="1.7"/><circle cx="15.7" cy="8.3" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="8.3" cy="15.7" r="1.7"/><circle cx="15.7" cy="15.7" r="1.7"/></svg>`;
+function nameField(extra = "") {
+  if (!state.name) state.name = state.suggested = sillyName();
+  return `<label class="field name-field"><span>Your name</span><span class="name-row"><input id="name" maxlength="24" placeholder="Player"${extra} value="${esc(state.name)}" /><button type="button" class="dice-button" data-action="new-name" aria-label="Suggest another name" title="Suggest another name">${DIE_ICON}</button></span></label>`;
+}
 function cpuCount(people = 1) { return Math.max(people > 1 ? 0 : 1, Math.min(MAX_PLAYERS - people, state.opponents)); }
 // With friends the host adds computer players on top, none to begin with and four at most: a table of
 // computer players alone is what Play on the main menu is for. It is its own choice, apart from the solo one.
@@ -1665,6 +1683,34 @@ function dropMatch() {
   callOver();
 }
 
+// The invite link as a picture friends can scan. It is drawn on this device; nothing is sent anywhere.
+let qrLoading = null;
+function loadQr() {
+  return qrLoading ??= new Promise((resolve, reject) => {
+    const script = document.createElement("script");
+    script.src = new URL("./vendor/qrcode-generator.js", import.meta.url).href;
+    script.onload = () => resolve(window.qrcode);
+    script.onerror = () => { qrLoading = null; reject(new Error("no QR code")); };
+    document.head.append(script);
+  });
+}
+async function drawQr() {
+  const link = inviteLink();
+  if (state.qr?.link !== link) {
+    let make;
+    try { make = await loadQr(); } catch { return; }   // the code and the link still work without the picture
+    const code = make(0, "M");
+    code.addData(link);
+    code.make();
+    const size = code.getModuleCount();
+    let dots = "";
+    for (let row = 0; row < size; row += 1) for (let column = 0; column < size; column += 1) if (code.isDark(row, column)) dots += `M${column} ${row}h1v1h-1z`;
+    state.qr = { link, svg: `<svg viewBox="-4 -4 ${size + 8} ${size + 8}" shape-rendering="crispEdges" aria-hidden="true"><rect x="-4" y="-4" width="${size + 8}" height="${size + 8}" fill="#fff"/><path d="${dots}" fill="#1b1b2f"/></svg>` };
+  }
+  const box = document.getElementById("qr");
+  if (box && room.role && inviteLink() === state.qr.link) box.innerHTML = state.qr.svg;
+}
+
 function renderLobby() {
   state.screen = "lobby";
   const hosting = room.role === "host";
@@ -1684,14 +1730,22 @@ function renderLobby() {
   const setNames = { base: GAME_NAME, second: SECOND_SET_NAME, both: MIX_NAME };
   const trackNames = { base: "Sunny Sprint and Tangle Trail", second: "Wildcard Way and Portal Parade", both: "all four tracks" };
   const address = `${location.host}${location.pathname}`.replace(/\/$/, "");
+  // Someone new in the list pops in, with a sound if effects are on.
+  const seen = state.lobbyNames;
+  const arrivedNow = (player, seat) => Boolean(seen) && seat !== room.you && !seen.includes(player.name);
+  if (people.some(arrivedNow)) sounds.card();
+  state.lobbyNames = people.map((player) => player.name);
+  const face = (player, seat) => player.face && state.cast[player.face]
+    ? `<span class="lobby-face" style="--c:${PLAYER_COLORS[seat]}">${portrait(player.face, { face: true })}</span>` : `<i style="background:${PLAYER_COLORS[seat]}"></i>`;
   app.innerHTML = `<main class="menu lobby${hosting ? " hosting" : ""}">
     <header class="menu-title"><p>Game code</p><h1 class="lobby-code" aria-label="${esc(room.code.split("").join(" "))}">${room.code.split("").map((letter) => `<i aria-hidden="true">${esc(letter)}</i>`).join("")}</h1></header>
     <section class="menu-panel">
       <div class="lobby-cols"><div class="lobby-col">
-      <p class="lobby-how">Friends open <b>${esc(address)}</b> on their own phone, tablet or computer, choose <b>Join with a code</b> and type <b>${esc(room.code)}</b>.</p>
-      <div class="menu-row"><button class="chip-button" data-action="copy-link">Copy invite link</button>${navigator.share ? `<button class="chip-button" data-action="share-link">Share…</button>` : ""}</div>
+      <div class="lobby-invite"><div class="lobby-qr" id="qr" role="img" aria-label="QR code with the invite link">${state.qr?.link === inviteLink() ? state.qr.svg : ""}</div>
+        <div class="lobby-invite-words"><p class="lobby-how">Friends scan this, or open <b>${esc(address)}</b> on their own phone, tablet or computer, choose <b>Join with a code</b> and type <b>${esc(room.code)}</b>.</p>
+        <div class="menu-row"><button class="chip-button" data-action="copy-link">Copy invite link</button>${navigator.share ? `<button class="chip-button" data-action="share-link">Share…</button>` : ""}</div></div></div>
       <h2 class="lobby-head">Players <small>${people.length + cpus} of ${MAX_PLAYERS}</small></h2>
-      <ol class="lobby-players">${people.map((player, seat) => `<li><i style="background:${PLAYER_COLORS[seat]}"></i><strong>${esc(player.name)}</strong><small>${[seat === room.you ? "you" : "", player.host ? "host" : ""].filter(Boolean).join(", ")}</small>${hosting && seat ? `<button class="chip-button remove-button" data-action="remove-ask" data-seat="${seat}" aria-label="Remove ${esc(player.name)}">Remove</button>` : ""}</li>`).join("")}
+      <ol class="lobby-players">${people.map((player, seat) => `<li class="${arrivedNow(player, seat) ? "joined" : ""}">${face(player, seat)}<strong>${esc(player.name)}</strong><small>${[seat === room.you ? "you" : "", player.host ? "host" : ""].filter(Boolean).join(", ")}</small>${seat === room.you ? `<button class="chip-button remove-button" data-action="face-pick">${player.face ? "Change face" : "Pick a face"}</button>` : ""}${hosting && seat ? `<button class="chip-button remove-button" data-action="remove-ask" data-seat="${seat}" aria-label="Remove ${esc(player.name)}">Remove</button>` : ""}</li>`).join("")}
         ${Array.from({ length: cpus }, (_, n) => `<li class="cpu"><i style="background:${PLAYER_COLORS[people.length + n]}"></i><strong>Computer player</strong></li>`).join("")}
         ${people.length + cpus < MAX_PLAYERS ? `<li class="open"><i></i><strong>Waiting for friends…</strong></li>` : ""}</ol>
       </div><div class="lobby-col">
@@ -1700,12 +1754,13 @@ function renderLobby() {
           <div class="stepper"><button data-action="idle-limit" aria-label="Time to answer: ${idleWords(idleChoice())}. Change">${idleWords(idleChoice())}</button></div></div>
         <button class="big-button" data-action="start"${friends ? "" : " disabled"}>Start the game</button>
         <p class="field-note lobby-warning">${friends ? "" : "The game can start once a friend has joined. To play against the computer alone, use Play on the main menu. "}The game runs on this device. Keep this page open and the screen on: if you close it, the game ends for everyone.</p>`
-      : `<p class="lobby-how">${esc(setNames[choices.racers])} racers on ${esc(trackNames[choices.tracks])}. ${choices.draft ? "You draft your racers." : "Racers are dealt."}</p>
+      : `<p class="lobby-how">${esc(setNames[choices.racers])} racers on ${esc(trackNames[choices.tracks])}. ${choices.draft ? "You draft your racers." : "Racers are dealt."} A race is called after ${Number(choices.rounds) || state.rounds} rounds. Time to answer: ${esc(idleWords(choices.idle)).toLowerCase()}.</p>
         <p class="status waiting">Waiting for ${esc(people[0]?.name ?? "the host")} to start the game…</p>`}
       </div></div>
       ${state.error ? `<p class="error" role="alert">${esc(state.error)}</p>` : ""}
       <div class="menu-row"><button class="chip-button" data-action="help">How to play</button><button class="chip-button" data-action="menu">${hosting ? "Close the room" : "Leave"}</button></div>
     </section></main>`;
+  drawQr();
 }
 
 /** This device still has a seat in a friends game: the way back in, on the menu. */
@@ -1851,7 +1906,7 @@ function renderJoin() {
   app.innerHTML = `<main class="menu join">
     <header class="menu-title"><h1 class="join-title">Join a game</h1><p>Type the code your host gave you</p></header>
     <section class="menu-panel"><form id="join-form" class="join-fields">
-      <label class="field"><span>Your name</span><input id="name" maxlength="24" placeholder="Player" autocomplete="nickname" value="${esc(state.name)}" /></label>
+      ${nameField(' autocomplete="nickname"')}
       <label class="field"><span>Game code</span><input id="code" class="code-input" maxlength="${CODE_LENGTH}" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" placeholder="${"•".repeat(CODE_LENGTH)}" value="${esc(state.joinCode)}" /></label>
       <button class="big-button" type="submit"${state.busy ? " disabled" : ""}>${state.busy === "join" ? "Joining…" : "Join"}</button></form>
       ${state.error ? `<p class="error" role="alert">${esc(state.error)}</p>` : ""}
@@ -1895,7 +1950,7 @@ function onRoom(event) {
   markAuto();
   const votes = document.getElementById("rematch");
   if (votes && room.role) votes.innerHTML = rematchMarkup();
-  if (["players"].includes(layerStack.at(-1))) drawLayer();
+  if (["players", "faces"].includes(layerStack.at(-1))) drawLayer();
   if (event.closed) {
     // The room is gone: the host ended it, or the connection could not be brought back.
     toast.sticky = false; toast("");
@@ -1925,8 +1980,9 @@ async function openRoom() {
   state.error = ""; state.busy = "host";
   renderMenu();
   try {
-    state.bots = 0; state.lobbyPeople = 1;   // a new room has only its host
+    state.bots = 0; state.lobbyPeople = 1; state.lobbyNames = null;   // a new room has only its host
     await hostRoom(state.name || "Player", matchChoices(), onRoom);
+    pickFace(store.get("rollandtroll-face", "") || null);
     state.busy = "";
     renderLobby();
   } catch (error) {
@@ -1935,7 +1991,7 @@ async function openRoom() {
   }
 }
 
-async function enterRoom(claim = null) {
+async function enterRoom(claim = null, tries = 0) {
   if (claim == null) {
     state.name = document.getElementById("name").value.trim();
     state.joinCode = cleanCode(document.getElementById("code").value);
@@ -1948,12 +2004,20 @@ async function enterRoom(claim = null) {
   state.error = ""; state.busy = "join";
   renderJoin();
   try {
+    state.lobbyNames = null;
+    pickFace(store.get("rollandtroll-face", "") || null);
     await joinRoom(state.joinCode, state.name || "Player", onRoom, claim);
     state.busy = ""; state.joinCode = ""; state.who = null;
     history.replaceState(null, "", location.pathname);
     onRoom({});
   } catch (error) {
     state.busy = "";
+    // A suggested name that someone in that game already has: draw another and try again, without a word.
+    if (claim == null && tries < 4 && state.name === state.suggested && /already called/.test(error.message ?? "")) {
+      state.name = state.suggested = sillyName(state.name);
+      renderJoin();
+      return enterRoom(null, tries + 1);
+    }
     // Mid-match and unknown to the game: the host's device says who is missing, and the person says who they are.
     if (error.seats) { state.who = error.seats; state.error = ""; } else { state.error = error.message; if (claim != null) state.who = null; }
     renderJoin();
@@ -2127,6 +2191,13 @@ document.addEventListener("click", (event) => {
   else if (action === "ended-ok") { state.ended = null; renderNotice(); }
   else if (action === "players") openLayer("players");
   else if (action === "leave-ask") openLayer("leave");
+  else if (action === "face-pick") openLayer("faces");
+  else if (action === "face") { const card = target.dataset.card || null; store.set("rollandtroll-face", card ?? ""); pickFace(card); closeLayer(true); if (state.screen === "lobby") renderLobby(); }
+  else if (action === "new-name") {
+    state.name = state.suggested = sillyName(state.name);
+    const input = document.getElementById("name");
+    if (input) { input.value = state.name; input.focus(); }
+  }
   else if (action === "remove-ask") openLayer(`remove:${target.dataset.seat}`);
   else if (action === "remove-yes") { removePlayer(Number(target.dataset.seat)); closeLayer(true); }
   else if (action === "vote") {
@@ -2174,9 +2245,23 @@ document.addEventListener("click", (event) => {
   }
 });
 
-try {
+/** The racer and surprise card texts. A friend who opened an invite link gets them as plain files where the
+ * site has them, so the join screen is there without the rules engine: the host's device runs the game.
+ * The engine then loads when this device needs it: on the main menu, to play alone, to host, or to stand by. */
+async function loadTexts() {
+  if (state.joinCode) {
+    try {
+      const file = async (name) => { const reply = await fetch(name); if (!reply.ok || !(reply.headers.get("content-type") ?? "").includes("json")) throw new Error("none"); return reply.json(); };
+      [state.cast, state.wildcards] = await Promise.all([file("cast.json"), file("wildcards.json")]);
+      state.engineLater = true;
+      return;
+    } catch { /* no such files here: ask the engine as usual */ }
+  }
   state.cast = await api("/api/cast");
   state.wildcards = await api("/api/wildcards").catch(() => []);
+}
+try {
+  await loadTexts();
   renderTitle();
 } catch (error) {
   app.innerHTML = `<main class="menu loading"><h1>${esc(GAME_NAME)}</h1><p>The game could not start: ${esc(error.message)}</p></main>`;

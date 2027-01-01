@@ -49,7 +49,7 @@ const log = (page) => page.evaluate(() => document.getElementById("log")?.textCo
     await page.goto(`${base}/?join=${code}`);
     await page.locator('[data-action="enter"]').press("Enter", { timeout: 120000 });
     await page.fill("#name", name);
-    await page.click("#join-form button");
+    await page.click("#join-form button[type=submit]");
     await page.waitForSelector(".lobby-players", { timeout: 30000 });
     return page;
   };

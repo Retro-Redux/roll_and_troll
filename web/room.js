@@ -112,7 +112,7 @@ function alone() {
 }
 
 function publish() {
-  room.players = seats.map((seat, index) => ({ name: seat.name, online: index === 0 || (seat.online && !seat.kicked), host: index === 0, auto: Boolean((index || seat.idle) && seat.auto), vote: seat.vote ?? null, gone: Boolean(seat.kicked || seat.left) }));
+  room.players = seats.map((seat, index) => ({ face: seat.face ?? null, name: seat.name, online: index === 0 || (seat.online && !seat.kicked), host: index === 0, auto: Boolean((index || seat.idle) && seat.auto), vote: seat.vote ?? null, gone: Boolean(seat.kicked || seat.left) }));
   const gone = missing();
   missingKey = gone.map((seat) => seats.indexOf(seat)).join();
   // The host decides at once about someone who left or was removed. For the others there is a wait first.
@@ -165,6 +165,7 @@ async function serve(conn, message) {
       if (seats.some((each) => each.name.toLowerCase() === name.toLowerCase())) return refuse(conn, `Someone in this game is already called ${name}. Pick another name.`);
       seat = { token, name };
       seats.push(seat);
+      setFace(seat, message.face);
     }
     return seatIn(seat, conn);
   }
@@ -172,6 +173,7 @@ async function serve(conn, message) {
   const seat = seats[index];
   seat.heard = Date.now();
   if (message.t === "ping") return send(conn, { t: "pong" });
+  if (message.t === "face") { setFace(seat, message.card); return publish(); }
   if (message.t === "leave") return drop(seat, true);
   if (message.t === "away") return drop(seat);   // their page closed or reloaded: they can come back
   if (message.t === "vote") { seat.vote = Boolean(message.yes); return publish(); }
@@ -209,6 +211,19 @@ export function removePlayer(index) {
   }
   publish();
   announce(`${seats[0].name} removed ${seat.name} from the game.`);
+}
+
+// A racer's picture as someone's face in the lobby. It is only a face; two people cannot wear the same one.
+let myFace = null;
+function setFace(seat, card) {
+  const wanted = typeof card === "string" && /^[a-z0-9_-]{1,40}$/.test(card) ? card : null;
+  seat.face = wanted && !seats.some((each) => each !== seat && !each.kicked && !each.left && each.face === wanted) ? wanted : wanted ? seat.face ?? null : null;
+}
+/** Pick a face for the lobby (null for none). It is kept for the next room this device hosts or joins. */
+export function pickFace(card) {
+  myFace = card ?? null;
+  if (room.role === "host") { setFace(seats[room.you ?? 0], myFace); publish(); }
+  else if (room.role === "guest") send(hostConn, { t: "face", card: myFace });
 }
 
 /** A vote for or against a rematch on the final screen. It is only shown; the host decides. */
@@ -551,7 +566,7 @@ function dial(name, first, claim = null) {
     hostConn = conn;
     heard = Date.now();
     const kept = savedSeat();
-    send(conn, { t: "join", name, token: seatToken(), spare: kept?.code === room.code ? kept.tokens : [], claim });
+    send(conn, { t: "join", name, face: myFace, token: seatToken(), spare: kept?.code === room.code ? kept.tokens : [], claim });
   });
   conn.on("data", (raw) => {
     let message;
