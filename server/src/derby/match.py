@@ -502,6 +502,7 @@ class Match:
             self._board_shown = {}
             self._wildcards_shown = 0
             self._out_by = {}
+            self._beast_caught: set[int] = set()
             self._out_shown = set()
             self._returns = None
             self._sent_with: list[str] = []
@@ -622,6 +623,8 @@ class Match:
                             "place": place, "placing": placing, "bonus": points - placing,
                             "idx": idx, "out": bool(racer.eliminated or racer.sidelined), "pos": last,
                             "outBy": self._out_by.get(idx),
+                            # Two fates the trophies tell apart from other knock-outs.
+                            "fate": "beast" if idx in self._beast_caught else "trapdoor" if idx == self._returns else None,
                             "returns": cards[idx] in player.returning})
         # Cards that left the deck during this race stay out of it: drawn and kept, copied, or swapped in.
         self.spent |= set(state._removed_racers) - out_of_deck  # noqa: SLF001
@@ -960,6 +963,8 @@ class Match:
             # Remember what knocked the racer out, for the results screen.
             by = getattr(event, "responsible_racer_idx", None)
             source = getattr(event, "source", None)
+            if source == "WeremouthPiece":
+                self._beast_caught.add(target)
             # The loose beast belongs to its surprise card, whoever's turn it was when it ran past.
             if source in ("Board", "WeremouthPiece") or by is None:
                 self._out_by[target] = {"kind": "wildcard"}

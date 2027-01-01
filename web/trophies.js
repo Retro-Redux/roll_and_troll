@@ -9,23 +9,33 @@ const SEEN_MATCHES = 30;   // how many recent matches are remembered, so a reloa
 const esc = (text) => String(text).replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch]));
 
 /** The odd trophies, in shelf order. `how` shows once it is found; before that only the hint does.
- * `art` is the picture. Most are stand-ins (`tint` turns the cup another color) until each has its own. */
+ * The picture is assets/trophies/<id>.webp, or `art` while that is still being painted. */
 export const TROPHIES = [
-  { id: "first-across", name: "First across", how: "Won a race.", hint: "Be quicker than everyone, once.", art: "assets/chips/gold.webp" },
-  { id: "clean-sweep", name: "Clean sweep", how: "Won every race in a match.", hint: "Leave nothing for anyone else.", art: "assets/ui/trophy.webp", tint: 140 },
-  { id: "last-to-first", name: "Last to first", how: "Won a match after sitting alone in last place at the halfway mark.", hint: "Start badly. Then don't.", art: "assets/ui/trophy.webp", tint: 250 },
-  { id: "photo-finish", name: "Photo finish", how: "Won a match by a single point.", hint: "Win, but only just.", art: "assets/chips/bonus.webp" },
-  { id: "two-heads", name: "Two heads, one crown", how: "Shared the win with somebody on the same score.", hint: "Learn to share.", art: "assets/chips/silver.webp" },
-  { id: "full-house", name: "Full house", how: "Won a match at a full table of six.", hint: "Invite everybody, then beat them.", art: "assets/ui/trophy.webp", tint: 70 },
-  { id: "slow-and-steady", name: "Slow and steady", how: "Won a race with Snail.", hint: "The fast ones never see it coming.", racer: "inchworm" },
-  { id: "big-family", name: "Big family", how: "Won races with ten different racers.", hint: "Don't play favorites.", art: "assets/cards/back.webp" },
-  { id: "out-of-time", name: "Out of time", how: "Won a race that had to be called because nobody could finish it.", hint: "Outlast the referee.", racer: "stickler" },
-  { id: "tombstone", name: "Rest in pieces", how: "Got knocked out of a race.", hint: "Something on the track bites.", art: "assets/ui/graveyard.webp" },
-  { id: "still-stretching", name: "Still stretching", how: "Was still on the first five spaces when the race ended.", hint: "What's the hurry?", art: "assets/dice/die-1.webp" },
-  { id: "empty-pockets", name: "Empty pockets", how: "Finished a whole match without a single point.", hint: "It takes talent to win this little.", racer: "mouth" },
+  { id: "first-across", name: "First across", how: "Won a race.", hint: "Be quicker than everyone, once." },
+  { id: "clean-sweep", name: "Clean sweep", how: "Won every race in a match.", hint: "Leave nothing for anyone else." },
+  { id: "last-to-first", name: "Last to first", how: "Won a match after sitting alone in last place at the halfway mark.", hint: "Start badly. Then don't." },
+  { id: "photo-finish", name: "Photo finish", how: "Won a match by a single point.", hint: "Win, but only just." },
+  { id: "two-heads", name: "Two heads, one crown", how: "Shared the win with somebody on the same score.", hint: "Learn to share." },
+  { id: "full-house", name: "Full house", how: "Won a match at a full table of six.", hint: "Invite everybody, then beat them." },
+  { id: "slow-and-steady", name: "Slow and steady", how: "Won a race with Snail.", hint: "The fast ones never see it coming." },
+  { id: "big-family", name: "Big family", how: "Won races with ten different racers.", hint: "Don't play favorites." },
+  { id: "out-of-time", name: "Out of time", how: "Won a race that had to be called because nobody could finish it.", hint: "Outlast the referee." },
+  { id: "tombstone", name: "Rest in pieces", how: "Got knocked out of a race.", hint: "Something on the track bites." },
+  { id: "still-stretching", name: "Still stretching", how: "Was still on the first five spaces when the race ended.", hint: "What's the hurry?" },
+  { id: "empty-pockets", name: "Empty pockets", how: "Finished a whole match without a single point.", hint: "It takes talent to win this little." },
+  { id: "beast-bait", name: "Beast bait", how: "Got caught by the Beast.", hint: "You smell delicious.", art: "assets/chips/bonus.webp" },
+  { id: "down-the-hatch", name: "Down the hatch", how: "Fell through a trapdoor.", hint: "Mind the floor on Wildcard Way.", art: "assets/cards/wildcard-back.webp" },
+  { id: "bridesmaid", name: "Always the bridesmaid", how: "Finished second three races in a row.", hint: "So close. So close. So close.", art: "assets/chips/silver.webp" },
+  { id: "on-a-roll", name: "On a roll", how: "Won three matches in a row.", hint: "Win. Then do it again. Then again.", art: "assets/dice/die-3.webp" },
+  { id: "globe-trotter", name: "Globe-trotter", how: "Won a race on all four tracks.", hint: "See the world. Win there.", art: "assets/ui/icon.webp" },
+  { id: "home-crowd", name: "Home crowd", how: "Won a match against friends.", hint: "Beat somebody who can complain about it.", art: "assets/ui/trophy.webp" },
+  { id: "old-boots", name: "Old boots", how: "Ran 100 races.", hint: "Keep going. Keep going. Keep going.", art: "assets/chips/gold.webp" },
+  { id: "whole-family", name: "Whole family", how: "Won a race with all 36 Roll & Troll racers.", hint: "Fill the first wall.", art: "assets/logo-square-192.webp" },
+  { id: "second-cousins", name: "Second cousins", how: "Won a race with all 36 Second Spin racers.", hint: "Fill the other wall.", art: "assets/logo-second-spin-square-192.webp" },
+  { id: "full-troll", name: "Full Troll", how: "Won a race with all 72 racers.", hint: "Leave no frame empty.", art: "assets/logo-full-troll-square-192.webp" },
 ];
 
-const blank = () => ({ v: 1, since: 0, races: 0, runs: {}, wins: {}, played: 0, won: 0, streak: 0, best: 0, places: {}, comeback: null, found: {}, fresh: [], seen: [] });
+const blank = () => ({ v: 1, since: 0, races: 0, runs: {}, wins: {}, played: 0, won: 0, streak: 0, best: 0, places: {}, comeback: null, seconds: 0, tracks: [], found: {}, fresh: [], seen: [] });
 
 export function record() {
   try {
@@ -39,8 +49,9 @@ const keep = (data) => { try { localStorage.setItem(KEY, JSON.stringify(data)); 
 const sum = (counts) => Object.values(counts).reduce((total, count) => total + count, 0);
 
 /** Take in every finished race of this match that was not counted yet, and the match itself once it is over.
+ * `cast` tells which set each racer belongs to.
  * Safe to call again with the same view: a reload, a resumed match or a second screen of results adds nothing. */
-export function countMatch(view) {
+export function countMatch(view, cast = {}) {
   if (!view?.id || !view.history?.length) return;
   const data = record(), me = view.you ?? 0;
   let match = data.seen.find((entry) => entry.id === view.id);
@@ -49,6 +60,8 @@ export function countMatch(view) {
   if (match.races >= view.history.length && (match.done || !over)) return;
   data.since ||= Date.now();
   const find = (id) => { if (!data.found[id]) { data.found[id] = Date.now(); data.fresh.push(id); } };
+
+  const all = (set) => { const ids = Object.keys(cast).filter((id) => cast[id].set === set); return ids.length > 0 && ids.every((id) => data.wins[id]); };
 
   for (const race of view.history.slice(match.races)) {
     const mine = race.results.filter((row) => row.player === me);
@@ -62,10 +75,20 @@ export function countMatch(view) {
         if (row.card === "inchworm") find("slow-and-steady");
         if (race.called) find("out-of-time");
         if (Object.keys(data.wins).length >= 10) find("big-family");
+        if (!data.tracks.includes(race.title)) data.tracks.push(race.title);
+        if (data.tracks.length >= 4) find("globe-trotter");
+        if (all("base")) find("whole-family");
+        if (all("second")) find("second-cousins");
+        if (all("base") && all("second")) find("full-troll");
       }
       if (row.out && !row.place) find("tombstone");
+      if (row.fate === "beast") find("beast-bait");
+      if (row.fate === "trapdoor") find("down-the-hatch");
       if (!row.out && !row.place && row.pos != null && row.pos <= 5) find("still-stretching");
     }
+    data.seconds = mine.some((row) => row.place === 2) ? data.seconds + 1 : 0;
+    if (data.seconds >= 3) find("bridesmaid");
+    if (data.races >= 100) find("old-boots");
   }
   match.races = Math.max(match.races, view.history.length);
 
@@ -79,12 +102,14 @@ export function countMatch(view) {
     data.streak = won ? data.streak + 1 : 0;
     data.best = Math.max(data.best, data.streak);
     if (score[me] === 0) find("empty-pockets");
+    if (data.streak >= 3) find("on-a-roll");
     if (won) {
       data.won += 1;
       const next = Math.max(...others);
       if (next === score[me]) find("two-heads");
       if (score[me] - next === 1) find("photo-finish");
       if (view.players.length === 6) find("full-house");
+      if (view.players.filter((player) => player.human).length > 1) find("home-crowd");
       if (view.history.length > 1 && view.history.every((race) => race.results.some((row) => row.player === me && row.place === 1))) find("clean-sweep");
       // The scores after each race: how far behind the leader was this player, and were they last at half time?
       const running = Object.fromEntries(view.players.map((player) => [player.id, 0]));
@@ -110,8 +135,7 @@ export function trophiesButton() {
   return `<button class="chip-button trophies-button" data-action="trophies">${CUP}<span>Trophies</span>${fresh ? `<b class="fresh">${fresh}<span class="spoken"> new</span></b>` : ""}</button>`;
 }
 
-const picture = (trophy) => (trophy.racer ? `<span class="medal">${portrait(trophy.racer, { face: true })}</span>`
-  : `<img src="${trophy.art}" alt=""${trophy.tint ? ` style="--tint:${trophy.tint}deg"` : ""} />`);
+const picture = (trophy) => `<img src="${trophy.art ?? `assets/trophies/${trophy.id}.webp`}" alt="" loading="lazy" />`;
 const plural = (count, one, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
 const top = (counts, tie = {}) => Object.keys(counts).sort((a, b) => counts[b] - counts[a] || (tie[b] ?? 0) - (tie[a] ?? 0))[0];
 const ordinal = (place) => `${place}${["st", "nd", "rd"][place - 1] ?? "th"}`;

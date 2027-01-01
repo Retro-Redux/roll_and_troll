@@ -23,14 +23,17 @@ async function menu(page, url, data) {
 async function counting(page) {
   const result = await page.evaluate(async (key) => {
     const { countMatch, record } = await import(new URL("./trophies.js", document.baseURI).href);
+    const CAST = { hare: { set: "base" }, leaptoad: { set: "base" }, icarus: { set: "second" }, hotel: { set: "second" } };
+    const on = (title, results) => Object.assign([...results], { title });
     const row = (player, card, place, points, more = {}) => ({ player, card, place, points, out: false, pos: 20, ...more });
-    const match = (id, races, status = "finished", you = 0) => {
+    const match = (id, races, status = "finished", you = 0, friends = false) => {
       const ids = [...new Set(races.flat().map((entry) => entry.player))];
-      return { id, you, status, history: races.map((results, index) => ({ race: index + 1, results, called: results.called ?? false })),
-        players: ids.map((player) => ({ id: player, score: races.flat().filter((entry) => entry.player === player).reduce((total, entry) => total + entry.points, 0) })) };
+      return { id, you, status, history: races.map((results, index) => ({ race: index + 1, title: results.title ?? "Sunny Sprint", results, called: results.called ?? false })),
+        players: ids.map((player) => ({ id: player, human: player === 0 || Boolean(friends), score: races.flat().filter((entry) => entry.player === player).reduce((total, entry) => total + entry.points, 0) })) };
     };
-    const run = (...views) => { localStorage.removeItem(key); for (const view of views) countMatch(view); const data = record(); return { ...data, found: Object.keys(data.found).sort() }; };
+    const run = (...views) => { localStorage.removeItem(key); for (const view of views) countMatch(view, CAST); const data = record(); return { ...data, found: Object.keys(data.found).sort() }; };
     const lose = [row(0, "hare", 2, 1), row(1, "egg", 1, 3)], win = [row(0, "hare", 1, 3), row(1, "egg", 2, 1)];
+    const beat = (card) => [row(0, card, 1, 3), row(1, "egg", null, 0)];
     const comeback = match("a", [[row(0, "hare", null, 0), row(1, "egg", 1, 3), row(2, "twin", 2, 1)], [row(0, "hare", null, 0), row(1, "egg", 2, 1), row(2, "twin", 1, 3)],
       [row(0, "hare", 1, 5), row(1, "egg", null, 0), row(2, "twin", null, 0)], [row(0, "leaptoad", 1, 5), row(1, "egg", 2, 2), row(2, "twin", null, 0)]]);
     const called = [row(0, "inchworm", 1, 3), row(1, "egg", null, 0)]; called.called = true;
@@ -46,6 +49,15 @@ async function counting(page) {
       broke: run(match("b", [[row(0, "hare", null, 0, { pos: 4 }), row(1, "egg", 1, 3)], [row(0, "twin", null, 0, { out: true, pos: 3 }), row(1, "egg", 1, 3)]])),
       six: run(match("6", [[row(0, "hare", 1, 5), ...[1, 2, 3, 4, 5].map((player) => row(player, "egg", null, 0))]])),
       family: run(match("f", [Array.from({ length: 10 }, (_, index) => row(0, `racer${index}`, 1, 1)).concat(row(1, "egg", null, 0))])),
+      three: run(match("3t", ["Sunny Sprint", "Tangle Trail", "Wildcard Way", "Sunny Sprint"].map((title) => on(title, win)))),
+      world: run(match("w", ["Sunny Sprint", "Tangle Trail", "Wildcard Way", "Portal Parade"].map((title) => on(title, win)))),
+      fates: run(match("z", [[row(0, "hare", null, 1, { out: true, fate: "beast" }), row(1, "egg", 1, 3)], [row(0, "twin", null, 0, { out: true, fate: "trapdoor" }), row(1, "egg", 1, 3)]])),
+      second: run(match("y", [lose, lose]), match("x", [lose])), notSecond: run(match("y", [lose, lose]), match("x", [win, lose])),
+      crowd: run(match("h", [win], "finished", 0, true)),
+      roll: run(...["1", "2", "3"].map((id) => match(id, [win]))),
+      base: run(match("k", [win, beat("leaptoad")])), cousins: run(match("l", [beat("icarus"), beat("hotel")])),
+      everyone: run(match("n", [win, beat("leaptoad"), beat("icarus"), beat("hotel")])),
+      boots: run(...Array.from({ length: 25 }, (_, index) => match(`b${index}`, [lose, lose, lose, lose]))),
       streak: run(match("1", [win]), match("2", [win]), match("3", [[row(0, "hare", 2, 1), row(1, "egg", 1, 3)]]), match("4", [win])),
     };
   }, KEY);
@@ -61,6 +73,15 @@ async function counting(page) {
   assert.deepEqual(result.broke.found, ["empty-pockets", "still-stretching", "tombstone"]);
   assert.ok(result.six.found.includes("full-house"));
   assert.ok(result.family.found.includes("big-family"));
+  const has = (data, id) => data.found.includes(id);
+  assert.ok(has(result.world, "globe-trotter") && !has(result.three, "globe-trotter"));
+  assert.ok(has(result.fates, "beast-bait") && has(result.fates, "down-the-hatch")); assert.ok(!has(result.broke, "beast-bait") && !has(result.broke, "down-the-hatch"));
+  assert.ok(has(result.second, "bridesmaid") && !has(result.notSecond, "bridesmaid"));
+  assert.ok(has(result.crowd, "home-crowd") && !has(result.sweep, "home-crowd"));
+  assert.ok(has(result.roll, "on-a-roll") && !has(result.streak, "on-a-roll"));
+  const family = (data) => data.found.filter((id) => ["whole-family", "second-cousins", "full-troll"].includes(id)).sort();
+  assert.deepEqual([result.sweep, result.base, result.cousins, result.everyone].map(family), [[], ["whole-family"], ["second-cousins"], ["full-troll", "second-cousins", "whole-family"]]);
+  assert.ok(has(result.boots, "old-boots") && !has(result.second, "old-boots"));
   assert.deepEqual([result.streak.best, result.streak.streak, result.streak.won], [2, 1, 3]);
 }
 
@@ -117,7 +138,9 @@ async function page_(page, url, screen) {
   assert.equal(await page.locator(".trophies-button .fresh").count(), 0);
   await page.click('[data-action="trophies"]');
   assert.deepEqual(await fits(`${screen.name}, empty`), []);
-  assert.equal(await page.locator(".odd-grid .dark").count(), 12);
+  assert.equal(await page.locator(".odd-grid .dark").count(), 22);
+  assert.deepEqual(await page.evaluate(async () => { const { TROPHIES } = await import(new URL("./trophies.js", document.baseURI).href);
+    const missing = []; for (const trophy of TROPHIES) { const image = new Image(); image.src = trophy.art ?? `assets/trophies/${trophy.id}.webp`; await image.decode().catch(() => missing.push(trophy.id)); } return missing; }), [], "every trophy has its picture");
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/empty-${screen.name}.png` });
   // A well-filled record.
   await menu(page, url, SAMPLE);
@@ -132,6 +155,10 @@ async function page_(page, url, screen) {
   await page.click('[data-trophy="photo-finish"]');
   assert.match(await page.locator(".odd-note").textContent(), /single point.*Found/);
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/shelf-${screen.name}.png` });
+  await page.click('[data-trophy="full-troll"]');   // the last one: the box scrolls to it
+  assert.match(await page.locator(".odd-note").textContent(), /no frame empty/);
+  assert.ok(await page.evaluate(() => { const note = document.querySelector(".odd-note").getBoundingClientRect(), pages = document.querySelector(".trophies-pages").getBoundingClientRect(); return note.height > 0 && note.bottom <= pages.bottom + 1; }), "the note is in sight");
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/last-${screen.name}.png` });
   await page.click('[data-trophy="clean-sweep"]');
   const hint = await page.locator(".odd-note").textContent();
   assert.ok(hint.startsWith("Still hidden") && !hint.includes("Clean sweep"), "a missing trophy gives a hint, not its name");
@@ -174,7 +201,7 @@ async function page_(page, url, screen) {
   assert.equal(await page.locator(".trophies-button .fresh").count(), 0, "the new mark clears once the page was opened");
 }
 
-/** The card arrives face down and turns over; the words wait for it. With reduced motion it is simply there. */
+/** The card arrives face down and turns over while the words fade in beside it. With reduced motion it is simply there. */
 async function flip(browser, url) {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   await menu(page, url, SAMPLE);
@@ -184,8 +211,9 @@ async function flip(browser, url) {
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/flip-${time}.png` });
     return page.evaluate(() => ({ front: new DOMMatrix(getComputedStyle(document.querySelector(".card-flip")).transform).m11 > 0, told: Number(getComputedStyle(document.querySelector(".racer-record .inspect-text")).opacity) })); };
   await page.click("[data-framed=hare]");
-  assert.deepEqual(await at(300), { front: false, told: 0 });
-  await at(560);
+  const early = await at(300);
+  assert.ok(!early.front && early.told > 0.3, "the words fade in while the card is still face down");
+  assert.equal((await at(560)).told, 1, "the words are readable by the time the racer shows");
   assert.deepEqual(await at(1100), { front: true, told: 1 });
   await page.close();
 }

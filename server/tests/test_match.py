@@ -232,6 +232,7 @@ def test_the_loose_beast_shows_its_roll_and_move_before_its_knock_outs(seed: int
     caught = {(frame["racer"]) for frame in frames if frame.get("by") == "beast"}
     if caught:
         assert any(row["outBy"] == {"kind": "wildcard"} for race in match.history for row in race["results"] if row["out"])
+        assert any(row["fate"] == "beast" and row["out"] for race in match.history for row in race["results"])
 
 
 def test_watching_the_beast_does_not_change_how_a_match_plays_out(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -369,6 +370,7 @@ def test_trapdoor_sends_its_racer_on_to_the_next_race(monkeypatch: pytest.Monkey
         first, second, third, fourth = match.history
         sent = [row for row in first["results"] if row["returns"]]
         assert len(sent) == 1 and sent[0]["out"] and sent[0]["outBy"] == {"kind": "wildcard"}
+        assert sent[0]["fate"] == "trapdoor"
         # It runs in the next race for the same player, beside the racer that player picked, and only once.
         again = [row for row in second["results"] if row["card"] == sent[0]["card"]]
         assert len(again) == 1 and again[0]["player"] == sent[0]["player"]

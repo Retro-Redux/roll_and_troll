@@ -789,7 +789,7 @@ function drawFinal(view, instant) {
 /** The end of the match: the menu rainbow sweeps up over the race, then opens onto the standings. */
 function renderFinal(view) {
   roomMatchOver();
-  countMatch(view);
+  countMatch(view, state.cast);
   if (document.querySelector(".rainbow-wipe")) return;
   const fresh = state.screen !== "final";
   if (fresh) state.declared = false;
@@ -1472,7 +1472,7 @@ function vacantNote(race, rows) {
 function showPodium(view) {
   const race = view.history.at(-1);
   if (!race || document.querySelector(".podium")) return;
-  countMatch(view);
+  countMatch(view, state.cast);
   // Places come from the race results. Who is out and where everyone stopped come with them too,
   // so a reload shows the same screen; the live pieces are only a fallback for older saves.
   const rows = race.results.map((result) => {

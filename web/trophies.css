@@ -42,13 +42,14 @@
 .finishes u[hidden] { display: none; }
 .finishes > div:nth-of-type(1) u { background: var(--yellow); }
 .finishes div > b { text-align: right; }
-.odd-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; }
-.trophies .odd-grid button { position: relative; display: grid; aspect-ratio: 1; min-height: 44px; padding: 5px; place-items: center; border: 3px solid transparent; border-radius: 14px; background: none; }
+/* A box of trophies that scrolls; the half row at the bottom shows that there is more. */
+.odd { min-width: 0; }
+.odd-grid { display: grid; grid-template-columns: repeat(6, 1fr); grid-auto-rows: 5rem; gap: 4px; max-height: 13.4rem; padding-right: 4px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--yellow) #1b1135; }
+.trophies .odd-grid button { position: relative; display: grid; min-height: 44px; padding: 5px; place-items: center; border: 3px solid transparent; border-radius: 14px; background: none; }
 .odd-grid button > * { min-width: 0; min-height: 0; }
-.odd-grid button img { position: absolute; inset: 5px; width: calc(100% - 10px); height: calc(100% - 10px); object-fit: contain; filter: hue-rotate(var(--tint, 0deg)); }
-.odd-grid .medal { width: 92%; height: 92%; border-width: 4px; }
+.odd-grid button img { position: absolute; inset: 5px; width: calc(100% - 10px); height: calc(100% - 10px); object-fit: contain; }
 .trophies .odd-grid button.dark { filter: none; }
-.odd-grid .dark img, .odd-grid .dark .medal { filter: brightness(0) opacity(.55); }
+.odd-grid .dark img { filter: brightness(0) opacity(.55); }
 .trophies .odd-grid button[aria-pressed="true"] { border-color: var(--yellow); background: #4a2b8f; }
 .odd-grid .new::after { content: ""; position: absolute; top: 2px; right: 2px; width: 14px; height: 14px; border: 2px solid var(--ink); border-radius: 50%; background: var(--pink); }
 .odd-note { display: grid; min-height: 3.1em; margin-top: 6px; align-content: start; font-size: .95rem; line-height: 1.35; }
@@ -81,13 +82,18 @@
 .card-flip { position: relative; transform-style: preserve-3d; animation: card-turn 1.1s cubic-bezier(.3, 1.2, .5, 1) both; }
 .card-flip > * { backface-visibility: hidden; -webkit-backface-visibility: hidden; }
 .card-flip-back { position: absolute; inset: 0; border-radius: 5% / 3.6%; background: url("assets/cards/back.webp") center / cover; transform: rotateY(180deg); }
-.racer-record .inspect-text { animation: card-told .35s .6s both; }
+.racer-record .inspect-text { animation: card-told .45s both; }   /* there before the racer shows */
 @keyframes card-turn { from { transform: rotateY(180deg) scale(.8); } 40% { transform: rotateY(180deg) scale(1); } to { transform: none; } }
 @keyframes card-told { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .card-flip, .racer-record .inspect-text { animation: none; } }
 .racer-record .tallies { grid-template-columns: repeat(3, 1fr); margin: 0 0 14px; }
 .racer-record .tallies > * { padding: 6px 10px 8px; }
 
+/* Where the page itself scrolls, the trophies all lie open and the note follows along at the bottom. */
+@media (max-width: 700px), (max-height: 820px) {
+  .odd-grid { max-height: none; padding: 0; overflow: visible; }
+  .odd-note { position: sticky; z-index: 2; bottom: -20px; margin: 6px -14px -12px; padding: 8px 14px 10px; border-top: 3px solid var(--cream); border-radius: 0 0 13px 13px; background: #2b1a55; }
+}
 @media (max-width: 700px) {
   .trophies-top { padding: 14px 14px 0; }
   .trophies-tabs { padding: 10px 14px 0; }
@@ -100,8 +106,9 @@
   .prize small { font-size: .78rem; }
   .tallies { grid-template-columns: 1fr 1fr; gap: 8px; }
   .trophies-low { grid-template-columns: minmax(0, 1fr); }
-  .odd-grid { grid-template-columns: repeat(4, 1fr); }
-  .odd-note { min-height: 5.6em; }
+  .odd-grid { grid-template-columns: repeat(4, 1fr); grid-auto-rows: auto; }
+  .trophies .odd-grid button { aspect-ratio: 1; }
+  .odd-note { min-height: 6.6em; }
   .wall-top { display: grid; gap: 10px; }
   .wall ul { grid-template-columns: repeat(4, 1fr); }
   .wall-clue { min-height: 5.4em; }
