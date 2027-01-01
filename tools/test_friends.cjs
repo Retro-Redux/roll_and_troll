@@ -13,7 +13,8 @@ const pages = [];
 async function open(browser, viewport) {
   const context = await browser.newContext({ viewport, deviceScaleFactor: shots ? 2 : 1 });
   await context.addInitScript((port) => {
-    for (const [key, value] of [["sound", "off"], ["music", "off"], ["draft", "off"], ["speed", "fast"], ["racers", "base"], ["tracks", "base"]]) localStorage.setItem(`rollandtroll-${key}`, value);
+    // The shortest race limit here: now and then a race runs to its limit, and 40 rounds take longer than this check has.
+    for (const [key, value] of [["sound", "off"], ["music", "off"], ["draft", "off"], ["speed", "fast"], ["racers", "base"], ["tracks", "base"], ["rounds", "20"]]) localStorage.setItem(`rollandtroll-${key}`, value);
     localStorage.setItem("rollandtroll-test-play-for", "4000");
     localStorage.setItem("rollandtroll-test-pause", "5000");
     localStorage.setItem("rollandtroll-test-no-standby", "1");   // the guest host has its own check, tools/test_guest_host.cjs
