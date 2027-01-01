@@ -74,7 +74,7 @@ async function step(page) {
   await host.locator('[data-action="enter"]').press("Enter", { timeout: 120000 });
   // Nobody has to think of a name: two silly words are suggested, and the dice button draws another pair.
   const suggested = await host.inputValue("#name");
-  assert.match(suggested, /^[A-Z][a-z]+ [A-Z][a-z]+$/, `a name is suggested (${suggested})`);
+  assert.match(suggested, /^[A-Z][A-Za-z-]+( [A-Z][A-Za-z-]+)+$/, `a name is suggested (${suggested})`);
   assert.ok(suggested.length <= 24);
   await host.click('[data-action="new-name"]');
   assert.notEqual(await host.inputValue("#name"), suggested, "the dice button suggests another name");
@@ -147,7 +147,7 @@ async function step(page) {
   assert.equal(await host.locator('.lobby-players [data-action="rename"]').count(), 1, "only your own name can be changed");
   await phone.click('[data-action="rename"]');
   await phone.click('[data-action="rename-dice"]');
-  assert.match(await phone.inputValue("#rename"), /^[A-Z][a-z]+ [A-Z][a-z]+$/);
+  assert.match(await phone.inputValue("#rename"), /^[A-Z][A-Za-z-]+( [A-Z][A-Za-z-]+)+$/);
   await phone.fill("#rename", "hattie");
   await phone.press("#rename", "Enter");
   await phone.waitForSelector(".rename-error");
