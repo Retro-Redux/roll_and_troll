@@ -140,4 +140,4 @@ html.larger-text { font-size: 120%; }
   .larger-text .final .breakdown tbody th { grid-column: 1 / -1; grid-row: 1; padding-right: 2.6em; }
 }
 /* The main menu still fits a laptop's window. */
-@media (min-width: 761px) { .larger-text .main-menu { padding-block: 18px; gap: 20px; } .larger-text .main-menu .menu-panel { gap: 12px; } }
+@media (min-width: 761px) { .larger-text .main-menu { padding-block: 18px; gap: 20px; } .larger-text .main-menu .menu-panel { gap: 12px; } .larger-text .main-menu .menu-logo img { width: min(530px, 86vw); } }
