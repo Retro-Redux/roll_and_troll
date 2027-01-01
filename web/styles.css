@@ -1179,3 +1179,6 @@ body:has(#notice-layer .notice) .chat-home { z-index: 185; }
 .final .menu-panel .rematch-in .menu-row { align-items: center; }
 .final .menu-panel .rematch-in .menu-row > .status { min-width: 0; white-space: normal; }
 .final .menu-panel .rematch-in .menu-row > .status + .chip-button { flex: 0 0 auto; }
+
+/* A power's name grows for a moment when it fires: room on both sides, so its own box does not cut off the letters. */
+.onstage-power { margin-inline: -1em; padding-inline: 1em; }
