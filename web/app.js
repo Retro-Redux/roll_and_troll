@@ -1814,6 +1814,9 @@ async function drawQr() {
   if (box && room.role && inviteLink() === state.qr.link) box.innerHTML = state.qr.svg;
 }
 
+/** A web address that only breaks after a slash, never inside a word. */
+const addressHtml = (address) => `<b class="address">${address.match(/[^/]+\/?/g).map((part) => `<span>${esc(part)}</span>`).join("<wbr>")}</b>`;
+
 function renderLobby() {
   state.screen = "lobby";
   const hosting = room.role === "host";
@@ -1855,7 +1858,7 @@ function renderLobby() {
     <section class="menu-panel">
       <div class="lobby-cols"><div class="lobby-col">
       <div class="lobby-invite"><div class="lobby-qr" id="qr" role="img" aria-label="QR code with the invite link">${state.qr?.link === inviteLink() ? state.qr.svg : ""}</div>
-        <div class="lobby-invite-words"><p class="lobby-how">Friends scan this, or open <b>${esc(address)}</b> on their own phone, tablet or computer, choose <b>Join with a code</b> and type <b>${esc(room.code)}</b>.</p>
+        <div class="lobby-invite-words"><p class="lobby-how">Friends scan this, or open ${addressHtml(address)} on their own phone, tablet or computer, choose <b>Join with a code</b> and type <b>${esc(room.code)}</b>.</p>
         <div class="menu-row"><button class="chip-button" data-action="copy-link">Copy invite link</button>${navigator.share ? `<button class="chip-button" data-action="share-link">Share…</button>` : ""}</div></div></div>
       <h2 class="lobby-head">Players <small>${people.length + cpus} of ${MAX_PLAYERS}</small></h2>
       <ol class="lobby-players">${people.map((player, seat) => `<li class="${arrivedNow(player, seat) ? "joined" : ""}">${face(player, seat)}${nameCell(player, seat)}<small>${[seat === room.you ? "you" : "", player.host ? "host" : ""].filter(Boolean).join(", ")}</small>${seat === room.you && !edit ? `<button class="chip-button remove-button" data-action="face-pick">${player.face ? "Change face" : "Pick a face"}</button>` : ""}${hosting && seat ? `<button class="chip-button remove-button" data-action="remove-ask" data-seat="${seat}" aria-label="Remove ${esc(player.name)}">Remove</button>` : ""}</li>`).join("")}
@@ -1867,7 +1870,7 @@ function renderLobby() {
         <div class="friends-row idle-row"><span>Time to answer<small class="field-note"> After that the game asks "Still there?" and then plays for that player until they are back.</small></span>
           <div class="stepper"><button data-action="idle-limit" aria-label="Time to answer: ${idleWords(idleChoice())}. Change">${idleWords(idleChoice())}</button></div></div>
         <button class="big-button" data-action="start"${friends ? "" : " disabled"}>Start the game</button>
-        <p class="field-note lobby-warning">${friends ? "" : "The game can start once a friend has joined. To play against the computer alone, use Play on the main menu. "}The game runs on this device. Keep this page open and the screen on: if you close it, the game ends for everyone.</p>`
+        <p class="field-note lobby-warning">${friends ? "" : "The game can start once a friend has joined. To play against the computer alone, use Play on the main menu. "}The game runs on this device, so keep this page open and the screen on. If you drop out during a game, another player's device takes over. If none is ready, the game is saved here and waits for you.</p>`
       : `<p class="lobby-how">${esc(setNames[choices.racers])} racers on ${esc(trackNames[choices.tracks])}. ${choices.draft ? "You draft your racers." : "Racers are dealt."} A race is called after ${Number(choices.rounds) || state.rounds} rounds. Time to answer: ${esc(idleWords(choices.idle)).toLowerCase()}.</p>
         <p class="status waiting">Waiting for ${esc(people[0]?.name ?? "the host")} to start the game…</p>`}
       </div></div>
