@@ -282,7 +282,16 @@ function rename(seat, wanted) {
   if (room.phase !== "lobby") return "Names can be changed in the lobby, before the game starts.";
   if (!name) return "A name needs at least one letter.";
   if (seats.some((each) => each !== seat && !each.kicked && each.name.toLowerCase() === name.toLowerCase())) return `Someone in this game is already called ${name}.`;
+  const old = seat.name, index = seats.indexOf(seat);
   seat.name = name;
+  // What they said before keeps up with the new name, on every screen.
+  const said = room.chat.filter((line) => line.seat === index && line.name === old);
+  if (said.length) {
+    said.forEach((line) => { line.name = name; });
+    seats.forEach((each, at) => { if (at !== self && !each.kicked) send(each.conn, { t: "chats", lines: room.chat }); });
+    chatListener(null);
+    dirty = true;
+  }
   return "";
 }
 /** Change this device's own name in the lobby. Resolves with { ok } or { ok: false, error }. */

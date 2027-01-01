@@ -1814,7 +1814,7 @@ function renderLobby() {
       </div></div>
       ${state.error ? `<p class="error" role="alert">${esc(state.error)}</p>` : ""}
       <div class="menu-row"><button class="chip-button" data-action="help">How to play</button><button class="chip-button" data-action="menu">${hosting ? "Close the room" : "Leave"}</button></div>
-    </section></main>`;
+    </section><div class="chat-home lobby-chat" id="chat-home"></div></main>`;
   state.redrawing = false;
   drawQr();
   const typing = document.getElementById("rename");

@@ -1141,3 +1141,27 @@ body:has(#notice-layer .notice) .chat-home { z-index: 185; }
 .lobby-players li:has(.name-button) { flex-wrap: wrap; }
 .lobby-players li:has(.name-button) strong { min-width: min-content; overflow-wrap: normal; }
 .name-button { overflow-wrap: normal; }
+
+/* --- chat in the lobby: on the page itself, so it never covers a setting. Beside the window when the screen has
+   the room, under it otherwise. Phones keep the sliding panel (chat.js). --- */
+.lobby-chat { width: min(560px, 100%); }
+@media (min-width: 761px) { .lobby.hosting .lobby-chat { width: min(940px, 100%); } }
+.lobby-chat .chatpanel { height: 260px; }
+@media (min-width: 1000px) {
+  .lobby:not(.hosting):has(.lobby-chat .chatpanel) { grid-template-columns: min(560px, 100% - 368px) 340px; }
+}
+@media (min-width: 1380px) {
+  .lobby.hosting:has(.lobby-chat .chatpanel) { grid-template-columns: min(940px, 100% - 368px) 340px; }
+}
+@media (min-width: 1000px) {
+  .lobby:not(.hosting):has(.lobby-chat .chatpanel) > .menu-title { grid-column: 1 / -1; }
+  .lobby:not(.hosting):has(.lobby-chat .chatpanel) > .menu-panel { width: 100%; }
+  .lobby:not(.hosting) > .lobby-chat:not(:empty) { width: 100%; align-self: stretch; min-height: 320px; }
+  .lobby:not(.hosting) > .lobby-chat .chatpanel { position: absolute; inset: 0; height: auto; }
+}
+@media (min-width: 1380px) {
+  .lobby.hosting:has(.lobby-chat .chatpanel) > .menu-title { grid-column: 1 / -1; }
+  .lobby.hosting:has(.lobby-chat .chatpanel) > .menu-panel { width: 100%; }
+  .lobby.hosting > .lobby-chat:not(:empty) { width: 100%; align-self: stretch; min-height: 320px; }
+  .lobby.hosting > .lobby-chat .chatpanel { position: absolute; inset: 0; height: auto; }
+}
