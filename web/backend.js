@@ -1,5 +1,7 @@
 // Talks to the game engine. With the Python server running (`make run`) requests go to it;
 // on a static host such as GitHub Pages the same engine runs inside the page instead.
+import { BUILD } from "./build.js";
+
 let mode;
 let worker;
 let nextId = 1;
@@ -39,7 +41,7 @@ function viaWorker(path, options) {
 }
 
 async function detect() {
-  if (location.hostname.endsWith(".github.io")) return "local";
+  if (BUILD !== "dev") return "local";   // a built site has no server to ask
   try {
     const response = await fetch("api/cast");
     if (response.ok && (response.headers.get("content-type") ?? "").includes("json")) return "server";
