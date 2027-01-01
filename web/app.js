@@ -7,7 +7,7 @@ import { api } from "./backend.js";
 import { banner, cameo, clearOver, clearStage, duel, duelWinner, flashPower, mountStage, onStage, showBeast, showGrid, showRacer, stageHtml, stagePaused, stageRoll, stageTap } from "./stage.js";
 import { creditsHtml } from "./help.js";
 import { chatSync, initChat } from "./chat.js";
-import { manualHtml, wireManual } from "./manual.js";
+import { DRAFT_PICKS, HAND_SIZE, manualHtml, wireManual } from "./manual.js";
 import { passOn, roomBetweenRaces, setIdle, addMinute, answerClaim, autoPlay, cleanCode, CODE_LENGTH, forgetRoom, forgetSeat, friendNames, hostRoom, inStep, joinRoom, leaveRoom, MAX_PLAYERS, playFor, rejoinNow, removePlayer, reportShown, resumeRoom, room, roomChanged, roomMatchOver, roomPlaying, roomToLobby, savedRoom, savedSeat, shareSettings, voteRematch } from "./room.js";
 
 const app = document.getElementById("app");
@@ -19,7 +19,16 @@ const store = {
   set: (key, value) => { try { localStorage.setItem(key, value); } catch { /* private browsing */ } },
 };
 // How many rounds a race may run before it is called. The server accepts 10 to 100.
-const ROUND_CHOICES = [20, 30, 40, 60, 80];
+// A race takes about 7 rounds, and about 1 in 50 runs past 15. Only the two shortest choices say what happens at the limit.
+const ROUND_CHOICES = [12, 15, 18, 25, 40];
+const ROUND_DEFAULT = 15;
+const ROUND_NOTES = {
+  12: "Cutting it close! Most races take about 7 rounds, but some need more. After 12 we call it, and the furthest along take the open places.",
+  15: "Most races take about 7 rounds, so 15 is plenty. Still going? We call it, and the racers furthest along take the open places.",
+  18: "For racers who stop to smell the flowers. And water them. And give each one a name.",
+  25: "That's three normal races in a trench coat. Did everyone stop for lunch? Are they still chewing?",
+  40: "Forty?! Cancel your plans. Water your plants. Call your mother. Somebody will win this, possibly one of your grandchildren.",
+};
 const state = {
   cast: {},
   view: null,
@@ -31,7 +40,7 @@ const state = {
   log: [],
   name: store.get("rollandtroll-name", ""),
   opponents: Number(store.get("rollandtroll-opponents", "3")),
-  rounds: ROUND_CHOICES.includes(Number(store.get("rollandtroll-rounds", "40"))) ? Number(store.get("rollandtroll-rounds", "40")) : 40,
+  rounds: ROUND_CHOICES.includes(Number(store.get("rollandtroll-rounds", ""))) ? Number(store.get("rollandtroll-rounds", "")) : ROUND_DEFAULT,
   fast: store.get("rollandtroll-speed", "normal") === "fast",
   sound: store.get("rollandtroll-sound", "off") === "on",
   music: store.get("rollandtroll-music", "off") === "on",
@@ -139,8 +148,7 @@ function drawLayer() {
     layer.innerHTML = manualHtml(state.cast, state.wildcards, layerStack.length > 1 ? "Back" : "Close");
     wireManual(layer, state.cast);
   } else {
-    layer.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-label="Credits"><div class="sheet-top">${back}</div>
-      <div class="sheet-body">${creditsHtml()}</div></div>`;
+    layer.innerHTML = creditsHtml(back);
   }
   layer.querySelector(".big-button, .chip-button")?.focus();
 }
@@ -209,9 +217,21 @@ window.addEventListener("keydown", (event) => {
   else if (state.view && state.screen !== "final" && state.screen !== "title") openLayer("pause");
 });
 
+// The three painted logos are fetched and decoded up front, so switching Racers on the menu never shows the name in plain text first.
+const LOGOS = { base: "logo.png", second: "logo-second-spin.png", both: "logo-full-troll.png" };
+const logoImages = Object.values(LOGOS).map((file) => { const image = new Image(); image.src = `assets/${file}`; image.decode?.().catch(() => {}); return image; });
+
+const SOUND_ICONS = {
+  music: `<path d="M9 4.5v10.2a3.2 3.2 0 1 0 2 3V8.6l7-1.6v5.7a3.2 3.2 0 1 0 2 3V3L9 4.5z" fill="currentColor"/>`,
+  sound: `<path d="M3 9.5v5h3.6l5.4 4.6V4.9L6.6 9.5H3z" fill="currentColor"/><path d="M15.5 8.6a4.6 4.6 0 0 1 0 6.8M18 5.8a8.4 8.4 0 0 1 0 12.4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>`,
+};
+/** Each volume is a long, low wedge that fills with the rainbow as it is turned up. */
 function volumeSliders() {
-  const slider = (kind, label) => `<label class="volume"><span>${label}</span><input type="range" min="0" max="100" step="5" value="${volume[kind]}" data-volume="${kind}" aria-label="${label}" /><output>${volume[kind]}</output></label>`;
-  return `<div class="volumes">${slider("music", "Music volume")}${slider("sound", "Effects volume")}</div>`;
+  const slider = (kind, label, short) => {
+    const toggle = `<button class="chip-button sound-toggle" data-action="${kind}" data-icon aria-pressed="${state[kind]}" aria-label="${short}" title="${short} on or off"><svg aria-hidden="true" viewBox="0 0 24 24" width="24" height="24">${SOUND_ICONS[kind]}<path class="off" d="M4 3l16 18" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></button>`;
+    return `<div class="volume">${toggle}<span class="wedge" style="--v:${volume[kind] / 100}"><input type="range" min="0" max="100" step="5" value="${volume[kind]}" data-volume="${kind}" aria-label="${label}" /></span><output>${volume[kind]}</output></div>`;
+  };
+  return `<div class="volumes">${slider("music", "Music volume", "Music")}${slider("sound", "Effects volume", "Sound")}</div>`;
 }
 
 function onVolume(event) {
@@ -220,7 +240,7 @@ function onVolume(event) {
   volume[kind] = Number(event.target.value);
   (kind === "music" ? setMusicVolume : setSoundVolume)(volume[kind] / 100);
   store.set(`rollandtroll-${kind}-volume`, String(volume[kind]));
-  for (const input of document.querySelectorAll(`[data-volume="${kind}"]`)) { input.value = volume[kind]; input.nextElementSibling.textContent = volume[kind]; }
+  for (const input of document.querySelectorAll(`[data-volume="${kind}"]`)) { input.value = volume[kind]; input.parentElement.style.setProperty("--v", volume[kind] / 100); input.parentElement.nextElementSibling.textContent = volume[kind]; }
   // Letting go of the effects slider plays a sample so the level can be judged.
   if (event.type === "change" && kind === "sound") sounds.point();
 }
@@ -228,7 +248,7 @@ document.addEventListener("input", onVolume);
 document.addEventListener("change", onVolume);
 
 function speedButton() {
-  return `<button class="chip-button" data-action="music" aria-pressed="${state.music}">Music: ${state.music ? "on" : "off"}</button><button class="chip-button" data-action="sound" aria-pressed="${state.sound}">Sound: ${state.sound ? "on" : "off"}</button><button class="chip-button" data-action="speed" aria-pressed="${state.fast}">Speed: ${state.fast ? "fast" : "normal"}</button>`;
+  return `<button class="chip-button" data-action="speed" aria-pressed="${state.fast}">Speed: ${state.fast ? "fast" : "normal"}</button>`;
 }
 
 // --- screens -----------------------------------------------------------------
@@ -344,10 +364,9 @@ function renderMenu() {
   state.tracks = pickSet(state.tracks);
   // The title follows the racer choice: the first set, the second set, or both under one roof.
   const setNames = { base: GAME_NAME, second: SECOND_SET_NAME, both: MIX_NAME };
-  const logos = { base: "logo.png", second: "logo-second-spin.png", both: "logo-full-troll.png" };
   // Two halves, so narrow screens can break the line in the middle instead of leaving one word alone.
   const tagline = () => { const words = TAGLINE.split(" "), half = Math.ceil(words.length / 2); return `<span>${esc(words.slice(0, half).join(" "))}</span> <span>${esc(words.slice(half).join(" "))}</span>`; };
-  const heading = `<h1 class="menu-logo"><img src="assets/${logos[state.racers]}" alt="${esc(setNames[state.racers])}" width="1500" height="500" /></h1>`;
+  const heading = `<h1 class="menu-logo"><img src="assets/${LOGOS[state.racers]}" alt="${esc(setNames[state.racers])}" width="1500" height="500" /></h1>`;
   app.innerHTML = `<main class="menu main-menu">
     <header class="menu-title">${heading}<p class="tagline">${tagline()}</p></header>
     <section class="menu-panel">
@@ -359,7 +378,7 @@ function renderMenu() {
       </div>
       <div class="friends-row"><span>Play with friends, each on their own device</span>
         <div class="stepper"><button data-action="host"${state.busy ? " disabled" : ""}>${state.busy === "host" ? "Opening a room…" : "Host a game"}</button><button data-action="join">Join with a code</button></div></div>
-      <div class="menu-row"><button class="chip-button" data-action="help">How to play</button><button class="chip-button" data-action="gallery">Meet the racers</button>${speedButton()}<button class="link-button" data-action="credits">Credits</button></div>${volumeSliders()}
+      <div class="menu-row"><button class="chip-button" data-action="help">How to play</button><button class="chip-button" data-action="gallery">Meet the racers</button>${speedButton()}<button class="chip-button" data-action="credits">Credits</button></div>${volumeSliders()}
       ${state.error ? `<p class="error" role="alert">${esc(state.error)}</p>` : ""}
     </section>
   </main>`;
@@ -382,6 +401,7 @@ function setupFields(people = 1) {
       </div>
       <div class="field"><span>Getting your racers</span>
         <div class="stepper" role="group" aria-label="Getting your racers"><button data-draft="on" aria-pressed="${state.draft}">Draft them</button><button data-draft="off" aria-pressed="${!state.draft}">Quick deal</button></div>
+        <small class="field-note">${state.draft ? `Racers are laid out face up, twice. Each time, everyone takes turns picking ${DRAFT_PICKS}, for a team of ${HAND_SIZE}.` : `Everyone is dealt ${HAND_SIZE} racers at random, and you go straight to the first race.`}</small>
       </div>
       <div class="field"><span>Racers</span>
         <div class="stepper" role="group" aria-label="Racers">${SET_CHOICES.map((set) => `<button data-racers="${set}" aria-pressed="${set === state.racers}">${esc(racerLabels[set])}</button>`).join("")}</div>
@@ -393,7 +413,7 @@ function setupFields(people = 1) {
       </div>
       <div class="field"><span>Longest race, in rounds</span>
         <div class="stepper" role="group" aria-label="Longest race, in rounds">${ROUND_CHOICES.map((count) => `<button data-rounds="${count}" aria-pressed="${count === state.rounds}">${count}</button>`).join("")}</div>
-        <small class="field-note">A race still going after ${state.rounds} rounds is called, and the racers furthest along take the open places. You are warned as it gets close.</small>
+        <small class="field-note">${ROUND_NOTES[state.rounds]}</small>
       </div>`;
 }
 

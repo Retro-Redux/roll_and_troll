@@ -563,10 +563,36 @@ button.tray-die:disabled { cursor: default; opacity: .6; }
 .final .menu-title h1.title-word > span { display: inline-block; white-space: nowrap; }
 
 /* ---------- volume sliders ---------- */
-.volumes { display: flex; flex-wrap: wrap; gap: 8px 22px; justify-content: center; }
-.volume { display: flex; align-items: center; gap: 8px; font-size: .85rem; font-weight: 700; }
-.volume input { width: 130px; height: 24px; accent-color: var(--pink); cursor: pointer; }
+.volumes { display: flex; flex-wrap: wrap; gap: 8px 26px; justify-content: center; }
+.volume { display: flex; align-items: center; gap: 10px; font-size: .9rem; font-weight: 700; }
 .volume output { min-width: 2.2em; text-align: right; font-variant-numeric: tabular-nums; opacity: .75; }
+/* A long, low wedge: thin where it is quiet, tall where it is loud, filled with the rainbow up to the knob. */
+.wedge { --knob: 16px; position: relative; display: block; flex: none; width: 190px; height: 30px; }
+.wedge::before, .wedge::after { content: ""; position: absolute; clip-path: polygon(0 100%, 100% 0, 100% 100%); }
+.wedge::before { inset: 3px 0; background: var(--ink); }
+.wedge::after { inset: 10px 3px 6px 22px; --fill: calc((var(--knob) / 2 - 22px) + (100% + 25px - var(--knob)) * var(--v));
+  background: linear-gradient(90deg, #0000 var(--fill), #e8e2cf var(--fill)), linear-gradient(90deg, var(--pink) 0 18%, var(--orange) 18% 36%, var(--yellow) 36% 54%, var(--green) 54% 70%, var(--blue) 70% 85%, #a45cff 85%); }
+.wedge input { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; margin: 0; background: none; cursor: pointer; -webkit-appearance: none; appearance: none; }
+.wedge input::-webkit-slider-runnable-track { height: 100%; background: none; }
+.wedge input::-moz-range-track { height: 100%; background: none; }
+.wedge input::-webkit-slider-thumb { -webkit-appearance: none; box-sizing: border-box; width: var(--knob); height: 100%; border: 3px solid var(--ink); border-radius: 999px; background: var(--cream); box-shadow: 0 3px 0 var(--ink); }
+.wedge input::-moz-range-thumb { box-sizing: border-box; width: var(--knob); height: 100%; border: 3px solid var(--ink); border-radius: 999px; background: var(--cream); box-shadow: 0 3px 0 var(--ink); }
+.wedge input:focus-visible { outline: 3px solid var(--blue); outline-offset: 3px; border-radius: 8px; }
+.sound-toggle { display: grid; place-items: center; flex: none; width: 44px; min-height: 44px; padding: 0 !important; }
+.sound-toggle .off { display: none; }
+.sound-toggle[aria-pressed="false"] svg { opacity: .55; }
+.sound-toggle[aria-pressed="false"] .off { display: inline; }
+/* The main menu's lower rows: a little bigger than the chips elsewhere. */
+.main-menu .menu-row .chip-button { min-height: 44px; padding: 0 20px; font-size: 1rem; }
+.main-menu .volume { font-size: 1rem; }
+.main-menu .wedge { width: 220px; height: 34px; }
+@media (max-width: 760px) { .main-menu .volumes { flex-direction: column; align-items: stretch; } .main-menu .menu-row .chip-button { padding: 0 16px; } }
+/* On the main menu the lower buttons and the two volume rows run the full width of the panel. */
+.main-menu .menu-row .chip-button { flex: 1 1 0; white-space: nowrap; }
+.main-menu .volumes { flex-wrap: nowrap; gap: 28px; }
+.main-menu .volume { flex: 1 1 0; min-width: 0; }
+.main-menu .volume .wedge { flex: 1 1 0; width: auto; min-width: 60px; }
+@media (max-width: 760px) { .main-menu .menu-row .chip-button { flex: 1 1 40%; } .main-menu .volumes { gap: 8px; } }
 
 /* A surprise card that asks a question: the card stays up, with the racers to choose between as full cards. */
 .wild-choice { position: fixed; inset: 0; z-index: 40; display: grid; place-items: safe center; padding: 16px; overflow: auto; background: #1b1b2fcc; animation: wild-dim .3s ease-out; }
@@ -595,7 +621,7 @@ button, summary, input, .card, .board .space, .board .piece { touch-action: mani
 @media (pointer: coarse) {
   .chip-button { min-height: 44px; padding: 0 16px; }
   .link-button { min-height: 44px; padding: 0 10px; }
-  .volume input[type="range"] { min-height: 44px; }
+  .wedge { height: 44px; }
   .sheet-body a { display: inline-block; padding: 4px 0; }
   /* A card lifts while it is pressed, and does not stay lifted after the finger has gone. */
   button.card:hover:not(:active):not(:focus-visible) { transform: none; }
@@ -929,6 +955,23 @@ button.onstage-art:focus-visible { rotate: 1deg; scale: 1.03; outline: none; }
 .votes { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin: 0; padding: 0; list-style: none; }
 .votes li { padding: 4px 12px; border: 3px solid var(--ink); border-radius: 999px; background: var(--paper); font-weight: 700; }
 .votes li.yes { background: var(--green); } .votes li.no { background: #ffb3c7; }
+
+/* ---------- credits: one page in the manual's colours ---------- */
+.sheet.credits { position: relative; grid-template-rows: none; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 28px; align-items: center; width: min(940px, 100%); padding: 34px 38px; border-color: var(--cream); background: var(--ink); color: var(--cream); box-shadow: 0 10px 0 #0008; overflow-y: auto; font-size: 1.05rem; line-height: 1.4; }
+.credits .manual-heading { font-size: clamp(2.6rem, 6vw, 3.9rem); margin-bottom: .3em; }
+.credits dl { display: grid; gap: 2px; margin: 0; }
+.credits dt { margin-top: 12px; color: var(--yellow); font-family: var(--display); font-size: 1.25em; line-height: 1.15; }
+.credits dd { margin: 0; }
+.credits a { color: #7fd6ff; font-weight: 700; overflow-wrap: anywhere; }
+.credits-close { position: absolute; top: 14px; right: 14px; }
+.credits-side { display: grid; justify-items: center; }
+.credits-painted { display: block; width: 100%; height: auto; border-radius: 18px; }
+.credits-side picture { display: block; width: 100%; }
+@media (max-width: 760px) {
+  .sheet.credits { grid-template-columns: minmax(0, 1fr); align-items: start; gap: 18px; padding: 22px 18px 24px; }
+  .credits-side { order: 2; }
+}
+@media (max-width: 400px) { .main-menu .menu-row { gap: 8px; } .main-menu .menu-row .chip-button { padding: 0 12px; font-size: .92rem; } }
 /* A person's seat the game is playing for: label, muted row, dashed ring on the token. */
 .auto-tag { display: inline-block; justify-self: end; align-self: center; width: max-content; margin: 0; padding: 0 6px; line-height: 1.35; border: 2px dashed var(--ink); border-radius: 6px; background: #e9e4f5; color: var(--ink); font-family: var(--body); font-size: .62em; font-weight: 800; letter-spacing: .02em; text-transform: uppercase; vertical-align: middle; white-space: nowrap; }
 .seat.auto > summary { background-image: repeating-linear-gradient(135deg, #1b1b2f12 0 8px, transparent 8px 16px); }
@@ -945,6 +988,14 @@ button.onstage-art:focus-visible { rotate: 1deg; scale: 1.03; outline: none; }
 .join .menu-title h1 { margin: 0; line-height: 1.05; padding-bottom: .12em; }
 .join .menu-title p { margin: 0; }
 .notice, .notice * { min-width: 0; overflow-wrap: break-word; }
+/* On wide screens the friends line sits right beside its two buttons. */
+@media (min-width: 761px) { .main-menu .friends-row > span { text-align: right; } }
+/* Side by side, the painting keeps its top edge and grows from its top right corner, down and to the left, until the
+   space between the drawing and the window's right edge matches the space under the die. The window keeps its size. */
+@media (min-width: 761px) {
+  .credits-side picture { position: absolute; top: 49px; right: 14px; bottom: 10px; width: 52%; }
+  .credits-painted { width: 100%; height: 100%; object-fit: contain; object-position: right top; border-radius: 0; }
+}
 
 /* Lobby: the time a player may sit on their turn. */
 .idle-row small { display: block; font-weight: 600; }
