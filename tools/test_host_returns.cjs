@@ -89,10 +89,12 @@ const log = (page) => page.evaluate(() => document.getElementById("log")?.textCo
   // A reload can cut off a request first and close the page after (Firefox): the friends must not hear that the game ended.
   await play(25);
   const polls = /\/api\/match\/[^/]+\?since=\d+(&viewer=0)?$/;   // the host's own, not one passed on for a friend
-  await host.route(polls, (route) => route.abort());
-  await host.waitForEvent("requestfailed", { predicate: (request) => polls.test(request.url()), timeout: 60000 });
-  await host.waitForTimeout(200);
-  await host.unroute(polls);
+  if (!host.workers().length) {   // a built site runs the engine in a worker and sends no such request
+    await host.route(polls, (route) => route.abort());
+    await host.waitForEvent("requestfailed", { predicate: (request) => polls.test(request.url()), timeout: 60000 });
+    await host.waitForTimeout(200);
+    await host.unroute(polls);
+  }
   await host.reload();
   for (const page of [phone, laptop]) await noticed(page, "Hattie lost the connection.*The game ends in");
   await laptop.click('#notice-layer [data-action="quit"]');
