@@ -414,7 +414,7 @@ function renderMenu() {
   app.innerHTML = `<main class="menu main-menu">
     <header class="menu-title">${heading}<p class="tagline">${tagline()}</p></header>
     <section class="menu-panel">
-      ${resumeRow()}${rejoinRow()}
+      ${resumeRow()}${rejoinRow()}${soloRow()}
       <div class="menu-fields">
       ${nameField()}
       ${setupFields()}
@@ -1618,17 +1618,26 @@ async function sync() {
   state.view = view;
   if (room.role === "host") roomBetweenRaces(view.status === "select");
   if (room.role) queueMicrotask(markAuto);
-  if (view.status === "error") { state.error = `The game hit a problem: ${view.error}`; state.view = null; if (room.role) leaveRoom(); return renderMenu(); }
-  if (view.status === "finished") return renderFinal(view);
+  if (view.status === "error") { state.error = `The game hit a problem: ${view.error}`; state.view = null; if (room.role) leaveRoom(); else forgetSolo(); return renderMenu(); }
+  if (view.status === "finished") { if (!room.role) forgetSolo(); return renderFinal(view); }
   if (view.status === "draft") {
     renderDraft(view);
   } else if (view.status === "select") {
     renderSelect(view);
   } else if (view.status === "racing" || view.status === "race_over") {
-    if (state.screen !== `race-${view.race.number}`) renderRace(view);
+    if (state.place) {
+      // A resumed match: the board, the racers and the log are drawn as they stood.
+      catchUp(view);
+      renderRace(view);
+      draw(view, state.shown, state.turn);
+      paintLog();
+      if (state.turn != null) starTurn(view, state.turn);
+    } else if (state.screen !== `race-${view.race.number}`) renderRace(view);
     state.playing = true;
     for (const frame of view.frames) {
       if (state.view !== view) break;
+      if (frame.seq < state.played) continue;
+      if (frame.kind === "turn" && !room.role) keepPlace(view, frame);
       await playFrame(view, frame);
       state.played = frame.seq + 1;
     }
@@ -1660,7 +1669,7 @@ async function act(type, value) {
   for (const button of buttons) button.disabled = true;
   try {
     await api(`/api/match/${state.view.id}/act`, { body: { type, value } });
-    if (room.role === "host") roomChanged();
+    if (room.role === "host") roomChanged(); else if (!room.role) await keepSolo();
     if (type !== "select" && type !== "draft") say(`<p class="status">…</p>`);
   } catch (error) {
     addLog(error.message);
@@ -1684,7 +1693,7 @@ async function startMatch() {
     state.view = await api("/api/match", { body: { name: (hosting ? room.players[0]?.name : state.name) || "Player", friends, opponents: hosting ? botCount(friends.length + 1) : cpuCount(), draft: state.draft, racers: state.racers, tracks: state.tracks, rounds: state.rounds } });
     state.played = 0; state.shown = []; state.log = []; state.screen = ""; skipReveal = null;
     clearStage();
-    if (hosting) roomPlaying(state.view.id);
+    if (hosting) roomPlaying(state.view.id); else { forgetSolo(); state.place = null; soloKeeps = true; keepSolo(); }
     sync();
   } catch (error) {
     state.error = error.message;
@@ -1871,6 +1880,104 @@ function renderLobby() {
   if (typing && edit && edit.focused !== false && !edit.busy) { typing.focus(); const at = edit.caret ?? typing.value.length; typing.setSelectionRange(at, at); }
 }
 
+// --- a match played alone is kept on this device, so a refresh or a closed page does not lose it --------
+// What is kept is small: how the match was set up and every choice since. The dice are seeded, so the engine
+// plays that back to the same point. The place is the turn the screen had reached, with the race log up to it.
+const SOLO_KEY = "rollandtroll-solo", SOLO_PLACE_KEY = "rollandtroll-solo-place";
+let soloKeeps = true;
+
+function savedSolo() {
+  if (room.role) return null;
+  try {
+    const kept = JSON.parse(localStorage.getItem(SOLO_KEY));
+    if (kept?.v === 1 && kept.match && Array.isArray(kept.match.log)) return kept;
+  } catch { /* nothing kept */ }
+  return null;
+}
+function forgetSolo() {
+  try { localStorage.removeItem(SOLO_KEY); localStorage.removeItem(SOLO_PLACE_KEY); } catch { /* nothing kept */ }
+}
+/** Keep the match as it stands now. Called after every choice; a finished match is not kept. */
+async function keepSolo() {
+  const view = state.view;
+  if (room.role || !view?.id || !soloKeeps) return;
+  try {
+    const match = await api(`/api/match/${view.id}/save`);
+    if (state.view?.id !== view.id) return;   // the match was left meanwhile
+    store.set(SOLO_KEY, JSON.stringify({ v: 1, at: Date.now(), match, races: view.race?.of ?? 4, hand: view.draft?.size ?? 4 }));
+  } catch { soloKeeps = false; /* this engine does not save matches: play goes on as before */ }
+}
+function keepPlace(view, frame) {
+  store.set(SOLO_PLACE_KEY, JSON.stringify({ id: view.id, race: view.race.number, turn: frame.seq, log: state.log }));
+}
+function savedPlace(view) {
+  try {
+    const place = JSON.parse(localStorage.getItem(SOLO_PLACE_KEY));
+    if (place?.id === view.id && place.race === view.race.number && Array.isArray(place.log)) return place;
+  } catch { /* nothing kept: the race is shown from its start */ }
+  return null;
+}
+/** Where the saved match stands, for the menu: the race it is in, out of how many. */
+function soloProgress({ match, races, hand }) {
+  const done = match.log.filter(([kind]) => kind === "continue").length;
+  const rivals = Number(match.opponents) || 0;
+  const against = `against ${rivals} computer ${rivals === 1 ? "player" : "players"}`;
+  const picking = match.draft && match.log.filter(([kind]) => kind === "draft").length < hand;
+  return picking ? `You were drafting your racers ${against}` : `You were in race ${Math.min(done + 1, races)} of ${races} ${against}`;
+}
+function soloRow() {
+  const kept = savedSolo();
+  if (!kept) return "";
+  return `<div class="friends-row rejoin-row solo-row"><span><strong>Your match is saved</strong>${esc(soloProgress(kept))}</span>
+    <div class="stepper"><button class="go" data-action="resume-solo"${state.busy ? " disabled" : ""}>${state.busy === "solo" ? "Opening…" : "Resume"}</button><button data-action="forget-solo">Forget it</button></div></div>`;
+}
+
+/** Open the saved match where it stopped. The race so far is drawn at once; only the turn in progress plays again. */
+async function resumeSolo() {
+  const kept = savedSolo();
+  if (state.busy || !kept) return renderMenu();
+  state.error = ""; state.busy = "solo";
+  renderMenu();
+  try {
+    const view = await api("/api/match/restore", { body: { restore: kept.match } });
+    state.busy = "";
+    if (state.screen !== "menu") return;
+    state.view = view;
+    state.played = 0; state.shown = []; state.log = []; state.screen = ""; skipReveal = null;
+    state.roll = null; state.turn = null; state.tray = null; state.thrown = null; state.lastPower = null;
+    state.board = null; state.beastAt = null; state.chomped = new Set(); state.lineup = null;
+    state.wildcardWaiting = view.race.wildcardAfter != null;
+    clearStage();
+    state.place = savedPlace(view);
+    soloKeeps = true;
+    sync();
+  } catch (error) {
+    state.busy = "";
+    forgetSolo();
+    state.error = `The saved match could not be opened. ${error.message}`;
+    renderMenu();
+  }
+}
+
+/** The part of a resumed race that was already watched: taken in at once, without playing it again.
+ * It stops where the turn in progress began, so that turn's dice and moves are shown as they happened. */
+function catchUp(view) {
+  const { turn, log } = state.place;
+  state.place = null;
+  if (view.frames.find((frame) => frame.seq === turn)?.kind !== "turn") return;   // not this race after all: show it from its start
+  for (const frame of view.frames) {
+    if (frame.seq >= turn) break;
+    if (frame.kind === "wildcard") state.wildcardWaiting = false;
+    if (frame.board) { state.board = frame.board; state.beastAt = frame.board.beast ?? null; }
+    if (frame.kind === "beast") state.beastAt = frame.away ? null : frame.to;
+    if (frame.lineup) { state.lineup = { race: view.race.number, seats: frame.lineup }; view.lineup = frame.lineup; }
+    if (frame.racers) state.shown = frame.racers;
+    if (frame.kind === "turn") state.turn = frame.racer;
+  }
+  state.log = log;
+  state.played = turn;
+}
+
 /** This device was hosting a game when its page closed: the way to open it again, on the menu. */
 function resumeRow() {
   const kept = room.role ? null : savedRoom();
@@ -1905,7 +2012,7 @@ async function resumeHosted() {
 function stillIn() {
   if (room.role) return false;
   const seat = savedSeat();
-  return Boolean(savedRoom() || (seat && !seat.removed));
+  return Boolean(savedRoom() || (seat && !seat.removed) || savedSolo());
 }
 function rejoinRow() {
   const kept = room.role ? null : savedSeat();
@@ -2403,6 +2510,8 @@ document.addEventListener("click", (event) => {
   else if (action === "wait-ok") { state.waitOver = null; renderNotice(); renderMenu(); }
   else if (action === "resume-hosted") resumeHosted();
   else if (action === "forget-room") { forgetRoom(); renderMenu(); }
+  else if (action === "resume-solo") resumeSolo();
+  else if (action === "forget-solo") { forgetSolo(); renderMenu(); }
   else if (action === "absent-ok") { state.absent = null; renderNotice(); }
   else if (action === "end-game") { state.endAsk = true; renderNotice(); }
   else if (action === "end-no") { state.endAsk = false; renderNotice(); }
