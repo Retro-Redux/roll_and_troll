@@ -129,8 +129,7 @@ function drawLayer() {
     const taken = new Set(room.players.filter((player, seat) => seat !== room.you && !player.gone && player.face).map((player) => player.face));
     layer.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-label="Pick a face"><div class="sheet-top face-top"><h2>Pick a face</h2>${back}</div>
       <div class="sheet-body"><p class="field-note face-note">It is only your face in the lobby, not the racer you will play.</p>
-      <div class="face-grid">${Object.entries(state.cast).map(([card, racer]) => `<button data-action="face" data-card="${esc(card)}" aria-pressed="${card === mine}" aria-label="${esc(racer.name)}${taken.has(card) ? ", taken" : ""}" title="${esc(racer.name)}"${taken.has(card) ? " disabled" : ""}>${portrait(card, { face: true })}</button>`).join("")}</div>
-      ${mine ? `<div class="sheet-buttons"><button class="chip-button" data-action="face" data-card="">No face</button></div>` : ""}</div></div>`;
+      <div class="face-grid">${Object.entries(state.cast).map(([card, racer]) => `<button data-action="face" data-card="${esc(card)}" aria-pressed="${card === mine}" aria-label="${esc(racer.name)}${taken.has(card) ? ", taken" : ""}" title="${esc(racer.name)}"${taken.has(card) ? " disabled" : ""}>${portrait(card, { face: true })}</button>`).join("")}</div></div></div>`;
   } else if (kind === "close") {
     // Closing the room sends everyone else away: the host is asked first.
     const others = list(othersInRoom());
