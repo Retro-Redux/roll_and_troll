@@ -9,7 +9,7 @@ import { banner, cameo, clearOver, clearStage, duel, duelWinner, flashPower, mou
 import { creditsHtml } from "./help.js";
 import { chatSync, initChat } from "./chat.js";
 import { manualHtml, wireManual } from "./manual.js";
-import { countMatch, trophiesButton, trophiesHtml, wireTrophies } from "./trophies.js";
+import { countMatch, racerRecordHtml, trophiesButton, trophiesHtml, wireTrophies } from "./trophies.js";
 import { passOn, roomBetweenRaces, setIdle, addMinute, answerClaim, autoPlay, cleanCode, CODE_LENGTH, forgetRoom, forgetSeat, friendNames, hostRoom, inStep, joinRoom, pickFace, renameMe, leaveRoom, MAX_PLAYERS, playFor, rejoinNow, removePlayer, reportShown, resumeRoom, room, roomChanged, roomMatchOver, roomPlaying, roomToLobby, savedRoom, savedSeat, shareSettings, voteRematch } from "./room.js";
 
 const app = document.getElementById("app");
@@ -156,7 +156,11 @@ function drawLayer() {
     wireManual(layer, state.cast);
   } else if (kind === "trophies") {
     layer.innerHTML = trophiesHtml(state.cast, back);
-    wireTrophies(layer);
+    wireTrophies(layer, (id) => { sounds.click(); openLayer(`record:${id}`); });
+  } else if (kind.startsWith("record:")) {
+    const id = kind.slice(7);
+    layer.innerHTML = racerRecordHtml(id, state.cast, cardHtml(id), back);
+    fitCards();
   } else {
     layer.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-label="Credits"><div class="sheet-top">${back}</div>
       <div class="sheet-body">${creditsHtml()}</div></div>`;

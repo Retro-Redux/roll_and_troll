@@ -64,6 +64,23 @@ async function counting(page) {
   assert.deepEqual([result.streak.best, result.streak.streak, result.streak.won], [2, 1, 3]);
 }
 
+/** Every racer has its own clue, and no clue names a racer. */
+async function clues(page) {
+  const { cast, clues } = await page.evaluate(async () => {
+    const { api } = await import(new URL("./backend.js", document.baseURI).href);
+    const { CLUES } = await import(new URL("./clues.js", document.baseURI).href);
+    return { cast: await api("/api/cast"), clues: CLUES };
+  });
+  const racers = cast.cast ?? cast;
+  assert.deepEqual(Object.keys(clues).sort(), Object.keys(racers).sort());
+  assert.equal(new Set(Object.values(clues)).size, Object.keys(racers).length, "every clue is different");
+  for (const [id, clue] of Object.entries(clues)) {
+    const words = clue.toLowerCase();
+    for (const part of racers[id].name.toLowerCase().split(/[ -]/)) assert.ok(part.length < 3 || !words.includes(part), `${racers[id].name}: the clue gives the name away`);
+    for (const other of Object.values(racers)) assert.ok(!new RegExp(`\\b${other.name}\\b`).test(clue), `a clue names ${other.name}`);
+  }
+}
+
 /** A whole match from the real engine: the counts agree with its own results. */
 async function realMatch(page) {
   const { data, truth } = await page.evaluate(async (key) => {
@@ -121,12 +138,37 @@ async function page_(page, url, screen) {
   assert.deepEqual(await size(), before, "reading a note must not resize the window");
   await page.click('.tallies [data-tab="wall"]');
   assert.deepEqual(await size(), before, "changing tabs must not resize the window");
-  assert.equal(await page.locator("[data-wall=base] li:not(.none)").count(), 13);
-  assert.equal(await page.locator("[data-wall=base] li.best").count(), 1);
+  assert.equal(await page.locator("[data-wall=base] button:not(.none)").count(), 13);
+  assert.equal(await page.locator("[data-wall=base] button.best").count(), 1);
   assert.deepEqual(await fits(`${screen.name}, wall`), []);
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/wall-${screen.name}.png` });
+  // An empty frame gives its own clue; a framed racer opens its card, and Back returns to the same spot.
+  const clue = () => page.locator(".wall-clue span").textContent();
+  const first = await clue();
+  await page.click("[data-missing=twin]");
+  const twin = await clue();
+  assert.notEqual(twin, first);
+  assert.ok(await page.evaluate(() => { const note = document.querySelector(".wall-clue").getBoundingClientRect(), sheet = document.querySelector(".sheet.trophies").getBoundingClientRect(); return note.top > sheet.top && note.bottom <= sheet.bottom; }), "the clue is in sight");
+  assert.deepEqual(await size(), before, "a clue must not resize the window");
+  if (process.env.SHOTS) { await page.waitForTimeout(200); await page.screenshot({ path: `${process.env.SHOTS}/clue-${screen.name}.png` }); }
+  await page.click("[data-missing=alchemist]");
+  assert.notEqual(await clue(), twin);
+  await page.locator("[data-framed=sisyphus]").scrollIntoViewIfNeeded();
+  const scroll = () => page.evaluate(() => document.querySelector(".trophies-pages").scrollTop);
+  await page.click("[data-framed=sisyphus]");
+  await page.waitForSelector(".racer-record .card");
+  await page.keyboard.press("Escape");
+  await page.waitForSelector(".sheet.trophies");
+  assert.ok(await page.locator("[data-framed=sisyphus]").isVisible(), "Back returns to the wall");
+  if (screen.name === "phone") assert.ok(await scroll() > 0, "Back keeps the place on a long wall");
+  await page.locator("[data-framed=hare]").click();
+  assert.match((await page.locator(".racer-record .tallies").textContent()).replace(/\s+/g, " "), /14races run6races won43%of its races won/);
+  const record = await page.evaluate(() => { const sheet = document.querySelector(".racer-record"), box = sheet.getBoundingClientRect(), body = sheet.querySelector(".inspect-body"); return box.left >= 0 && box.right <= innerWidth && box.top >= 0 && box.bottom <= innerHeight && body.scrollWidth <= body.clientWidth + 1; });
+  assert.ok(record, `${screen.name}: the racer's record fits`);
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/record-${screen.name}.png` });
+  await page.click('.racer-record [data-action="layer-back"]');
   await page.click('[data-set="second"]');
-  assert.equal(await page.locator("[data-wall=second] li:not(.none):visible").count(), 1);
+  assert.equal(await page.locator("[data-wall=second] button:not(.none):visible").count(), 1);
   await page.keyboard.press("Escape");
   assert.equal(await page.locator(".sheet.trophies").count(), 0);
   assert.equal(await page.locator(".trophies-button .fresh").count(), 0, "the new mark clears once the page was opened");
@@ -140,7 +182,7 @@ async function page_(page, url, screen) {
     const page = await browser.newPage({ viewport: { width: screen.width, height: screen.height }, reducedMotion: "reduce", deviceScaleFactor: process.env.SHOTS ? 2 : 1 });
     page.on("pageerror", (error) => errors.push(String(error)));
     await page_(page, url, screen);
-    if (screen === SCREENS[0]) { await counting(page); await realMatch(page); }
+    if (screen === SCREENS[0]) { await counting(page); await clues(page); await realMatch(page); }
     await page.close();
   }
   await browser.close();

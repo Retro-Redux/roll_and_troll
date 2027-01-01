@@ -2,6 +2,7 @@
 // reports, and kept on this device only. Nothing here changes a race.
 import { portrait } from "./portraits.js";
 import { rainbow } from "./manual.js";
+import { CLUES } from "./clues.js";
 
 const KEY = "rollandtroll-trophies";
 const SEEN_MATCHES = 30;   // how many recent matches are remembered, so a reload never counts a race twice
@@ -127,6 +128,19 @@ function prize(art, plaque, line) {
   return `<div class="prize">${art}<b>${esc(plaque)}</b><small>${esc(line)}</small></div>`;
 }
 
+const WALL_NOTE = "<strong>Tap a frame</strong><span>A racer shows your record with it. An empty frame gives a clue.</span>";
+
+/** One framed racer: its big card (`card`, drawn by the caller) beside what this device did with it. */
+export function racerRecordHtml(id, cast, card, back) {
+  const data = record(), racer = cast[id], runs = data.runs[id] ?? 0, wins = data.wins[id] ?? 0;
+  const rate = runs ? Math.round((wins / runs) * 100) : 0;
+  return `<div class="sheet inspect racer-record" role="dialog" aria-modal="true" aria-label="${esc(racer.name)}"><div class="sheet-top">${back}</div>
+    <div class="inspect-body"><div class="inspect-card">${card}</div>
+      <div class="inspect-text"><h2>${esc(racer.name)}</h2>
+        <div class="tallies"><div><b>${runs}</b><span>${runs === 1 ? "race" : "races"} run</span></div><div><b>${wins}</b><span>${wins === 1 ? "race" : "races"} won</span></div><div><b>${rate}%</b><span>of its races won</span></div></div>
+        <p><b>${esc(racer.power)}.</b> ${esc(racer.summary)}</p><p>${esc(racer.details)}</p></div></div></div>`;
+}
+
 export function trophiesHtml(cast, back) {
   const data = record();
   const favorite = top(data.runs, data.wins), comeback = data.comeback;
@@ -140,8 +154,8 @@ export function trophiesHtml(cast, back) {
     return `<div class="wall" data-wall="${set}"${set === "base" ? "" : " hidden"}>
       <p>${ids.filter((id) => data.wins[id]).length} of ${ids.length} framed</p>
       <ul>${ids.map((id) => { const wins = data.wins[id]; return wins
-        ? `<li class="${wins === best && best > 1 ? "best" : ""}" title="${esc(cast[id].name)}">${portrait(id)}<b aria-hidden="true">${wins}</b><span class="spoken">${esc(cast[id].name)}, ${plural(wins, "win")}</span></li>`
-        : '<li class="none"><span aria-hidden="true">?</span><span class="spoken">Not won with yet</span></li>'; }).join("")}</ul></div>`;
+        ? `<li><button data-framed="${id}" class="${wins === best && best > 1 ? "best" : ""}" title="${esc(cast[id].name)}" aria-label="${esc(cast[id].name)}, ${plural(wins, "win")}">${portrait(id)}<b>${wins}</b></button></li>`
+        : `<li><button data-missing="${id}" class="none" aria-label="Empty frame, hear a clue">?</button></li>`; }).join("")}</ul></div>`;
   };
   return `<div class="sheet trophies" role="dialog" aria-modal="true" aria-label="Trophies">
     <div class="trophies-top"><h2>${rainbow("Trophies")}</h2>${back}</div>
@@ -171,27 +185,48 @@ export function trophiesHtml(cast, back) {
         <div class="wall-top"><p>Win a race with a racer and it gets a frame. The number counts the wins, and a star marks your best.</p>
           <div class="wall-sets"><button class="chip-button" data-set="base" aria-pressed="true">Roll &amp; Troll</button><button class="chip-button" data-set="second" aria-pressed="false">Second Spin</button></div></div>
         ${wall("base")}${wall("second")}
+        <p class="wall-clue" aria-live="polite">${WALL_NOTE}</p>
       </section>
     </div></div>`;
 }
 
 /** Tabs, sets and the trophy notes. Opening the page also clears the "new" mark on the menu button. */
-export function wireTrophies(root) {
+let left = null;   // where the wall stood when a racer was opened from it, so Back returns to the same spot
+export function wireTrophies(root, openRacer) {
   const data = record();
   if (data.fresh.length) keep({ ...data, fresh: [] });
   const sheet = root.querySelector(".sheet.trophies");
+  const pages = sheet.querySelector(".trophies-pages"), clue = sheet.querySelector(".wall-clue");
   const show = (tab) => {
     for (const page of sheet.querySelectorAll("[data-page]")) page.hidden = page.dataset.page !== tab;
     for (const button of sheet.querySelectorAll("[role=tab]")) button.setAttribute("aria-selected", String(button.dataset.tab === tab));
-    sheet.querySelector(".trophies-pages").scrollTop = 0;
+    pages.scrollTop = 0;
   };
+  const showSet = (set) => {
+    for (const wall of sheet.querySelectorAll("[data-wall]")) wall.hidden = wall.dataset.wall !== set;
+    for (const button of sheet.querySelectorAll("[data-set]")) button.setAttribute("aria-pressed", String(button.dataset.set === set));
+    clue.innerHTML = WALL_NOTE;
+  };
+  if (left) {
+    const { id, set, scroll } = left;
+    left = null;
+    show("wall"); showSet(set);
+    pages.scrollTop = scroll;
+    queueMicrotask(() => sheet.querySelector(`[data-framed="${id}"]`)?.focus({ preventScroll: true }));
+  }
   sheet.addEventListener("click", (event) => {
     const button = event.target.closest("button");
     if (!button) return;
     if (button.dataset.tab) show(button.dataset.tab);
-    else if (button.dataset.set) {
-      for (const wall of sheet.querySelectorAll("[data-wall]")) wall.hidden = wall.dataset.wall !== button.dataset.set;
-      for (const other of sheet.querySelectorAll("[data-set]")) other.setAttribute("aria-pressed", String(other === button));
+    else if (button.dataset.set) showSet(button.dataset.set);
+    else if (button.dataset.framed) {
+      left = { id: button.dataset.framed, set: button.closest("[data-wall]").dataset.wall, scroll: pages.scrollTop };
+      openRacer(button.dataset.framed);
+    } else if (button.dataset.missing) {
+      button.classList.remove("wiggle");
+      void button.offsetWidth;   // start the wiggle over when the same frame is tapped again
+      button.classList.add("wiggle");
+      clue.innerHTML = `<strong>Who is missing?</strong><span>${esc(CLUES[button.dataset.missing] ?? "Somebody is missing from this frame.")}</span>`;
     } else if (button.dataset.trophy) {
       for (const other of sheet.querySelectorAll("[data-trophy]")) other.setAttribute("aria-pressed", String(other === button));
       sheet.querySelector(".odd-note").innerHTML = note(TROPHIES.find((trophy) => trophy.id === button.dataset.trophy), data);

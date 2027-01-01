@@ -62,11 +62,22 @@
 .wall[hidden] { display: none; }
 .wall > p { margin: 8px 0 10px; color: var(--yellow); font-weight: 800; }
 .wall ul { display: grid; grid-template-columns: repeat(9, 1fr); gap: 12px; margin: 0; padding: 0; list-style: none; }
-.wall li { position: relative; aspect-ratio: 1; border: 4px solid var(--yellow); border-radius: 14px; background: var(--cream); color: var(--ink); }
-.wall li .portrait { width: 100%; height: 100%; border-radius: 9px; }
-.wall li b { position: absolute; right: -9px; bottom: -9px; min-width: 28px; padding: 0 5px; border: 3px solid var(--ink); border-radius: 999px; background: var(--yellow); text-align: center; font-size: .9rem; }
-.wall li.none { display: grid; place-items: center; border: 3px dashed #6b5a9c; background: #2b1a55; color: #a998da; font-family: var(--display); font-size: 1.7rem; }
-.wall li.best::before { content: "★"; position: absolute; z-index: 1; top: -17px; left: -11px; color: var(--pink); font-size: 1.7rem; line-height: 1.2; -webkit-text-stroke: 4px var(--ink); paint-order: stroke fill; }
+.trophies .wall button { position: relative; display: block; width: 100%; padding: 0; aspect-ratio: 1; border: 4px solid var(--yellow); border-radius: 14px; background: var(--cream); color: var(--ink); transition: transform .12s; }
+.trophies .wall button:hover { transform: translateY(-3px); }
+.wall button .portrait { width: 100%; height: 100%; border-radius: 9px; }
+.wall button b { position: absolute; right: -9px; bottom: -9px; min-width: 28px; padding: 0 5px; border: 3px solid var(--ink); border-radius: 999px; background: var(--yellow); text-align: center; font-size: .9rem; }
+.trophies .wall button.none { border: 3px dashed #6b5a9c; background: #2b1a55; color: #a998da; font-family: var(--display); font-size: 1.7rem; }
+.wall button.best::before { content: "★"; position: absolute; z-index: 1; top: -17px; left: -11px; color: var(--pink); font-size: 1.7rem; line-height: 1.2; -webkit-text-stroke: 4px var(--ink); paint-order: stroke fill; }
+.trophies .wall .wiggle { animation: frame-wiggle .5s; border-color: var(--yellow); }
+@keyframes frame-wiggle { 20% { transform: rotate(-9deg); } 40% { transform: rotate(8deg); } 60% { transform: rotate(-5deg); } 80% { transform: rotate(3deg); } }
+@media (prefers-reduced-motion: reduce) { .trophies .wall .wiggle { animation: none; } .trophies .wall button { transition: none; } }
+/* The clue stays in sight at the bottom of the window while a long wall scrolls. */
+.wall-clue { position: sticky; z-index: 2; bottom: 0; display: grid; min-height: 4.1em; margin: 18px 0 0; padding: 9px 14px; align-content: center; border: 3px solid var(--cream); border-radius: 16px; background: #2b1a55; line-height: 1.35; }
+.wall-clue strong { color: var(--yellow); font-family: var(--display); font-size: 1.1rem; }
+
+.sheet.racer-record { border-color: var(--cream); background: var(--ink); color: var(--cream); box-shadow: 0 10px 0 #0008; }
+.racer-record .tallies { grid-template-columns: repeat(3, 1fr); margin: 0 0 14px; }
+.racer-record .tallies > * { padding: 6px 10px 8px; }
 
 @media (max-width: 700px) {
   .trophies-top { padding: 14px 14px 0; }
@@ -84,4 +95,5 @@
   .odd-note { min-height: 5.6em; }
   .wall-top { display: grid; gap: 10px; }
   .wall ul { grid-template-columns: repeat(4, 1fr); }
+  .wall-clue { min-height: 5.4em; }
 }
