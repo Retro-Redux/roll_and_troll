@@ -174,6 +174,7 @@ async function serve(conn, message) {
   seat.heard = Date.now();
   if (message.t === "ping") return send(conn, { t: "pong" });
   if (message.t === "face") { setFace(seat, message.card); return publish(); }
+  if (message.t === "rename") { const error = rename(seat, message.name); send(conn, { t: "renamed", id: message.id, error }); return error ? null : publish(); }
   if (message.t === "leave") return drop(seat, true);
   if (message.t === "away") return drop(seat);   // their page closed or reloaded: they can come back
   if (message.t === "vote") { seat.vote = Boolean(message.yes); return publish(); }
@@ -211,6 +212,32 @@ export function removePlayer(index) {
   }
   publish();
   announce(`${seats[0].name} removed ${seat.name} from the game.`);
+}
+
+// A new name for someone who is already in the lobby. Names in a running match stay as they are.
+const renames = new Map();
+function rename(seat, wanted) {
+  const name = String(wanted ?? "").trim().slice(0, 24);
+  if (room.phase !== "lobby") return "Names can be changed in the lobby, before the game starts.";
+  if (!name) return "A name needs at least one letter.";
+  if (seats.some((each) => each !== seat && !each.kicked && each.name.toLowerCase() === name.toLowerCase())) return `Someone in this game is already called ${name}.`;
+  seat.name = name;
+  return "";
+}
+/** Change this device's own name in the lobby. Resolves with { ok } or { ok: false, error }. */
+export function renameMe(name) {
+  if (room.role === "host") {
+    const error = rename(seats[room.you ?? 0], name);
+    if (!error) publish();
+    return Promise.resolve(error ? { ok: false, error } : { ok: true });
+  }
+  if (room.role !== "guest" || !hostConn?.open) return Promise.resolve({ ok: false, error: "The connection to the host is down right now." });
+  return new Promise((resolve) => {
+    const id = Math.random().toString(36).slice(2);
+    renames.set(id, resolve);
+    send(hostConn, { t: "rename", id, name });
+    setTimeout(() => { if (renames.delete(id)) resolve({ ok: false, error: "The host did not answer. Try again." }); }, 8000);
+  });
 }
 
 // A racer's picture as someone's face in the lobby. It is only a face; two people cannot wear the same one.
@@ -581,6 +608,9 @@ function dial(name, first, claim = null) {
       if (document.visibilityState === "hidden") send(conn, { t: "hidden" });
       first?.resolve();
       tell();
+    } else if (message.t === "renamed") {
+      renames.get(message.id)?.(message.error ? { ok: false, error: String(message.error) } : { ok: true });
+      renames.delete(message.id);
     } else if (message.t === "reply") {
       const call = calls.get(message.id);
       calls.delete(message.id);

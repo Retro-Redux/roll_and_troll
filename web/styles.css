@@ -1037,3 +1037,17 @@ body input, body textarea, body [contenteditable] { -webkit-user-select: text; u
 @media (prefers-reduced-motion: reduce) { .lobby-players li.joined { animation: none; } }
 /* The game code: white letters with the dark edge on every tile (dark letters on the yellow and green tiles ran into their own shadow). */
 .lobby-code i, .lobby-code i:nth-child(n) { color: #fff; }
+.sheet-top.face-top { justify-content: space-between; align-items: center; padding-left: 22px; }
+.sheet-top.face-top h2 { margin: 0; font-family: var(--display); }
+/* Your own name in the lobby is a button that turns into a box to type in. */
+.name-button { display: inline-flex; gap: 8px; align-items: center; max-width: 100%; padding: 2px 8px; margin-left: -8px; border: 2px dashed transparent; border-radius: 10px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
+.name-button:hover, .name-button:focus-visible { border-color: var(--ink); background: var(--cream); outline: none; }
+.name-button svg { flex: none; width: 16px; height: 16px; opacity: .6; }
+.rename-box { flex: 1; min-width: 0; display: flex; gap: 6px; align-items: stretch; }
+.rename-box input { flex: 1; min-width: 0; min-height: 38px; padding: 4px 10px; border: 3px solid var(--ink); border-radius: 12px; background: #fff; color: var(--ink); font: 700 1rem var(--body); }
+.rename-box .dice-button { width: 42px; border-radius: 12px; }
+.rename-error { margin: 0; }
+/* A name never breaks inside a word: on a narrow screen the face button drops to the next line instead. */
+.lobby-players li:has(.name-button) { flex-wrap: wrap; }
+.lobby-players li:has(.name-button) strong { min-width: min-content; overflow-wrap: normal; }
+.name-button { overflow-wrap: normal; }

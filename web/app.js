@@ -8,7 +8,7 @@ import { sillyName } from "./names.js";
 import { banner, cameo, clearOver, clearStage, duel, duelWinner, flashPower, mountStage, onStage, showBeast, showGrid, showRacer, stageHtml, stagePaused, stageRoll, stageTap } from "./stage.js";
 import { creditsHtml } from "./help.js";
 import { manualHtml, wireManual } from "./manual.js";
-import { setIdle, answerClaim, autoPlay, cleanCode, CODE_LENGTH, forgetSeat, friendNames, hostRoom, inStep, joinRoom, pickFace, leaveRoom, MAX_PLAYERS, playFor, rejoinNow, removePlayer, reportShown, room, roomMatchOver, roomPlaying, roomToLobby, savedSeat, shareSettings, voteRematch } from "./room.js";
+import { setIdle, answerClaim, autoPlay, cleanCode, CODE_LENGTH, forgetSeat, friendNames, hostRoom, inStep, joinRoom, pickFace, renameMe, leaveRoom, MAX_PLAYERS, playFor, rejoinNow, removePlayer, reportShown, room, roomMatchOver, roomPlaying, roomToLobby, savedSeat, shareSettings, voteRematch } from "./room.js";
 
 const app = document.getElementById("app");
 enablePortraits(document.body);
@@ -127,7 +127,7 @@ function drawLayer() {
     // A racer's picture as your face in the lobby. Two people cannot wear the same one.
     const mine = room.players[room.you]?.face ?? null;
     const taken = new Set(room.players.filter((player, seat) => seat !== room.you && !player.gone && player.face).map((player) => player.face));
-    layer.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-label="Pick a face"><div class="sheet-top">${back}<h2>Pick a face</h2></div>
+    layer.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-label="Pick a face"><div class="sheet-top face-top"><h2>Pick a face</h2>${back}</div>
       <div class="sheet-body"><p class="field-note face-note">It is only your face in the lobby, not the racer you will play.</p>
       <div class="face-grid">${Object.entries(state.cast).map(([card, racer]) => `<button data-action="face" data-card="${esc(card)}" aria-pressed="${card === mine}" aria-label="${esc(racer.name)}${taken.has(card) ? ", taken" : ""}" title="${esc(racer.name)}"${taken.has(card) ? " disabled" : ""}>${portrait(card, { face: true })}</button>`).join("")}</div>
       ${mine ? `<div class="sheet-buttons"><button class="chip-button" data-action="face" data-card="">No face</button></div>` : ""}</div></div>`;
@@ -1683,6 +1683,34 @@ function dropMatch() {
   callOver();
 }
 
+/** Take the name in the lobby's name box as this player's new name. An empty box keeps the old name. */
+async function confirmRename() {
+  const edit = state.renaming;
+  if (!edit || edit.busy || state.screen !== "lobby") return;
+  const name = (document.getElementById("rename")?.value ?? edit.value).trim();
+  if (!name || name === room.players[room.you]?.name) { state.renaming = null; return renderLobby(); }
+  Object.assign(edit, { value: name, busy: true, error: "" });
+  const result = await renameMe(name);
+  if (state.renaming !== edit) return;
+  if (result.ok) {
+    state.renaming = null;
+    state.name = name;
+    store.set("rollandtroll-name", name);
+  } else Object.assign(edit, { busy: false, error: result.error, focused: true, caret: name.length });
+  if (state.screen === "lobby") renderLobby();
+}
+document.addEventListener("keydown", (event) => {
+  if (event.target.id !== "rename") return;
+  if (event.key === "Enter") { event.preventDefault(); confirmRename(); }
+  else if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); state.renaming = null; renderLobby(); }
+}, true);
+// A click or a tab outside the box and its dice takes what is in the box.
+document.addEventListener("focusout", (event) => {
+  if (event.target.id !== "rename" || !state.renaming || state.redrawing) return;
+  if (event.relatedTarget?.closest?.(".rename-box")) return;
+  setTimeout(() => { if (state.renaming && !document.activeElement?.closest?.(".rename-box")) confirmRename(); }, 0);
+});
+
 // The invite link as a picture friends can scan. It is drawn on this device; nothing is sent anywhere.
 let qrLoading = null;
 function loadQr() {
@@ -1732,11 +1760,21 @@ function renderLobby() {
   const address = `${location.host}${location.pathname}`.replace(/\/$/, "");
   // Someone new in the list pops in, with a sound if effects are on.
   const seen = state.lobbyNames;
-  const arrivedNow = (player, seat) => Boolean(seen) && seat !== room.you && !seen.includes(player.name);
+  const arrivedNow = (player, seat) => Boolean(seen) && seat !== room.you && seat >= seen.length;
   if (people.some(arrivedNow)) sounds.card();
   state.lobbyNames = people.map((player) => player.name);
+  // Your own name is a button: it turns into a box to type in, with the dice beside it. What is typed
+  // survives a redraw (someone joining, a setting changing), and so does the place of the cursor.
+  const edit = state.renaming;
+  const box = document.getElementById("rename");
+  if (edit && box) { edit.value = box.value; edit.caret = box.selectionStart; edit.focused = document.activeElement === box; }
+  const PENCIL = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-5L16.5 3.5a2.1 2.1 0 013 0l1 1a2.1 2.1 0 010 3L9 19z" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/></svg>`;
+  const nameCell = (player, seat) => seat !== room.you ? `<strong>${esc(player.name)}</strong>`
+    : edit ? `<span class="rename-box"><input id="rename" maxlength="24" aria-label="Your name" autocomplete="off" value="${esc(edit.value)}"${edit.busy ? " disabled" : ""} /><button type="button" class="dice-button" data-action="rename-dice" aria-label="Suggest another name" title="Suggest another name">${DIE_ICON}</button></span>`
+    : `<strong><button type="button" class="name-button" data-action="rename" aria-label="${esc(player.name)}. Change your name" title="Change your name">${esc(player.name)}${PENCIL}</button></strong>`;
   const face = (player, seat) => player.face && state.cast[player.face]
     ? `<span class="lobby-face" style="--c:${PLAYER_COLORS[seat]}">${portrait(player.face, { face: true })}</span>` : `<i style="background:${PLAYER_COLORS[seat]}"></i>`;
+  state.redrawing = true;
   app.innerHTML = `<main class="menu lobby${hosting ? " hosting" : ""}">
     <header class="menu-title"><p>Game code</p><h1 class="lobby-code" aria-label="${esc(room.code.split("").join(" "))}">${room.code.split("").map((letter) => `<i aria-hidden="true">${esc(letter)}</i>`).join("")}</h1></header>
     <section class="menu-panel">
@@ -1745,9 +1783,10 @@ function renderLobby() {
         <div class="lobby-invite-words"><p class="lobby-how">Friends scan this, or open <b>${esc(address)}</b> on their own phone, tablet or computer, choose <b>Join with a code</b> and type <b>${esc(room.code)}</b>.</p>
         <div class="menu-row"><button class="chip-button" data-action="copy-link">Copy invite link</button>${navigator.share ? `<button class="chip-button" data-action="share-link">Share…</button>` : ""}</div></div></div>
       <h2 class="lobby-head">Players <small>${people.length + cpus} of ${MAX_PLAYERS}</small></h2>
-      <ol class="lobby-players">${people.map((player, seat) => `<li class="${arrivedNow(player, seat) ? "joined" : ""}">${face(player, seat)}<strong>${esc(player.name)}</strong><small>${[seat === room.you ? "you" : "", player.host ? "host" : ""].filter(Boolean).join(", ")}</small>${seat === room.you ? `<button class="chip-button remove-button" data-action="face-pick">${player.face ? "Change face" : "Pick a face"}</button>` : ""}${hosting && seat ? `<button class="chip-button remove-button" data-action="remove-ask" data-seat="${seat}" aria-label="Remove ${esc(player.name)}">Remove</button>` : ""}</li>`).join("")}
+      <ol class="lobby-players">${people.map((player, seat) => `<li class="${arrivedNow(player, seat) ? "joined" : ""}">${face(player, seat)}${nameCell(player, seat)}<small>${[seat === room.you ? "you" : "", player.host ? "host" : ""].filter(Boolean).join(", ")}</small>${seat === room.you && !edit ? `<button class="chip-button remove-button" data-action="face-pick">${player.face ? "Change face" : "Pick a face"}</button>` : ""}${hosting && seat ? `<button class="chip-button remove-button" data-action="remove-ask" data-seat="${seat}" aria-label="Remove ${esc(player.name)}">Remove</button>` : ""}</li>`).join("")}
         ${Array.from({ length: cpus }, (_, n) => `<li class="cpu"><i style="background:${PLAYER_COLORS[people.length + n]}"></i><strong>Computer player</strong></li>`).join("")}
         ${people.length + cpus < MAX_PLAYERS ? `<li class="open"><i></i><strong>Waiting for friends…</strong></li>` : ""}</ol>
+      ${edit?.error ? `<p class="error rename-error" role="alert">${esc(edit.error)}</p>` : ""}
       </div><div class="lobby-col">
       ${hosting ? `<div class="lobby-fields">${setupFields(people.length)}</div>
         <div class="friends-row idle-row"><span>Time to answer<small class="field-note"> After that the game asks "Still there?" and then plays for that player until they are back.</small></span>
@@ -1760,7 +1799,10 @@ function renderLobby() {
       ${state.error ? `<p class="error" role="alert">${esc(state.error)}</p>` : ""}
       <div class="menu-row"><button class="chip-button" data-action="help">How to play</button><button class="chip-button" data-action="menu">${hosting ? "Close the room" : "Leave"}</button></div>
     </section></main>`;
+  state.redrawing = false;
   drawQr();
+  const typing = document.getElementById("rename");
+  if (typing && edit && edit.focused !== false && !edit.busy) { typing.focus(); const at = edit.caret ?? typing.value.length; typing.setSelectionRange(at, at); }
 }
 
 /** This device still has a seat in a friends game: the way back in, on the menu. */
@@ -1943,6 +1985,7 @@ function roomLog() {
 
 function onRoom(event) {
   if (event.note) toast(event.note);
+  if (room.phase !== "lobby" || !room.role) state.renaming = null;
   roomLog();
   if (!room.role) { state.ended = null; state.endAsk = false; state.still = null; state.idleOut = false; }
   if (room.link !== "lost") state.rejoining = 0;
@@ -2192,6 +2235,12 @@ document.addEventListener("click", (event) => {
   else if (action === "players") openLayer("players");
   else if (action === "leave-ask") openLayer("leave");
   else if (action === "face-pick") openLayer("faces");
+  else if (action === "rename") { state.renaming = { value: room.players[room.you]?.name ?? "", focused: true, error: "" }; renderLobby(); document.getElementById("rename")?.select(); }
+  else if (action === "rename-dice") {
+    const input = document.getElementById("rename");
+    state.suggested = sillyName(input?.value ?? "");
+    if (input) { input.value = state.suggested; input.focus(); }
+  }
   else if (action === "face") { const card = target.dataset.card || null; store.set("rollandtroll-face", card ?? ""); pickFace(card); closeLayer(true); if (state.screen === "lobby") renderLobby(); }
   else if (action === "new-name") {
     state.name = state.suggested = sillyName(state.name);

@@ -143,6 +143,33 @@ async function step(page) {
   await host.locator(".face-grid button:not(:disabled)").first().click();
   await phone.waitForFunction(() => document.querySelectorAll(".lobby-players .lobby-face").length === 2, null, { timeout: 15000 });
   await shot(host, "lobby-faces");
+  // Anyone can change their own name in the list: a click turns it into a box with the dice beside it.
+  assert.equal(await host.locator('.lobby-players [data-action="rename"]').count(), 1, "only your own name can be changed");
+  await phone.click('[data-action="rename"]');
+  await phone.click('[data-action="rename-dice"]');
+  assert.match(await phone.inputValue("#rename"), /^[A-Z][a-z]+ [A-Z][a-z]+$/);
+  await phone.fill("#rename", "hattie");
+  await phone.press("#rename", "Enter");
+  await phone.waitForSelector(".rename-error");
+  assert.match(await phone.textContent(".rename-error"), /already called hattie/i);
+  assert.equal(await phone.locator("#rename").count(), 1, "the box stays open after a name that is taken");
+  await phone.fill("#rename", "Phoebe");
+  await host.click('[data-bots="2"]');   // the lobby redraws on the phone: what is typed stays
+  await phone.waitForFunction(() => document.querySelectorAll(".lobby-players li.cpu").length === 2);
+  assert.equal(await phone.inputValue("#rename"), "Phoebe");
+  await host.click('[data-bots="1"]');
+  await phone.press("#rename", "Enter");
+  await host.waitForFunction(() => [...document.querySelectorAll(".lobby-players strong")].some((name) => name.textContent === "Phoebe"), null, { timeout: 15000 });
+  assert.equal(await phone.evaluate(() => localStorage.getItem("rollandtroll-name")), "Phoebe");
+  await shot(phone, "lobby-rename");
+  await phone.click('[data-action="rename"]');
+  await phone.fill("#rename", "Pho");
+  await phone.click(".lobby-head");   // a click outside the box takes the name
+  await host.waitForFunction(() => [...document.querySelectorAll(".lobby-players strong")].some((name) => name.textContent === "Pho"), null, { timeout: 15000 });
+  await host.click('[data-action="rename"]');
+  await host.fill("#rename", "Someone else");
+  await host.press("#rename", "Escape");
+  assert.equal(await host.locator('.lobby-players [data-action="rename"]').textContent(), "Hattie", "Escape keeps the old name");
 
   // A wrong code says so and stays on the join screen.
   const laptop = await open(browser, { width: 1100, height: 800 });
