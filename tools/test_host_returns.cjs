@@ -57,7 +57,6 @@ const log = (page) => page.evaluate(() => document.getElementById("log")?.textCo
   const phone = await join({ width: 390, height: 844 }, "Pho");
   const laptop = await join({ width: 1100, height: 800 }, "Zed");
   await host.waitForFunction(() => document.querySelectorAll(".lobby-players li:not(.cpu):not(.open)").length === 3);
-  await host.click('[data-opponents="0"]');
   await host.click('[data-action="start"]');
   const people = [host, phone, laptop];
   for (const page of people) await page.waitForSelector("button.card.pick", { timeout: 60000 });

@@ -1096,3 +1096,10 @@ body:has(#notice-layer .notice) .chat-home { z-index: 185; }
   .race:has(.chat-home) { padding-bottom: 90px; }
 }
 @media (prefers-reduced-motion: reduce) { .chat-sheet, #chat-layer.open .chat-sheet, .chat-fab { transition: none; } .chat-peek { animation: none; } }
+/* --- the host's lobby: as wide as the main menu on computers, players on the left and the choices on the right --- */
+.lobby-cols, .lobby-col { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); align-content: start; }
+@media (min-width: 761px) {
+  .lobby.hosting .menu-panel { width: min(940px, 100%); padding: 20px 24px; }
+  .lobby.hosting .lobby-cols { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px 28px; }
+  .lobby.hosting .lobby-col .big-button { width: 100%; }
+}
