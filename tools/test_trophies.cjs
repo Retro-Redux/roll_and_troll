@@ -142,7 +142,7 @@ async function page_(page, url, screen) {
   assert.deepEqual(await fits(`${screen.name}, empty`), []);
   assert.equal(await page.locator(".odd-grid .dark").count(), 22);
   assert.deepEqual(await page.evaluate(async () => { const { TROPHIES } = await import(new URL("./trophies.js", document.baseURI).href);
-    const missing = []; for (const trophy of TROPHIES) { const image = new Image(); image.src = trophy.art ?? `assets/trophies/${trophy.id}.webp`; await image.decode().catch(() => missing.push(trophy.id)); } return missing; }), [], "every trophy has its picture");
+    const missing = []; for (const trophy of TROPHIES) { const image = new Image(); image.src = `assets/trophies/${trophy.id}.webp`; await image.decode().catch(() => missing.push(trophy.id)); } return missing; }), [], "every trophy has its picture");
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/empty-${screen.name}.png` });
   // Six places, for a full table.
   await menu(page, url, { ...SAMPLE, places: { 1: 2, 4: 1, 6: 3 } });

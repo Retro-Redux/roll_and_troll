@@ -9,7 +9,7 @@ const SEEN_MATCHES = 30;   // how many recent matches are remembered, so a reloa
 const esc = (text) => String(text).replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch]));
 
 /** The odd trophies, in shelf order. `how` shows once it is found; before that only the hint does.
- * The picture is assets/trophies/<id>.webp, or `art` while that is still being painted. */
+ * The picture is assets/trophies/<id>.webp. */
 export const TROPHIES = [
   { id: "first-across", name: "First across", how: "Won a race.", hint: "Be quicker than everyone, once." },
   { id: "clean-sweep", name: "Clean sweep", how: "Won every race in a match.", hint: "Leave nothing for anyone else." },
@@ -23,16 +23,16 @@ export const TROPHIES = [
   { id: "tombstone", name: "Rest in pieces", how: "Got knocked out of a race.", hint: "Something on the track bites." },
   { id: "still-stretching", name: "Still stretching", how: "Was still on the first five spaces when the race ended.", hint: "What's the hurry?" },
   { id: "empty-pockets", name: "Empty pockets", how: "Finished a whole match without a single point.", hint: "It takes talent to win this little." },
-  { id: "beast-bait", name: "Beast bait", how: "Got caught by the Beast.", hint: "You smell delicious.", art: "assets/chips/bonus.webp" },
-  { id: "down-the-hatch", name: "Down the hatch", how: "Fell through a trapdoor.", hint: "Mind the floor on Wildcard Way.", art: "assets/cards/wildcard-back.webp" },
-  { id: "bridesmaid", name: "Always the bridesmaid", how: "Finished second three races in a row.", hint: "So close. So close. So close.", art: "assets/chips/silver.webp" },
-  { id: "on-a-roll", name: "On a roll", how: "Won three matches in a row.", hint: "Win. Then do it again. Then again.", art: "assets/dice/die-3.webp" },
-  { id: "globe-trotter", name: "Globe-trotter", how: "Won a race on all four tracks.", hint: "See the world. Win there.", art: "assets/ui/icon.webp" },
-  { id: "home-crowd", name: "Home crowd", how: "Won a match against friends.", hint: "Beat somebody who can complain about it.", art: "assets/ui/trophy.webp" },
-  { id: "old-boots", name: "Old boots", how: "Ran 100 races.", hint: "Keep going. Keep going. Keep going.", art: "assets/chips/gold.webp" },
-  { id: "whole-family", name: "Whole family", how: "Won a race with all 36 Roll & Troll racers.", hint: "Fill the first wall.", art: "assets/logo-square-192.webp" },
-  { id: "second-cousins", name: "Second cousins", how: "Won a race with all 36 Second Spin racers.", hint: "Fill the other wall.", art: "assets/logo-second-spin-square-192.webp" },
-  { id: "full-troll", name: "Full Troll", how: "Won a race with all 72 racers.", hint: "Leave no frame empty.", art: "assets/logo-full-troll-square-192.webp" },
+  { id: "beast-bait", name: "Beast bait", how: "Got caught by the Beast.", hint: "You smell delicious." },
+  { id: "down-the-hatch", name: "Down the hatch", how: "Fell through a trapdoor.", hint: "Mind the floor on Wildcard Way." },
+  { id: "bridesmaid", name: "Always the bridesmaid", how: "Finished second three races in a row.", hint: "So close. So close. So close." },
+  { id: "on-a-roll", name: "On a roll", how: "Won three matches in a row.", hint: "Win. Then do it again. Then again." },
+  { id: "globe-trotter", name: "Globe-trotter", how: "Won a race on all four tracks.", hint: "See the world. Win there." },
+  { id: "home-crowd", name: "Home crowd", how: "Won a match against friends.", hint: "Beat somebody who can complain about it." },
+  { id: "old-boots", name: "Old boots", how: "Ran 100 races.", hint: "Keep going. Keep going. Keep going." },
+  { id: "whole-family", name: "Whole family", how: "Won a race with all 36 Roll & Troll racers.", hint: "Fill the first wall." },
+  { id: "second-cousins", name: "Second cousins", how: "Won a race with all 36 Second Spin racers.", hint: "Fill the other wall." },
+  { id: "full-troll", name: "Full Troll", how: "Won a race with all 72 racers.", hint: "Leave no frame empty." },
 ];
 
 const blank = () => ({ v: 1, since: 0, races: 0, runs: {}, wins: {}, played: 0, won: 0, streak: 0, best: 0, places: {}, comeback: null, seconds: 0, tracks: [], shame: { beast: 0, trapdoor: 0, trips: 0, last: 0 }, beatenBy: {}, found: {}, fresh: [], seen: [] });
@@ -139,7 +139,7 @@ export function trophiesButton() {
   return `<button class="chip-button trophies-button" data-action="trophies">${CUP}<span>Trophies</span>${fresh ? `<b class="fresh">${fresh}<span class="spoken"> new</span></b>` : ""}</button>`;
 }
 
-const picture = (trophy) => `<img src="${trophy.art ?? `assets/trophies/${trophy.id}.webp`}" alt="" loading="lazy" />`;
+const picture = (trophy) => `<img src="assets/trophies/${trophy.id}.webp" alt="" loading="lazy" />`;
 const plural = (count, one, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
 const top = (counts, tie = {}) => Object.keys(counts).sort((a, b) => counts[b] - counts[a] || (tie[b] ?? 0) - (tie[a] ?? 0))[0];
 const times = (count) => (count === 1 ? "once" : count === 2 ? "twice" : `${count} times`);
