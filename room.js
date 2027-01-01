@@ -3,6 +3,7 @@
 // (WebRTC, set up through PeerJS's free public server). There is no game server of our own.
 import { direct as api, setRemote } from "./backend.js";
 import { tidyChat } from "./emoji.js";
+import { CODE } from "./build.js";
 
 export const CODE_LENGTH = 4;
 export const MAX_PLAYERS = 6;
@@ -217,6 +218,9 @@ async function serve(conn, message) {
       return refuse(conn, "That game has already started, and a game in progress can't be joined. Try another code.");
     }
     if (!seat) {
+      // Two versions of the game could disagree about a race. Only new seats are checked: someone who
+      // already plays and comes back is never locked out for it.
+      if (message.code !== CODE) return refuse(conn, "You and the host have different versions of the game. Both of you reload the page, then the host opens a new room.");
       if (seats.length >= MAX_PLAYERS) return refuse(conn, "That game is full. Try another code.");
       const name = String(message.name ?? "").trim().slice(0, 24) || "Player";
       if (seats.some((each) => each.name.toLowerCase() === name.toLowerCase())) return refuse(conn, `Someone in this game is already called ${name}. Pick another name.`);
@@ -1191,7 +1195,7 @@ function dialAt(at, name, first, claim) {
     old?.close();
     heard = Date.now();
     const kept = savedSeat();
-    send(conn, { t: "join", name, face: myFace, token: seatToken(), spare: kept?.code === room.code ? kept.tokens : [], claim, big: matchMedia("(pointer: fine)").matches && innerWidth >= 900 });
+    send(conn, { t: "join", code: CODE, name, face: myFace, token: seatToken(), spare: kept?.code === room.code ? kept.tokens : [], claim, big: matchMedia("(pointer: fine)").matches && innerWidth >= 900 });
   });
   conn.on("data", (raw) => {
     let message;
