@@ -998,3 +998,12 @@ body input, body textarea, body [contenteditable] { -webkit-user-select: text; u
 /* The racer's square has a shadow below it: lifted by half of that, its top corner and the shadow's bottom
    corner keep the same distance to the track, tilted or straightened. The upright phone stage is left alone. */
 .board-wrap:not(.tall) .onstage-star > .onstage-art { translate: 0 calc(var(--u) * -2.35); }
+
+/* --- Upright phone stage: a larger racer, the die centred between the title and the racer ------------------------ */
+.board-wrap.tall .onstage { --u: .46cqw; height: 46cqw; }
+.board-wrap.tall .infield-body .die { width: auto; height: min(100%, 46cqw); aspect-ratio: 1; }
+.board-wrap.tall .onstage-star { gap: 4cqw; translate: 0 calc(var(--u) * -3.5); }
+.board-wrap.tall .onstage-art { margin-left: 1cqw; }
+/* The racer and its starburst sit a little higher, so the space under the racer (shadow included) matches the space
+   on its left. The starburst fades out along its top edge, as it does on the right. */
+.board-wrap.tall .onstage-glow { top: calc(var(--u) * -14); bottom: calc(var(--u) * -6.5); -webkit-mask-image: linear-gradient(to bottom, transparent, #000 42%); mask-image: linear-gradient(to bottom, transparent, #000 42%); }
