@@ -1,0 +1,87 @@
+/* The trophy page: a shelf with totals, and the wall of racers. */
+.trophies-button { display: inline-flex; gap: 6px; align-items: center; justify-content: center; }
+.trophies-button svg { color: #c98a00; flex: none; }
+.trophies-button .fresh { padding: 0 7px; border-radius: 999px; background: #c2185b; color: #fff; font-size: .8em; }
+
+.sheet.trophies { grid-template-rows: auto auto minmax(0, 1fr); width: min(980px, 100%); border-color: var(--cream); background: var(--ink); color: var(--cream); box-shadow: 0 10px 0 #0008; }
+.trophies button:not(.chip-button) { font: inherit; color: inherit; cursor: pointer; }
+.trophies-top { display: flex; gap: 12px; align-items: center; justify-content: space-between; padding: 20px 28px 0; }
+.trophies-top h2 { font-size: clamp(2.2rem, 6vw, 3.1rem); line-height: 1; text-transform: uppercase; }
+.trophies-top h2 i { font-style: normal; }
+.trophies-tabs { display: flex; gap: 8px; padding: 12px 28px 0; border-bottom: 3px solid var(--cream); }
+.trophies .trophies-tabs button { min-height: 44px; padding: 0 20px; border: 3px solid var(--cream); border-bottom: 0; border-radius: 14px 14px 0 0; background: #2b1a55; font-family: var(--display); font-size: 1.15rem; }
+.trophies .trophies-tabs button[aria-selected="true"] { background: var(--yellow); color: var(--ink); }
+/* Both pages share one cell, so changing tabs never changes the size of the window. */
+.trophies-pages { display: grid; padding: 16px 28px 26px; overflow-y: auto; }
+.trophies-pages > section { grid-area: 1 / 1; min-width: 0; }
+.trophies-pages > section[hidden] { display: block; visibility: hidden; }
+.trophies h3 { margin: 0 0 6px; font-family: var(--display); font-size: 1.15rem; }
+
+.prizes-shelf { display: grid; grid-template-columns: repeat(3, 1fr); padding: 12px 10px 0; align-items: start; border-bottom: 14px solid var(--orange); border-radius: 16px 16px 6px 6px; background: radial-gradient(circle at 50% 0, #4a2b8f, #2b1a55 75%); box-shadow: 0 5px 0 #b85a00; }
+.prize { display: grid; justify-items: center; gap: 4px; padding-bottom: 8px; text-align: center; }
+.prize > img { width: 136px; height: 136px; }
+.prize > .medal { width: 116px; height: 116px; margin: 10px; }
+.prize b { padding: 1px 10px; border: 2px solid var(--ink); border-radius: 7px; background: var(--yellow); color: var(--ink); font-size: .95rem; }
+.prize small { font-size: .9rem; font-weight: 700; }
+.medal { display: block; border: 5px solid var(--yellow); border-radius: 50%; outline: 3px solid var(--ink); background: var(--cream); overflow: hidden; }
+.medal .portrait { width: 100%; height: 100%; }
+.medal.none { display: grid; place-items: center; border-color: #6b5a9c; background: #1b1135; color: #a998da; font-family: var(--display); font-size: 2.6rem; }
+.trophies .dark { filter: brightness(0) opacity(.55); }
+
+.tallies { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 18px; }
+.tallies > *, .finishes, .odd { border: 3px solid var(--cream); border-radius: 16px; background: #2b1a55; }
+.trophies .tallies > * { padding: 6px 14px 8px; text-align: left; }
+.tallies b { display: block; color: var(--yellow); font-family: var(--display); font-size: 2.1rem; line-height: 1.1; }
+.tallies span { font-size: .92rem; font-weight: 800; }
+.tallies button span { text-decoration: underline; text-underline-offset: 3px; }
+.trophies-low { display: grid; grid-template-columns: 2fr 3fr; gap: 12px; margin-top: 12px; }
+.finishes, .odd { padding: 10px 14px 12px; }
+.finishes > div { display: grid; grid-template-columns: 2.4em 1fr 1.6em; gap: 8px; align-items: center; margin-top: 5px; font-weight: 800; }
+.finishes i { display: block; height: 18px; }
+.finishes u { display: block; height: 100%; min-width: 12px; border: 2px solid var(--cream); border-radius: 7px; background: var(--blue); }
+.finishes u[hidden] { display: none; }
+.finishes > div:nth-of-type(1) u { background: var(--yellow); }
+.finishes div > b { text-align: right; }
+.odd-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; }
+.trophies .odd-grid button { position: relative; display: grid; aspect-ratio: 1; min-height: 44px; padding: 5px; place-items: center; border: 3px solid transparent; border-radius: 14px; background: none; }
+.odd-grid button > * { min-width: 0; min-height: 0; }
+.odd-grid button img { position: absolute; inset: 5px; width: calc(100% - 10px); height: calc(100% - 10px); object-fit: contain; filter: hue-rotate(var(--tint, 0deg)); }
+.odd-grid .medal { width: 92%; height: 92%; border-width: 4px; }
+.trophies .odd-grid button.dark { filter: none; }
+.odd-grid .dark img, .odd-grid .dark .medal { filter: brightness(0) opacity(.55); }
+.trophies .odd-grid button[aria-pressed="true"] { border-color: var(--yellow); background: #4a2b8f; }
+.odd-grid .new::after { content: ""; position: absolute; top: 2px; right: 2px; width: 14px; height: 14px; border: 2px solid var(--ink); border-radius: 50%; background: var(--pink); }
+.odd-note { display: grid; min-height: 3.1em; margin-top: 6px; align-content: start; font-size: .95rem; line-height: 1.35; }
+.odd-note strong { color: var(--yellow); font-family: var(--display); font-size: 1.1rem; }
+
+.wall-top { display: flex; gap: 16px; align-items: center; justify-content: space-between; }
+.wall-top p { max-width: 34em; line-height: 1.35; font-weight: 600; }
+.wall-sets { display: flex; flex: none; gap: 8px; }
+.trophies .wall-sets .chip-button { min-height: 44px; }
+.trophies .wall-sets .chip-button[aria-pressed="true"] { background: var(--blue); }
+.wall[hidden] { display: none; }
+.wall > p { margin: 8px 0 10px; color: var(--yellow); font-weight: 800; }
+.wall ul { display: grid; grid-template-columns: repeat(9, 1fr); gap: 12px; margin: 0; padding: 0; list-style: none; }
+.wall li { position: relative; aspect-ratio: 1; border: 4px solid var(--yellow); border-radius: 14px; background: var(--cream); color: var(--ink); }
+.wall li .portrait { width: 100%; height: 100%; border-radius: 9px; }
+.wall li b { position: absolute; right: -9px; bottom: -9px; min-width: 28px; padding: 0 5px; border: 3px solid var(--ink); border-radius: 999px; background: var(--yellow); text-align: center; font-size: .9rem; }
+.wall li.none { display: grid; place-items: center; border: 3px dashed #6b5a9c; background: #2b1a55; color: #a998da; font-family: var(--display); font-size: 1.7rem; }
+.wall li.best::before { content: "★"; position: absolute; z-index: 1; top: -17px; left: -11px; color: var(--pink); font-size: 1.7rem; line-height: 1.2; -webkit-text-stroke: 4px var(--ink); paint-order: stroke fill; }
+
+@media (max-width: 700px) {
+  .trophies-top { padding: 14px 14px 0; }
+  .trophies-tabs { padding: 10px 14px 0; }
+  .trophies .trophies-tabs button { flex: 1; padding: 0 4px; font-size: clamp(.92rem, 4.4vw, 1.05rem); white-space: nowrap; }
+  .trophies-pages { padding: 12px 14px 20px; }
+  .prizes-shelf { padding: 8px 2px 0; }
+  .prize > img { width: 92px; height: 92px; }
+  .prize > .medal { width: 80px; height: 80px; margin: 6px; }
+  .prize b { padding: 1px 5px; font-size: .78rem; }
+  .prize small { font-size: .78rem; }
+  .tallies { grid-template-columns: 1fr 1fr; gap: 8px; }
+  .trophies-low { grid-template-columns: minmax(0, 1fr); }
+  .odd-grid { grid-template-columns: repeat(4, 1fr); }
+  .odd-note { min-height: 5.6em; }
+  .wall-top { display: grid; gap: 10px; }
+  .wall ul { grid-template-columns: repeat(4, 1fr); }
+}

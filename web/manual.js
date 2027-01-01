@@ -30,7 +30,7 @@ const PAINTED = {
 const GROUND = { cover: "#6c05be", chaos: "#fc5601", roll: "#03e9e7", powers: "#05d104", "four-races": "#f40291" };
 
 const COLOURS = ["#ff3d7f", "#ff8a1f", "#ffc914", "#3ecf6e", "#19b5fe", "#a45cff"];
-const rainbow = (text) => {
+export const rainbow = (text) => {
   let step = 0;
   return `<span aria-hidden="true">${[...text].map((ch) => (ch === " " ? " " : `<i style="color:${COLOURS[step++ % COLOURS.length]}">${esc(ch)}</i>`)).join("")}</span><span class="manual-sr">${esc(text)}</span>`;
 };

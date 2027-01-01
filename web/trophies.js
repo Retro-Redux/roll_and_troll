@@ -1,0 +1,200 @@
+// The trophy page: what this device has won. Everything is counted from the finished races and matches the game
+// reports, and kept on this device only. Nothing here changes a race.
+import { portrait } from "./portraits.js";
+import { rainbow } from "./manual.js";
+
+const KEY = "rollandtroll-trophies";
+const SEEN_MATCHES = 30;   // how many recent matches are remembered, so a reload never counts a race twice
+const esc = (text) => String(text).replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch]));
+
+/** The odd trophies, in shelf order. `how` shows once it is found; before that only the hint does.
+ * `art` is the picture. Most are stand-ins (`tint` turns the cup another color) until each has its own. */
+export const TROPHIES = [
+  { id: "first-across", name: "First across", how: "Won a race.", hint: "Be quicker than everyone, once.", art: "assets/chips/gold.webp" },
+  { id: "clean-sweep", name: "Clean sweep", how: "Won every race in a match.", hint: "Leave nothing for anyone else.", art: "assets/ui/trophy.webp", tint: 140 },
+  { id: "last-to-first", name: "Last to first", how: "Won a match after sitting alone in last place at the halfway mark.", hint: "Start badly. Then don't.", art: "assets/ui/trophy.webp", tint: 250 },
+  { id: "photo-finish", name: "Photo finish", how: "Won a match by a single point.", hint: "Win, but only just.", art: "assets/chips/bonus.webp" },
+  { id: "two-heads", name: "Two heads, one crown", how: "Shared the win with somebody on the same score.", hint: "Learn to share.", art: "assets/chips/silver.webp" },
+  { id: "full-house", name: "Full house", how: "Won a match at a full table of six.", hint: "Invite everybody, then beat them.", art: "assets/ui/trophy.webp", tint: 70 },
+  { id: "slow-and-steady", name: "Slow and steady", how: "Won a race with Snail.", hint: "The fast ones never see it coming.", racer: "inchworm" },
+  { id: "big-family", name: "Big family", how: "Won races with ten different racers.", hint: "Don't play favorites.", art: "assets/cards/back.webp" },
+  { id: "out-of-time", name: "Out of time", how: "Won a race that had to be called because nobody could finish it.", hint: "Outlast the referee.", racer: "stickler" },
+  { id: "tombstone", name: "Rest in pieces", how: "Got knocked out of a race.", hint: "Something on the track bites.", art: "assets/ui/graveyard.webp" },
+  { id: "still-stretching", name: "Still stretching", how: "Was still on the first five spaces when the race ended.", hint: "What's the hurry?", art: "assets/dice/die-1.webp" },
+  { id: "empty-pockets", name: "Empty pockets", how: "Finished a whole match without a single point.", hint: "It takes talent to win this little.", racer: "mouth" },
+];
+
+const blank = () => ({ v: 1, since: 0, races: 0, runs: {}, wins: {}, played: 0, won: 0, streak: 0, best: 0, places: {}, comeback: null, found: {}, fresh: [], seen: [] });
+
+export function record() {
+  try {
+    const kept = JSON.parse(localStorage.getItem(KEY));
+    if (kept?.v === 1) return { ...blank(), ...kept };
+  } catch { /* nothing kept, or not readable: start empty */ }
+  return blank();
+}
+const keep = (data) => { try { localStorage.setItem(KEY, JSON.stringify(data)); } catch { /* private browsing: nothing is kept */ } };
+
+const sum = (counts) => Object.values(counts).reduce((total, count) => total + count, 0);
+
+/** Take in every finished race of this match that was not counted yet, and the match itself once it is over.
+ * Safe to call again with the same view: a reload, a resumed match or a second screen of results adds nothing. */
+export function countMatch(view) {
+  if (!view?.id || !view.history?.length) return;
+  const data = record(), me = view.you ?? 0;
+  let match = data.seen.find((entry) => entry.id === view.id);
+  if (!match) { match = { id: view.id, races: 0, done: false }; data.seen = [...data.seen, match].slice(-SEEN_MATCHES); }
+  const over = view.status === "finished";
+  if (match.races >= view.history.length && (match.done || !over)) return;
+  data.since ||= Date.now();
+  const find = (id) => { if (!data.found[id]) { data.found[id] = Date.now(); data.fresh.push(id); } };
+
+  for (const race of view.history.slice(match.races)) {
+    const mine = race.results.filter((row) => row.player === me);
+    if (!mine.length) continue;
+    data.races += 1;
+    for (const row of mine) {
+      data.runs[row.card] = (data.runs[row.card] ?? 0) + 1;
+      if (row.place === 1) {
+        data.wins[row.card] = (data.wins[row.card] ?? 0) + 1;
+        find("first-across");
+        if (row.card === "inchworm") find("slow-and-steady");
+        if (race.called) find("out-of-time");
+        if (Object.keys(data.wins).length >= 10) find("big-family");
+      }
+      if (row.out && !row.place) find("tombstone");
+      if (!row.out && !row.place && row.pos != null && row.pos <= 5) find("still-stretching");
+    }
+  }
+  match.races = Math.max(match.races, view.history.length);
+
+  if (over && !match.done) {
+    match.done = true;
+    const score = Object.fromEntries(view.players.map((player) => [player.id, player.score]));
+    const others = view.players.filter((player) => player.id !== me).map((player) => player.score);
+    const place = 1 + others.filter((points) => points > score[me]).length, won = place === 1;
+    data.played += 1;
+    data.places[place] = (data.places[place] ?? 0) + 1;
+    data.streak = won ? data.streak + 1 : 0;
+    data.best = Math.max(data.best, data.streak);
+    if (score[me] === 0) find("empty-pockets");
+    if (won) {
+      data.won += 1;
+      const next = Math.max(...others);
+      if (next === score[me]) find("two-heads");
+      if (score[me] - next === 1) find("photo-finish");
+      if (view.players.length === 6) find("full-house");
+      if (view.history.length > 1 && view.history.every((race) => race.results.some((row) => row.player === me && row.place === 1))) find("clean-sweep");
+      // The scores after each race: how far behind the leader was this player, and were they last at half time?
+      const running = Object.fromEntries(view.players.map((player) => [player.id, 0]));
+      let gap = 0;
+      view.history.forEach((race, index) => {
+        for (const row of race.results) running[row.player] += row.points;
+        gap = Math.max(gap, Math.max(...Object.values(running)) - running[me]);
+        if (index + 1 === view.history.length / 2 && view.players.every((player) => player.id === me || running[player.id] > running[me])) find("last-to-first");
+      });
+      const last = view.history.at(-1).results.find((row) => row.player === me);
+      if (gap > (data.comeback?.gap ?? 0) && last) data.comeback = { gap, card: last.card };
+    }
+  }
+  keep(data);
+}
+
+/** How many trophies were found since the page was last opened. */
+export const freshTrophies = () => record().fresh.length;
+
+const CUP = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M7 3h10v2h3v3a4 4 0 0 1-4 4h-.3A5 5 0 0 1 13 14.900V18h3v3H8v-3h3v-3.100A5 5 0 0 1 8.300 12H8a4 4 0 0 1-4-4V5h3V3zm0 4H6v1a2 2 0 0 0 1 1.700V7zm10 0v2.700A2 2 0 0 0 18 8V7h-1z" fill="currentColor"/></svg>';
+export function trophiesButton() {
+  const fresh = freshTrophies();
+  return `<button class="chip-button trophies-button" data-action="trophies">${CUP}<span>Trophies</span>${fresh ? `<b class="fresh">${fresh}<span class="spoken"> new</span></b>` : ""}</button>`;
+}
+
+const picture = (trophy) => (trophy.racer ? `<span class="medal">${portrait(trophy.racer, { face: true })}</span>`
+  : `<img src="${trophy.art}" alt=""${trophy.tint ? ` style="--tint:${trophy.tint}deg"` : ""} />`);
+const plural = (count, one, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
+const top = (counts, tie = {}) => Object.keys(counts).sort((a, b) => counts[b] - counts[a] || (tie[b] ?? 0) - (tie[a] ?? 0))[0];
+const ordinal = (place) => `${place}${["st", "nd", "rd"][place - 1] ?? "th"}`;
+const day = (time) => new Date(time).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
+
+function note(trophy, data) {
+  if (!trophy) return "<strong>Tap a trophy</strong><span>See how it was earned, or get a hint for one you are missing.</span>";
+  const at = data.found[trophy.id];
+  return at ? `<strong>${esc(trophy.name)}</strong><span>${esc(trophy.how)} Found ${esc(day(at))}.</span>`
+    : `<strong>Still hidden</strong><span>Hint: ${esc(trophy.hint)}</span>`;
+}
+
+function prize(art, plaque, line) {
+  return `<div class="prize">${art}<b>${esc(plaque)}</b><small>${esc(line)}</small></div>`;
+}
+
+export function trophiesHtml(cast, back) {
+  const data = record();
+  const favorite = top(data.runs, data.wins), comeback = data.comeback;
+  const racer = (id) => `<span class="medal">${portrait(id)}</span>`, empty = '<span class="medal none" aria-hidden="true">?</span>';
+  const most = Math.max(1, ...Object.values(data.places)), lowest = Math.max(4, ...Object.keys(data.places).map(Number));
+  const wonWith = Object.keys(data.wins).filter((id) => cast[id]).length, everyone = Object.keys(cast).length;
+  const found = TROPHIES.filter((trophy) => data.found[trophy.id]).length;
+  const best = Math.max(0, ...Object.values(data.wins));
+  const wall = (set) => {
+    const ids = Object.keys(cast).filter((id) => cast[id].set === set);
+    return `<div class="wall" data-wall="${set}"${set === "base" ? "" : " hidden"}>
+      <p>${ids.filter((id) => data.wins[id]).length} of ${ids.length} framed</p>
+      <ul>${ids.map((id) => { const wins = data.wins[id]; return wins
+        ? `<li class="${wins === best && best > 1 ? "best" : ""}" title="${esc(cast[id].name)}">${portrait(id)}<b aria-hidden="true">${wins}</b><span class="spoken">${esc(cast[id].name)}, ${plural(wins, "win")}</span></li>`
+        : '<li class="none"><span aria-hidden="true">?</span><span class="spoken">Not won with yet</span></li>'; }).join("")}</ul></div>`;
+  };
+  return `<div class="sheet trophies" role="dialog" aria-modal="true" aria-label="Trophies">
+    <div class="trophies-top"><h2>${rainbow("Trophies")}</h2>${back}</div>
+    <div class="trophies-tabs" role="tablist"><button role="tab" data-tab="shelf" aria-selected="true">Shelf</button><button role="tab" data-tab="wall" aria-selected="false">Wall of racers</button></div>
+    <div class="trophies-pages">
+      <section data-page="shelf" aria-label="Shelf">
+        <div class="prizes-shelf">
+          ${prize(favorite ? racer(favorite) : empty, "Favorite racer", favorite ? `${cast[favorite]?.name ?? favorite}, ${plural(data.runs[favorite], "race")}` : "Nobody yet")}
+          ${prize(`<img class="${data.won ? "" : "dark"}" src="assets/ui/trophy.webp" alt="" />`, plural(data.won, "match won", "matches won"), data.played ? `out of ${data.played} played` : "Finish one to begin")}
+          ${prize(comeback ? racer(comeback.card) : empty, "Best comeback", comeback ? `From ${plural(comeback.gap, "point")} behind` : "None yet")}
+        </div>
+        <div class="tallies">
+          <div><b>${data.races}</b><span>${data.races === 1 ? "race" : "races"} run</span></div>
+          <div><b>${sum(data.wins)}</b><span>${sum(data.wins) === 1 ? "race" : "races"} won</span></div>
+          <div><b>${data.best}</b><span>best winning streak</span></div>
+          <button data-tab="wall"><b>${wonWith}</b><span>of ${everyone} racers framed</span></button>
+        </div>
+        <div class="trophies-low">
+          <div class="finishes"><h3>Where your matches end</h3>${Array.from({ length: lowest }, (_, index) => { const count = data.places[index + 1] ?? 0;
+            return `<div><span>${ordinal(index + 1)}</span><i><u style="width:${(count / most) * 100}%"${count ? "" : " hidden"}></u></i><b>${count}</b></div>`; }).join("")}</div>
+          <div class="odd"><h3>Odd trophies, ${found} of ${TROPHIES.length} found</h3>
+            <div class="odd-grid">${TROPHIES.map((trophy) => `<button data-trophy="${trophy.id}" aria-pressed="false" class="${data.found[trophy.id] ? "" : "dark"}${data.fresh.includes(trophy.id) ? " new" : ""}" aria-label="${data.found[trophy.id] ? esc(trophy.name) : "Hidden trophy"}">${picture(trophy)}</button>`).join("")}</div>
+            <p class="odd-note" aria-live="polite">${note(null, data)}</p></div>
+        </div>
+      </section>
+      <section data-page="wall" aria-label="Wall of racers" hidden>
+        <div class="wall-top"><p>Win a race with a racer and it gets a frame. The number counts the wins, and a star marks your best.</p>
+          <div class="wall-sets"><button class="chip-button" data-set="base" aria-pressed="true">Roll &amp; Troll</button><button class="chip-button" data-set="second" aria-pressed="false">Second Spin</button></div></div>
+        ${wall("base")}${wall("second")}
+      </section>
+    </div></div>`;
+}
+
+/** Tabs, sets and the trophy notes. Opening the page also clears the "new" mark on the menu button. */
+export function wireTrophies(root) {
+  const data = record();
+  if (data.fresh.length) keep({ ...data, fresh: [] });
+  const sheet = root.querySelector(".sheet.trophies");
+  const show = (tab) => {
+    for (const page of sheet.querySelectorAll("[data-page]")) page.hidden = page.dataset.page !== tab;
+    for (const button of sheet.querySelectorAll("[role=tab]")) button.setAttribute("aria-selected", String(button.dataset.tab === tab));
+    sheet.querySelector(".trophies-pages").scrollTop = 0;
+  };
+  sheet.addEventListener("click", (event) => {
+    const button = event.target.closest("button");
+    if (!button) return;
+    if (button.dataset.tab) show(button.dataset.tab);
+    else if (button.dataset.set) {
+      for (const wall of sheet.querySelectorAll("[data-wall]")) wall.hidden = wall.dataset.wall !== button.dataset.set;
+      for (const other of sheet.querySelectorAll("[data-set]")) other.setAttribute("aria-pressed", String(other === button));
+    } else if (button.dataset.trophy) {
+      for (const other of sheet.querySelectorAll("[data-trophy]")) other.setAttribute("aria-pressed", String(other === button));
+      sheet.querySelector(".odd-note").innerHTML = note(TROPHIES.find((trophy) => trophy.id === button.dataset.trophy), data);
+    }
+  });
+}
