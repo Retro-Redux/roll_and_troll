@@ -1803,7 +1803,7 @@ function renderLobby() {
         <div class="friends-row idle-row"><span>Time to answer<small class="field-note"> After that the game asks "Still there?" and then plays for that player until they are back.</small></span>
           <div class="stepper"><button data-action="idle-limit" aria-label="Time to answer: ${idleWords(idleChoice())}. Change">${idleWords(idleChoice())}</button></div></div>
         <button class="big-button" data-action="start"${friends ? "" : " disabled"}>Start the game</button>
-        <p class="field-note lobby-warning">${friends ? "" : "The game can start once a friend has joined. To play against the computer alone, use Play on the main menu. "}The game runs on this device. Keep this page open and the screen on: if you close it, the game ends for everyone.</p>`
+        <p class="field-note lobby-warning">${friends ? "" : "The game can start once a friend has joined. To play against the computer alone, use Play on the main menu. "}The game runs on this device, so keep this page open and the screen on. If you drop out during a game, another player's device takes over. If none is ready, the game is saved here and waits for you.</p>`
       : `<p class="lobby-how">${esc(setNames[choices.racers])} racers on ${esc(trackNames[choices.tracks])}. ${choices.draft ? "You draft your racers." : "Racers are dealt."} A race is called after ${Number(choices.rounds) || state.rounds} rounds. Time to answer: ${esc(idleWords(choices.idle)).toLowerCase()}.</p>
         <p class="status waiting">Waiting for ${esc(people[0]?.name ?? "the host")} to start the game…</p>`}
       </div></div>
