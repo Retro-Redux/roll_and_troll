@@ -58,3 +58,17 @@ node tools/test_portraits.cjs http://localhost:8000 firefox
 ```
 
 Painted art lives under `web/assets`: `logo*.png` (title and menu), `boards/` (one backdrop per track), `tiles/` (board space icons), `chips/` (scoring chips), `cards/` and `wildcards/` (card frames and the surprise card pictures). The game writes all numbers, names and rules text on top of the art.
+
+## Playing without internet, and new versions
+
+A built site keeps itself on the player's device (`web/sw.js`), so a solo game opens and runs offline. `tools/build_site.py`
+names each build after its contents (`web/build.js`) and gives `sw.js` the list of files with their checksums. From the source
+folder (`make run`) all of this is off.
+
+- A new version is downloaded beside the old one and counts only when every file matches the list.
+- It takes over with a reload on the title screen, or before hosting or joining a game with friends (`web/offline.js`). Never during a race, while
+  this device has a seat in a friends game, or while a second window has the game open.
+- A new player can join a room only when both devices run the same scripts and rules engine (`CODE` in `build.js`).
+- On raw.githack.com test builds it is off unless the link ends in `?offline`.
+
+After changing files inside a built `_site`, run `python3 tools/build_site.py --stamp _site`. `tools/test_offline.cjs` checks all of the above.
