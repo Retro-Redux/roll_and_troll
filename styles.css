@@ -225,6 +225,8 @@ button.card:hover, button.card:focus-visible { transform: translateY(-10px) rota
 .loading-slot { display: grid; place-items: center; }
 .loading-slot > * { grid-area: 1 / 1; margin: 0; }
 .loading-note::after { content: ""; display: inline-block; width: .6em; height: .6em; margin-left: .6em; border-radius: 50%; background: var(--yellow); animation: loading-pulse 1s ease-in-out infinite; }
+.loading-note span { transition: opacity .2s; }
+.loading-note span.swap { opacity: 0; }
 @keyframes loading-pulse { 50% { opacity: 0.35; } }
 
 /* Title screen */
