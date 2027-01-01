@@ -139,3 +139,5 @@ html.larger-text { font-size: 120%; }
   /* The name has the row to itself, up to the total. */
   .larger-text .final .breakdown tbody th { grid-column: 1 / -1; grid-row: 1; padding-right: 2.6em; }
 }
+/* The main menu still fits a laptop's window. */
+@media (min-width: 761px) { .larger-text .main-menu { padding-block: 18px; gap: 20px; } .larger-text .main-menu .menu-panel { gap: 12px; } }
