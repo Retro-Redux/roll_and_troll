@@ -107,7 +107,17 @@ class LocalMatch(Match):
 
     def save(self) -> dict[str, Any]:
         """The match as a recipe: how it was set up and every choice since. Small enough to store after each choice."""
-        return {"v": 1, "id": self.id, **self._recipe, "log": copy.deepcopy(self._log)}
+        return {"v": 1, "id": self.id, **self._recipe, "log": copy.deepcopy(self._log), "stands": self._stands()}
+
+    def _stands(self) -> list[Any] | None:
+        """Where the match stands, kept with a saved match. An update to the rules can make the same dice and choices
+        play out differently, and a match that comes back changed must not pass for the one that was left."""
+        if self.stage == "draft":
+            return None  # computer players go on picking between choices, so there is no fixed point to compare
+        pending = self.pending or {}
+        places = [[racer["idx"], racer["pos"]] for racer in self.frames[-1]["racers"]] if self.frames else []
+        return [self.stage, self.race_index, [player.score for player in self.players],
+                [list(player.hand) for player in self.players], pending.get("type"), pending.get("racer"), places]
 
     @classmethod
     def restore(cls, saved: dict[str, Any]) -> "LocalMatch":
@@ -126,6 +136,14 @@ class LocalMatch(Match):
             match.act(str(kind), value, int(player))
             if match.status == "error":
                 raise ValueError("That saved game could not be played back.")
+        stands = saved.get("stands")
+        if stands is not None:
+            for _ in range(len(match.players) * 8):  # the last picks of a draft may have come after the last choice
+                if match.stage != "draft" or match.pending is not None:
+                    break
+                match.tick()
+            if match._stands() != stands:
+                raise ValueError("The game has been updated since, and the match would not play out the same.")
         return match
 
     def act(self, kind: str, value: Any, player: int = 0) -> None:
