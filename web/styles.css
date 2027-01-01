@@ -21,6 +21,8 @@ h1, h2, p { margin: 0; }
 .chip-button[aria-pressed="true"] { background: var(--yellow); }
 .error { color: #b3123f; font-weight: 700; }
 :focus-visible { outline: 4px solid var(--blue); outline-offset: 3px; }
+/* Boxes you type in show only the blinking cursor. Sliders, buttons and links keep their ring for keyboard players. */
+input:not([type="range"]):focus-visible, textarea:focus-visible { outline: none; }
 
 /* Menu */
 .menu { display: grid; min-height: 100vh; padding: 32px 20px; place-content: center; justify-items: center; gap: 28px;
