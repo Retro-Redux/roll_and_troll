@@ -110,7 +110,7 @@ function pages(cast, wildcards) {
   const pointsRows = RACE_POINTS.map(([first, second], race) => `<tr><th>Race&nbsp;${race + 1}</th><td>${first}</td><td>${second}</td></tr>`).join("");
   const term = (word, meaning) => `<div><dt>${word}</dt><dd>${meaning}</dd></div>`;
   return [
-    panel("cover", "Cover", `<div class="manual-cover"><img src="assets/logo.png" alt="${esc(GAME_NAME)}: the illustrated manual" /></div>`),
+    panel("cover", "Cover", `<div class="manual-cover"><img src="assets/logo.webp" alt="${esc(GAME_NAME)}: the illustrated manual" /></div>`),
     panel("chaos", "A race of pure mischief", headline(`${esc(GAME_NAME)} is a dice race where nothing goes to plan.`)),
     panel("roll", "Roll and hop", headline("Roll the die. Hop that many spaces.")),
     panel("powers", "Every racer bends the rules", headline("But every racer has a power that bends the rules."), `<ul class="manual-captions">${caption("banana")}${caption("legs")}${caption("gunk")}</ul>`),

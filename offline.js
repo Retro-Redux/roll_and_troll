@@ -22,12 +22,12 @@ let checked = 0;
 
 const wait = (ms, value) => new Promise((resolve) => setTimeout(() => resolve(value), ms));
 
-/** Asks a service worker to do something; true when it did. */
-function ask(worker, message) {
+/** Asks a service worker to do something; true when it did. Null when it could not, or did not answer in time. */
+function ask(worker, message, patience = 4000) {
   const { port1, port2 } = new MessageChannel();
-  const answer = new Promise((resolve) => { port1.onmessage = ({ data }) => resolve(data === true); });
+  const answer = new Promise((resolve) => { port1.onmessage = ({ data }) => resolve(data); });
   worker.postMessage(message, [port2]);
-  return Promise.race([answer, wait(4000, false)]);
+  return Promise.race([answer, wait(patience, null)]);
 }
 
 /** Hands the page to the version that is downloaded and waiting. True when a reload is on its way. */
@@ -37,7 +37,7 @@ async function takeOver() {
   moving = true;
   const done = await ask(waiting, "take-over");
   if (!done) moving = false;
-  return done;
+  return Boolean(done);
 }
 
 /** Resolves when a worker has finished downloading its version: true when it is whole. */
@@ -50,6 +50,15 @@ const settled = (worker) => new Promise((resolve) => {
   worker.addEventListener("statechange", look);
   look();
 });
+
+/** The extras that are not needed to play, a few at a time for as long as the page is open. */
+let fetching = false;
+async function fetchRest() {
+  if (fetching || !container.controller) return;
+  fetching = true;
+  while (await ask(container.controller, "more", 120000) === false);
+  fetching = false;
+}
 
 async function check() {
   checked = Date.now();
@@ -70,10 +79,12 @@ async function start() {
     if (!worker || !await settled(worker)) return;
     if (container.controller) { if (resting()) takeOver(); return; }
     await container.ready;
-    ask(registration.active, { claim: BUILD });
+    if (await ask(registration.active, { claim: BUILD })) fetchRest();
   };
   registration.addEventListener("updatefound", () => arrived(registration.installing));
   arrived(registration.installing ?? registration.waiting);
+  fetchRest();
+  addEventListener("online", fetchRest);
   // A game left open for days still hears about new versions: look again when the window comes back.
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && Date.now() - checked > 30 * 60 * 1000) check(); });
 }
