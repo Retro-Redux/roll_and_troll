@@ -94,6 +94,18 @@ async function step(page) {
   const code = await host.locator(".lobby-code").getAttribute("aria-label").then((label) => label.replaceAll(" ", ""));
   assert.match(code, /^[BCDFGHJKMNPQRSTVWXZ2-9]{4}$/, "the code is four letters or digits, none that look alike");
 
+  // A new room has only its host: no computer players until the host adds some, four at most, and the
+  // game cannot start without a friend. The solo menu's own choice is left as it was.
+  assert.equal(await host.locator(".lobby-players li.cpu").count(), 0, "no computer players to begin with");
+  assert.deepEqual(await host.locator("[data-bots]").evaluateAll((buttons) => buttons.map((button) => button.dataset.bots)), ["0", "1", "2", "3", "4"]);
+  assert.equal(await host.locator('[data-action="start"]').isDisabled(), true, "Start waits for a friend");
+  assert.match(await host.textContent(".lobby-warning"), /can start once a friend has joined/);
+  const wide = await host.evaluate(() => ({ panel: document.querySelector(".lobby .menu-panel").getBoundingClientRect().width, columns: new Set([...document.querySelectorAll(".lobby-col")].map((column) => Math.round(column.getBoundingClientRect().left))).size }));
+  assert.ok(wide.panel > 800 && wide.columns === 2, `the host's lobby is wide with two columns on a computer (${JSON.stringify(wide)})`);
+  await host.click('[data-bots="2"]');
+  assert.equal(await host.locator(".lobby-players li.cpu").count(), 2);
+  await shot(host, "lobby-alone");
+
   // A friend on a phone opens the invite link: the code is already typed in.
   const phone = await open(browser, { width: 390, height: 844 });
   await phone.goto(`${base}/?join=${code}`);
@@ -104,6 +116,10 @@ async function step(page) {
   await tidy(phone, "join screen on a phone");
   await phone.click("#join-form button");
   await phone.waitForSelector(".lobby-players", { timeout: 30000 });
+  // The friend takes a computer player's seat: one of the two is gone, on both screens.
+  await host.waitForFunction(() => document.querySelectorAll(".lobby-players li.cpu").length === 1, null, { timeout: 15000 });
+  await phone.waitForFunction(() => document.querySelectorAll(".lobby-players li.cpu").length === 1, null, { timeout: 15000 });
+  assert.equal(await host.locator('[data-action="start"]').isDisabled(), false);
 
   // A wrong code says so and stays on the join screen.
   const laptop = await open(browser, { width: 1100, height: 800 });
@@ -130,7 +146,9 @@ async function step(page) {
   const names = await host.locator(".lobby-players li:not(.cpu):not(.open) strong").allTextContents();
   assert.deepEqual(names, ["Hattie", "Pho", "Zed"]);
   // The host's choices reach the friends' lobbies. Only the host has the buttons.
-  await host.click('[data-opponents="1"]');
+  assert.equal(await host.locator(".lobby-players li.cpu").count(), 0, "the second friend took the other computer player's seat");
+  assert.deepEqual(await host.locator("[data-bots]:disabled").evaluateAll((buttons) => buttons.map((button) => button.dataset.bots)), ["4"], "with three people, four computer players no longer fit");
+  await host.click('[data-bots="1"]');
   await phone.waitForFunction(() => document.querySelectorAll(".lobby-players li.cpu").length === 1);
   assert.equal(await phone.locator('[data-action="start"]').count(), 0);
   assert.equal(await phone.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, "the lobby fits a phone");
@@ -468,6 +486,10 @@ async function step(page) {
   for (const page of [host, phone]) { await page.click('[data-action="ended-ok"]'); await page.waitForSelector("#notice-layer", { state: "detached", timeout: 15000 }); }
   // When the host closes the room, the friend is told and lands on the main menu.
   await host.click('[data-action="menu"]');
+  await host.waitForSelector('.sheet [data-action="quit"]');
+  assert.match(await host.textContent(".sheet"), /Close the room\?.*Pho will be sent back to the menu/s);
+  await shot(host, "close-ask");
+  await host.click('.sheet [data-action="quit"]');
   await noticed(phone, "The game is over.*The host ended the game.*Main menu");
   await shot(phone, "host-ended");
   await phone.click('[data-action="closed-ok"]');
