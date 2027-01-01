@@ -80,10 +80,10 @@ async function check(browser, screen) {
   assert.ok(seen.size >= 10 && seen.nameSize >= 16, `${screen.name}: the lettering is big enough to read (${seen.size}px, ${seen.nameSize}px)`);
   if (screen.width >= 1366) assert.ok(seen.art.right - seen.art.left >= 170, `${screen.name}: the picture is big (${Math.round(seen.art.right - seen.art.left)}px)`);
 
-  // The picture is the racer's own animation. It is a still picture until the pointer is on it, then it plays.
+  // The picture is the racer's own animation. It is a still picture until a roll or until the pointer is on it, then it plays.
   await page.waitForSelector(".onstage-art .stage-sheet[data-ready]", { state: "attached", timeout: 20000 });
   await page.mouse.move(2, 2);
-  await page.waitForTimeout(300);
+  await page.waitForTimeout(2300);   // a roll just before this keeps it moving for two seconds
   const still = new Set();
   for (let look = 0; look < 5; look += 1) { still.add(await page.locator(".onstage-art .stage-sheet").evaluate((sheet) => `${sheet.getAttribute("x")},${sheet.getAttribute("y")}`)); await page.waitForTimeout(140); }
   assert.equal(still.size, 1, `${screen.name}: the picture on stage is still without the pointer on it`);
