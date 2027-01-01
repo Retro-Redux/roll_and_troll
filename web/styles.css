@@ -930,7 +930,7 @@ button.onstage-art:focus-visible { rotate: 1deg; scale: 1.03; outline: none; }
 .votes li { padding: 4px 12px; border: 3px solid var(--ink); border-radius: 999px; background: var(--paper); font-weight: 700; }
 .votes li.yes { background: var(--green); } .votes li.no { background: #ffb3c7; }
 /* A person's seat the game is playing for: label, muted row, dashed ring on the token. */
-.auto-tag { display: inline-block; justify-self: end; align-self: center; width: max-content; margin: 0; padding: 0 6px; line-height: 1.35; border: 2px dashed var(--ink); border-radius: 999px; background: #e9e4f5; color: var(--ink); font-family: var(--body); font-size: .62em; font-weight: 800; letter-spacing: .02em; text-transform: uppercase; vertical-align: middle; white-space: nowrap; }
+.auto-tag { display: inline-block; justify-self: end; align-self: center; width: max-content; margin: 0; padding: 0 6px; line-height: 1.35; border: 2px dashed var(--ink); border-radius: 6px; background: #e9e4f5; color: var(--ink); font-family: var(--body); font-size: .62em; font-weight: 800; letter-spacing: .02em; text-transform: uppercase; vertical-align: middle; white-space: nowrap; }
 .seat.auto > summary { background-image: repeating-linear-gradient(135deg, #1b1b2f12 0 8px, transparent 8px 16px); }
 .seat.auto > summary > i { opacity: .45; border-style: dashed; }
 .seat.auto > summary strong, .seat.auto > summary small { color: #5b5870; }
@@ -973,16 +973,22 @@ body input, body textarea, body [contenteditable] { -webkit-user-select: text; u
 .big-button.second { background: var(--paper); color: var(--ink); scale: .82; }
 /* Rematch: asked once the winner is declared. It slides out of the scores window. */
 .rematch-slot { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .45s ease; }
-.rematch-slot > .rematch { min-height: 0; overflow: hidden; margin: 0; padding-top: 0; border-top-width: 0; visibility: hidden; transition: visibility 0s .45s; }
+.rematch-slot > .rematch-in { display: grid; gap: 14px; min-height: 0; overflow: hidden; visibility: hidden; transition: visibility 0s .45s; }
+.rematch-in > .rematch { margin: 0; }
+.rematch-in > .menu-row { padding-bottom: 10px; }
 .final.declared .rematch-slot { grid-template-rows: 1fr; }
-.final.declared .rematch-slot > .rematch { padding-top: 12px; border-top-width: 3px; visibility: visible; transition: none; }
-.final:not(.declared) .rematch-slot { margin-block: -9px; }
-.final .rematch-slot { transition: grid-template-rows .45s ease, margin .45s ease; }
+.final.declared .rematch-slot > .rematch-in { visibility: visible; transition: none; }
+/* While it is shut it takes no room, not even the panel's gap: its neighbour closes that up. */
+.final .menu-panel > .hint, .final .menu-panel > .breakdown { transition: margin .45s ease; }
+.final:not(.declared) .menu-panel > .hint:has(+ .rematch-slot) { margin-bottom: -18px; }
 .breakdown th, .breakdown td { transition: padding .45s ease; }
 @media (min-width: 951px) { .final.declared .breakdown th, .final.declared .breakdown td { padding-block: 3px; } }
 @media (max-width: 600px), (max-height: 520px) {
   .final .rematch-slot { order: -1; }
-  .final.declared .rematch-slot > .rematch { padding: 0 0 12px; border-top-width: 0; border-bottom: 3px dashed #1b1b2f33; }
+  .final:not(.declared) .menu-panel > .hint:has(+ .rematch-slot) { margin-bottom: 0; }
+  .final:not(.declared) .menu-panel > .breakdown { margin-top: -18px; }
+  .rematch-in > .rematch { padding-top: 0; border-top-width: 0; }
+  .rematch-in > .menu-row { padding-bottom: 16px; border-bottom: 3px dashed #1b1b2f33; }
 }
 .vote-buttons { display: flex; gap: 14px; justify-content: center; padding-bottom: 6px; }
 .vote-buttons button { min-width: 124px; padding: 12px 30px; border: 4px solid var(--ink); border-radius: 999px; background: var(--paper); color: var(--ink); box-shadow: 0 5px 0 var(--ink); font: 400 1.6rem/1 var(--display); cursor: pointer; }
@@ -992,9 +998,11 @@ body input, body textarea, body [contenteditable] { -webkit-user-select: text; u
 .vote-chart span { display: grid; justify-items: start; line-height: 1.2; }
 .vote-chart b::before { content: ""; display: inline-block; width: .7em; height: .7em; margin-right: .4em; border: 2px solid var(--ink); border-radius: 50%; background: var(--green); }
 .vote-chart b.no::before { background: #ff7fa3; }
-@media (prefers-reduced-motion: reduce) { .rematch-slot, .final .rematch-slot, .breakdown th, .breakdown td { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .rematch-slot, .final .menu-panel > .hint, .final .menu-panel > .breakdown, .breakdown th, .breakdown td { transition: none; } }
 /* The racer on stage: nothing turns while a window or a pause is up. */
 .onstage.held .onstage-rays { animation-play-state: paused; }
 /* The racer's square has a shadow below it: lifted by half of that, its top corner and the shadow's bottom
    corner keep the same distance to the track, tilted or straightened. The upright phone stage is left alone. */
 .board-wrap:not(.tall) .onstage-star > .onstage-art { translate: 0 calc(var(--u) * -2.35); }
+/* On the wide board the starburst meets the stage's left edge: it fades out towards it instead of being cut. */
+.board-wrap:not(.tall) .onstage-glow { -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 calc(var(--u) * 46)); mask-image: linear-gradient(90deg, transparent 0, #000 calc(var(--u) * 46)); }
