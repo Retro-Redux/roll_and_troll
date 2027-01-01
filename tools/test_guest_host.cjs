@@ -63,7 +63,7 @@ const log = (page) => page.evaluate(() => document.getElementById("log")?.textCo
   for (const page of people) await page.waitForSelector("button.card.pick", { timeout: 60000 });
 
   const play = async (rounds) => { for (let n = 0; n < rounds; n++) { for (const page of people) await step(page); await host.waitForTimeout(150); } };
-  await play(40);
+  await play(14);   // short, so that a break between races is still to come when the first host returns
 
   // The host's page goes away. Zed's computer is the standby and takes the game over.
   const before = await log(phone);
@@ -95,7 +95,7 @@ const log = (page) => page.evaluate(() => document.getElementById("log")?.textCo
   await laptop.click('.sheet [data-action="layer-back"]');
   await laptop.click('.sheet [data-action="layer-back"]');
   people.shift();
-  await play(25);
+  await play(6);
 
   // The old host opens the game again. Its saved copy is out of date: it joins the guest host as a player.
   await host.goto(base);
