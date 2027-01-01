@@ -1,0 +1,724 @@
+[
+  {
+    "id": "tap",
+    "option": 1,
+    "description": "Muted rosewood tick",
+    "length": 0.08031
+  },
+  {
+    "id": "tap",
+    "option": 2,
+    "description": "delicate bubble lip pip",
+    "length": 0.085
+  },
+  {
+    "id": "tap",
+    "option": 3,
+    "description": "tiny brushed playing card click",
+    "length": 0.085
+  },
+  {
+    "id": "card",
+    "option": 1,
+    "description": "snappy thick paper card flick",
+    "length": 0.06506
+  },
+  {
+    "id": "card",
+    "option": 2,
+    "description": "springy cardboard twang",
+    "length": 0.208
+  },
+  {
+    "id": "card",
+    "option": 3,
+    "description": "Dry tongue click",
+    "length": 0.04637
+  },
+  {
+    "id": "your-turn",
+    "option": 1,
+    "description": "two cheerful ascending mellow combo organ notes",
+    "length": 0.52
+  },
+  {
+    "id": "your-turn",
+    "option": 2,
+    "description": "friendly rising slide whistle call",
+    "length": 0.52
+  },
+  {
+    "id": "your-turn",
+    "option": 3,
+    "description": "two bright plucked marimba notes with a soft clap",
+    "length": 0.52
+  },
+  {
+    "id": "hurry",
+    "option": 1,
+    "description": "three syncopated organ taps ending in a wobbly chord",
+    "length": 0.73871
+  },
+  {
+    "id": "hurry",
+    "option": 2,
+    "description": "double questioning slide whistle chirrup",
+    "length": 0.65725
+  },
+  {
+    "id": "hurry",
+    "option": 3,
+    "description": "wooden marimba triplet then cheeky hand clap",
+    "length": 0.66458
+  },
+  {
+    "id": "notice",
+    "option": 1,
+    "description": "descending mellow organ third",
+    "length": 0.624
+  },
+  {
+    "id": "notice",
+    "option": 2,
+    "description": "muted trombone settling into a sigh",
+    "length": 0.624
+  },
+  {
+    "id": "notice",
+    "option": 3,
+    "description": "Hollow bamboo knock",
+    "length": 0.52675
+  },
+  {
+    "id": "joined",
+    "option": 1,
+    "description": "Quick cork pop",
+    "length": 0.09548
+  },
+  {
+    "id": "joined",
+    "option": 2,
+    "description": "Rubber bubble plop",
+    "length": 0.21556
+  },
+  {
+    "id": "joined",
+    "option": 3,
+    "description": "Rising water drop",
+    "length": 0.16687
+  },
+  {
+    "id": "roll",
+    "option": 1,
+    "description": "rapid tumbling small wooden dice in a felt tray, continuous loose clatter",
+    "length": 0.46092
+  },
+  {
+    "id": "roll",
+    "option": 2,
+    "description": "rattling hollow coconut shells rolling with bouncing knocks",
+    "length": 0.6969791666666667
+  },
+  {
+    "id": "roll",
+    "option": 3,
+    "description": "rapid fluttering tambourine shake with wooden rim ticks",
+    "length": 0.728
+  },
+  {
+    "id": "hop",
+    "option": 1,
+    "description": "soft hollow woodblock tok",
+    "length": 0.09121
+  },
+  {
+    "id": "hop",
+    "option": 2,
+    "description": "short rubber suction cup plop",
+    "length": 0.105
+  },
+  {
+    "id": "hop",
+    "option": 3,
+    "description": "muted upright bass string plunk",
+    "length": 0.105
+  },
+  {
+    "id": "land",
+    "option": 1,
+    "description": "two solid wooden clacks settling",
+    "length": 0.1611
+  },
+  {
+    "id": "land",
+    "option": 2,
+    "description": "squat rubber plonk with spring tail",
+    "length": 0.20817
+  },
+  {
+    "id": "land",
+    "option": 3,
+    "description": "low upright bass slap with brushed snare",
+    "length": 0.21697916666666667
+  },
+  {
+    "id": "power",
+    "option": 1,
+    "description": "sparkling harpsichord upward flourish",
+    "length": 0.52
+  },
+  {
+    "id": "power",
+    "option": 2,
+    "description": "backwards tape suck into fuzzy guitar stab",
+    "length": 0.5095
+  },
+  {
+    "id": "power",
+    "option": 3,
+    "description": "rubbery resonant spring twang climbing in pitch",
+    "length": 0.52
+  },
+  {
+    "id": "trip",
+    "option": 1,
+    "description": "slide whistle falling into padded thud",
+    "length": 0.94185
+  },
+  {
+    "id": "trip",
+    "option": 2,
+    "description": "rapid tumbling bongo fill ending in cymbal choke",
+    "length": 0.79621
+  },
+  {
+    "id": "trip",
+    "option": 3,
+    "description": "Descending rubbery swoop",
+    "length": 0.80492
+  },
+  {
+    "id": "beast-chomp",
+    "option": 1,
+    "description": "giant bite of crunchy celery with jaw snap",
+    "length": 0.2226
+  },
+  {
+    "id": "beast-chomp",
+    "option": 2,
+    "description": "wooden clapper jaws snap with spring rattle",
+    "length": 0.53567
+  },
+  {
+    "id": "beast-chomp",
+    "option": 3,
+    "description": "Bubbly gulp",
+    "length": 0.51748
+  },
+  {
+    "id": "beast-growl",
+    "option": 1,
+    "description": "lovable big monster throaty rolling growl",
+    "length": 0.728
+  },
+  {
+    "id": "beast-growl",
+    "option": 2,
+    "description": "funny fluttering low kazoo growl",
+    "length": 0.728
+  },
+  {
+    "id": "beast-growl",
+    "option": 3,
+    "description": "deep goofy gargling bubble roar",
+    "length": 0.728
+  },
+  {
+    "id": "knocked-out",
+    "option": 1,
+    "description": "puff of air with a hollow pop",
+    "length": 0.0981
+  },
+  {
+    "id": "knocked-out",
+    "option": 2,
+    "description": "tiny disappearing upward slide whistle with tape echo",
+    "length": 0.52183
+  },
+  {
+    "id": "knocked-out",
+    "option": 3,
+    "description": "quick soft drum thump into a sparkling chime",
+    "length": 0.58146
+  },
+  {
+    "id": "pig",
+    "option": 1,
+    "description": "real little pig oink rising playfully",
+    "length": 0.63227
+  },
+  {
+    "id": "pig",
+    "option": 2,
+    "description": "Rubber spring leap",
+    "length": 0.59931
+  },
+  {
+    "id": "pig",
+    "option": 3,
+    "description": "cartoon double nasal pig squeal with a hiccup",
+    "length": 0.5901
+  },
+  {
+    "id": "surprise",
+    "option": 1,
+    "description": "accelerating snare roll then comic brass stab",
+    "length": 1.169
+  },
+  {
+    "id": "surprise",
+    "option": 2,
+    "description": "backwards cymbal swell blooms into bright organ chord",
+    "length": 1.18529
+  },
+  {
+    "id": "surprise",
+    "option": 3,
+    "description": "ascending pizzicato strings culminate in cork pop",
+    "length": 1.23971
+  },
+  {
+    "id": "finish",
+    "option": 1,
+    "description": "Two-note kazoo salute",
+    "length": 0.93031
+  },
+  {
+    "id": "finish",
+    "option": 2,
+    "description": "upward surf guitar lick with tambourine crash",
+    "length": 1.56
+  },
+  {
+    "id": "finish",
+    "option": 3,
+    "description": "swinging organ flourish with two claps",
+    "length": 1.56748
+  },
+  {
+    "id": "point",
+    "option": 1,
+    "description": "short bright marimba ping",
+    "length": 0.236
+  },
+  {
+    "id": "point",
+    "option": 2,
+    "description": "plucked harpsichord doublet",
+    "length": 0.312
+  },
+  {
+    "id": "point",
+    "option": 3,
+    "description": "resonant little bottle pop",
+    "length": 0.14096
+  },
+  {
+    "id": "grave",
+    "option": 1,
+    "description": "mock mournful muted trombone droop",
+    "length": 0.624
+  },
+  {
+    "id": "grave",
+    "option": 2,
+    "description": "low church organ wobbling down",
+    "length": 0.624
+  },
+  {
+    "id": "grave",
+    "option": 3,
+    "description": "Low wooden thunk",
+    "length": 0.13362
+  },
+  {
+    "id": "winner",
+    "option": 1,
+    "description": "Drawn-out kazoo victory call",
+    "length": 2.6
+  },
+  {
+    "id": "winner",
+    "option": 2,
+    "description": "Fuzzy rising organ flourish",
+    "length": 2.60192
+  },
+  {
+    "id": "winner",
+    "option": 3,
+    "description": "Bright orchestral brass fanfare",
+    "length": 2.8545
+  },
+  {
+    "id": "dice-stop",
+    "option": 1,
+    "description": "firm double hardwood dice clack",
+    "length": 0.15
+  },
+  {
+    "id": "dice-stop",
+    "option": 2,
+    "description": "coconut shell knock",
+    "length": 0.07812
+  },
+  {
+    "id": "dice-stop",
+    "option": 3,
+    "description": "muted metallic rim tick",
+    "length": 0.15
+  },
+  {
+    "id": "race-start",
+    "option": 1,
+    "description": "Short nasal horn call",
+    "length": 0.6736
+  },
+  {
+    "id": "race-start",
+    "option": 2,
+    "description": "Bending brass call",
+    "length": 0.86252
+  },
+  {
+    "id": "race-start",
+    "option": 3,
+    "description": "snare pickup and surf guitar launch",
+    "length": 1.04
+  },
+  {
+    "id": "portal",
+    "option": 1,
+    "description": "swirling backwards sitar glissando",
+    "length": 0.624
+  },
+  {
+    "id": "portal",
+    "option": 2,
+    "description": "liquid tape echo bubbling through a tunnel",
+    "length": 0.37833
+  },
+  {
+    "id": "portal",
+    "option": 3,
+    "description": "phase swept organ swooping up and down",
+    "length": 0.624
+  },
+  {
+    "id": "pushed-back",
+    "option": 1,
+    "description": "descending rubber band twang",
+    "length": 0.12592
+  },
+  {
+    "id": "pushed-back",
+    "option": 2,
+    "description": "Reverse squeak",
+    "length": 0.13271
+  },
+  {
+    "id": "pushed-back",
+    "option": 3,
+    "description": "backpedaling descending xylophone run",
+    "length": 0.52
+  },
+  {
+    "id": "star",
+    "option": 1,
+    "description": "marimba sparkle arpeggio",
+    "length": 0.416
+  },
+  {
+    "id": "star",
+    "option": 2,
+    "description": "harpsichord upward trill",
+    "length": 0.416
+  },
+  {
+    "id": "star",
+    "option": 3,
+    "description": "two musical bottle pops",
+    "length": 0.22596
+  },
+  {
+    "id": "showdown",
+    "option": 1,
+    "description": "Low western twang",
+    "length": 0.17394
+  },
+  {
+    "id": "showdown",
+    "option": 2,
+    "description": "wrestling ring bell double strike",
+    "length": 0.67685
+  },
+  {
+    "id": "showdown",
+    "option": 3,
+    "description": "Bent cartoon yowl",
+    "length": 0.832
+  },
+  {
+    "id": "crossed-out",
+    "option": 1,
+    "description": "quick record scratch",
+    "length": 0.23863
+  },
+  {
+    "id": "crossed-out",
+    "option": 2,
+    "description": "muted brass wah wah rejection",
+    "length": 0.416
+  },
+  {
+    "id": "crossed-out",
+    "option": 3,
+    "description": "Short scratchy squeak",
+    "length": 0.416
+  },
+  {
+    "id": "get-up",
+    "option": 1,
+    "description": "spring uncoils with boing",
+    "length": 0.416
+  },
+  {
+    "id": "get-up",
+    "option": 2,
+    "description": "upwards whistle scoop",
+    "length": 0.416
+  },
+  {
+    "id": "get-up",
+    "option": 3,
+    "description": "upright bass rising slap",
+    "length": 0.416
+  },
+  {
+    "id": "beast-step",
+    "option": 1,
+    "description": "big hollow log stomp",
+    "length": 0.10417
+  },
+  {
+    "id": "beast-step",
+    "option": 2,
+    "description": "heavy rubber boot splat",
+    "length": 0.14
+  },
+  {
+    "id": "beast-step",
+    "option": 3,
+    "description": "low muted floor tom thump",
+    "length": 0.14
+  },
+  {
+    "id": "costume",
+    "option": 1,
+    "description": "rapid zip fastener with fabric swish",
+    "length": 0.2431
+  },
+  {
+    "id": "costume",
+    "option": 2,
+    "description": "Quick button pop",
+    "length": 0.07556
+  },
+  {
+    "id": "costume",
+    "option": 3,
+    "description": "snappy pair of scissors then magic chime",
+    "length": 0.70831
+  },
+  {
+    "id": "last-round",
+    "option": 1,
+    "description": "Bending brass call",
+    "length": 1.04
+  },
+  {
+    "id": "last-round",
+    "option": 2,
+    "description": "Bubbling upward bloop",
+    "length": 0.5696
+  },
+  {
+    "id": "last-round",
+    "option": 3,
+    "description": "urgent syncopated combo organ chords",
+    "length": 0.95044
+  },
+  {
+    "id": "podium",
+    "option": 1,
+    "description": "Short hollow pop",
+    "length": 0.06642
+  },
+  {
+    "id": "podium",
+    "option": 2,
+    "description": "short ascending brass scoop",
+    "length": 0.416
+  },
+  {
+    "id": "podium",
+    "option": 3,
+    "description": "bouncy bass and hand clap",
+    "length": 0.416
+  },
+  {
+    "id": "rainbow",
+    "option": 1,
+    "description": "glittering upward harp sweep",
+    "length": 0.96544
+  },
+  {
+    "id": "rainbow",
+    "option": 2,
+    "description": "rising psychedelic tape reversed organ cascade",
+    "length": 1.23046
+  },
+  {
+    "id": "rainbow",
+    "option": 3,
+    "description": "sitar and bell ascending shimmer",
+    "length": 1.14138
+  },
+  {
+    "id": "chat",
+    "option": 1,
+    "description": "tiny soft hollow water drip",
+    "length": 0.12273
+  },
+  {
+    "id": "chat",
+    "option": 2,
+    "description": "gentle muted kalimba plink",
+    "length": 0.208
+  },
+  {
+    "id": "chat",
+    "option": 3,
+    "description": "quiet friendly tongue pop",
+    "length": 0.04788
+  },
+  {
+    "id": "menu",
+    "option": 1,
+    "title": "Velvet Parking",
+    "description": "lazy swaying combo organ comping and round upright bass with soft brushed snare, answering muted guitar",
+    "length": 56.38404166666667,
+    "tempo": 104,
+    "key": "C major",
+    "loopStart": 0.5,
+    "loopEnd": 55.88404166666667
+  },
+  {
+    "id": "menu",
+    "option": 2,
+    "title": "Lemon Lounge",
+    "description": "sunny syncopated harpsichord, soft bongos, warm electric bass and a lilting flute answer",
+    "length": 55.33958333333333,
+    "tempo": 106,
+    "key": "C major",
+    "loopStart": 0.5,
+    "loopEnd": 54.83958333333333
+  },
+  {
+    "id": "menu",
+    "option": 3,
+    "title": "Paisley Picnic",
+    "description": "dreamy sitar drone under tremolo guitar, walking bass and shuffling brushes",
+    "length": 54.332854166666664,
+    "tempo": 108,
+    "key": "G major",
+    "loopStart": 0.5,
+    "loopEnd": 53.832854166666664
+  },
+  {
+    "id": "race",
+    "option": 1,
+    "title": "Rubber Roads",
+    "description": "springy plucked bass riff with clipped organ upbeats, wood block, understated tambourine and lots of rests",
+    "length": 67.20460416666667,
+    "tempo": 116,
+    "key": "F major",
+    "loopStart": 0.5,
+    "loopEnd": 66.70460416666667
+  },
+  {
+    "id": "race",
+    "option": 2,
+    "title": "Sidecar Shuffle",
+    "description": "swinging driving brushed drums, walking upright bass, muted trumpet and tiny answering guitar fills",
+    "length": 66.0848125,
+    "tempo": 118,
+    "key": "F major",
+    "loopStart": 0.5,
+    "loopEnd": 65.5848125
+  },
+  {
+    "id": "race",
+    "option": 3,
+    "title": "Fuzz Buggy",
+    "description": "chunky muted fuzz guitar riff trading phrases with electric piano, dry backbeat and handclaps",
+    "length": 64.999875,
+    "tempo": 120,
+    "key": "C major",
+    "loopStart": 0.5,
+    "loopEnd": 64.499875
+  },
+  {
+    "id": "race",
+    "option": 4,
+    "title": "Pinwheel Parade",
+    "description": "skipping harpsichord ostinato, bouncing bass, light congas, whimsical pizzicato strings",
+    "length": 68.36052083333334,
+    "tempo": 114,
+    "key": "C major",
+    "loopStart": 0.5,
+    "loopEnd": 67.86052083333334
+  },
+  {
+    "id": "party",
+    "option": 1,
+    "title": "Confetti Club",
+    "description": "celebratory brass punctuation over groovy organ soul, handclaps and bass",
+    "length": 35.2855625,
+    "tempo": 112,
+    "key": "A minor",
+    "loopStart": 0.5,
+    "loopEnd": 34.7855625
+  },
+  {
+    "id": "party",
+    "option": 2,
+    "title": "Double Dip",
+    "description": "cheeky surf guitar and lively toms with tambourine and a punchy bass dance groove",
+    "length": 34.10097916666667,
+    "tempo": 116,
+    "key": "C major",
+    "loopStart": 0.5,
+    "loopEnd": 33.60097916666667
+  },
+  {
+    "id": "party",
+    "option": 3,
+    "title": "Victory Velvet",
+    "description": "swanky piano and playful muted horns, upright bass and swinging drums with kazoo accents",
+    "length": 35.90904166666667,
+    "tempo": 110,
+    "key": "C major",
+    "loopStart": 0.5,
+    "loopEnd": 35.40904166666667
+  }
+]

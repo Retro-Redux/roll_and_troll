@@ -1,0 +1,212 @@
+import {sounds,setMusic,setMusicVolume,setSoundVolume,unlockAudio} from '../../web/audio.js';
+setMusic(false);
+const moments={
+  "tap": "Any button",
+  "card": "Picking a racer card",
+  "your-turn": "The game asks you to roll or choose",
+  "hurry": "You have not answered for 20 seconds",
+  "notice": "The game is paused or a friend dropped out",
+  "joined": "A friend joins the lobby",
+  "roll": "Dice tumbling",
+  "hop": "A racer moves one space",
+  "land": "A racer stops on its space",
+  "power": "A racer's power goes off",
+  "trip": "A racer trips and tumbles (\"OOPS!\")",
+  "beast-chomp": "The Beast flattens a racer (\"CHOMP!\")",
+  "beast-growl": "A racer turns into a beast (\"RAWR!\")",
+  "knocked-out": "A racer is out and vanishes (\"POOF!\")",
+  "pig": "The pig a racer rides leaps to a new rider",
+  "surprise": "A surprise card turns over in the middle of the screen",
+  "finish": "A racer crosses the finish line",
+  "point": "Points are counted on the results screen",
+  "grave": "The knocked-out racers' gravestone pops up in the results",
+  "winner": "The winner of the whole match is revealed",
+  "dice-stop": "The dice stop and show the number",
+  "race-start": "A race begins",
+  "portal": "A racer is carried through a portal or swaps places",
+  "pushed-back": "A racer is sent backwards",
+  "star": "A racer picks up a point during a race",
+  "showdown": "Two racers face off with dice",
+  "crossed-out": "A roll is thrown out and rolled again",
+  "get-up": "A tripped racer gets back up",
+  "beast-step": "The loose Beast stomps one space",
+  "costume": "A racer is swapped for another one",
+  "last-round": "\"3 rounds left\", \"2 rounds left\", \"Last round!\"",
+  "podium": "A racer pops up on the podium",
+  "rainbow": "The rainbow sweeps up over the screen at the end of a match",
+  "chat": "A chat message from a friend"
+};
+const $=s=>document.querySelector(s);
+const isMusic=location.pathname.endsWith('music.html');
+$('nav a'+(isMusic?':last-child':':first-child')).setAttribute('aria-current','page');
+const report=s=>$('[role=status]').textContent=s;
+const load=(k,f)=>{try{return JSON.parse(localStorage.getItem('rt-sound-'+k))??f}catch{return f}};
+function save(k,v){try{localStorage.setItem('rt-sound-'+k,JSON.stringify(v))}catch{report('Storage blocked. Copy picks before leaving.')}}
+const picks=load('picks',{}), levels=load('levels',{music:70,effects:80});
+const legacy={tap:'click',card:'card','your-turn':'card',hurry:'card',notice:'card',joined:'card',hop:'step','beast-step':'step',land:'land',roll:'roll',power:'power',surprise:'power',trip:'trip',grave:'trip','beast-chomp':'chomp','beast-growl':'chomp','knocked-out':'out',pig:'oink',finish:'finish',winner:'finish',point:'point'};
+const names={menu:'Menu & lobby',race:'Race',party:'Final scores'};
+const title=id=>id.replaceAll('-',' ').replace(/^./,x=>x.toUpperCase());
+const data=await fetch('sounds.json').then(r=>r.json());
+const files=id=>data.filter(a=>a.id===id);
+const cache=new Map();
+let ctx,fx,music,track,epoch=0,run=0,timers=[],nodes=[],oldFade,oldLevel=0;
+function unlock(){
+ if(!ctx){
+  ctx=new (window.AudioContext||window.webkitAudioContext)();
+  fx=ctx.createGain();music=ctx.createGain();fx.connect(ctx.destination);music.connect(ctx.destination);
+  volume();
+ }
+ if(ctx.state==='suspended')ctx.resume().catch(fail);unlockAudio();
+}
+function volume(){
+ if(!ctx)return;
+ fx.gain.value=levels.effects/100;music.gain.value=levels.music/100;
+ setSoundVolume(fx.gain.value);setMusicVolume(oldLevel*music.gain.value);
+}
+for(const k in levels){
+ const slider=$('#'+k);slider.value=levels[k];
+ slider.oninput=()=>{levels[k]=+slider.value;save('levels',levels);volume()};
+}
+function buffer(path){
+ if(!cache.has(path))cache.set(path,fetch(path).then(r=>{if(!r.ok)throw Error(path);return r.arrayBuffer()}).then(b=>ctx.decodeAudioData(b)).catch(e=>{cache.delete(path);throw e}));
+ return cache.get(path);
+}
+function stopFx(){
+ run++;timers.forEach(clearTimeout);timers=[];
+ nodes.forEach(n=>n.stop());nodes=[];
+}
+function selected(id){return picks[id]??1}
+async function play(id,opt=selected(id)){
+ unlock();stopFx();const token=run,fast=$('#fast').checked,step=fast ? .06 : .15,roll=fast ? .3 : .7;
+ const queue=[];
+ function add(which,at,n=selected(which),pitch=0){
+  if(n==='no sound needed'||n==='none of these')return;
+  queue.push({which,at,n,pitch});
+ }
+ function hops(which,n,count,at){for(let i=0;i<count;i++)add(which,at+i*step,n)}
+ if(id==='turn'){
+  add('your-turn',0);add('roll',.65);add('dice-stop',.65+roll);
+  const start=.87+roll;hops('hop',selected('hop'),5,start);
+  add('land',start+5*step);add('power',start+5*step+.32);add('trip',start+5*step+.93);
+ }else if(['hop','beast-step'].includes(id))hops(id,opt,6,0);
+ else if(id==='power'){for(let i=0;i<4;i++)add(id,i*.45,opt,i)}
+ else {
+  add(id,0,opt);
+  if(id==='roll')add('dice-stop',roll);
+  if(id==='beast-chomp')add('knocked-out',.9,opt==='Now'?'Now':selected('knocked-out'));
+ }
+ await Promise.all(queue.map(async q=>{if(q.n!=='Now')q.buf=await buffer('effects/'+q.which+'-'+q.n+'.mp3')}));
+ if(token!==run)return;
+ report(id==='turn'?'Practice turn':title(id)+' · '+(files(id).find(a=>a.option==opt)?.description??opt));
+ const t=ctx.currentTime+.015;
+ for(const q of queue){
+  if(q.n==='Now'){timers.push(setTimeout(()=>sounds[legacy[q.which]](q.which==='surprise'?4:q.pitch),q.at*1000));continue}
+  const s=ctx.createBufferSource(),g=ctx.createGain();s.buffer=q.buf;
+  s.playbackRate.value=2**(q.pitch/12);s.connect(g).connect(fx);
+  const start=t+q.at;s.start(start);nodes.push(s);
+  if(q.which==='roll'){g.gain.setValueAtTime(1,start+roll-.025);g.gain.linearRampToValueAtTime(0,start+roll);s.stop(start+roll)}
+ }
+}
+function oldTo(target,duration){
+ clearInterval(oldFade);const from=oldLevel,start=performance.now();
+ if(target){setMusicVolume(oldLevel*levels.music/100);setMusic(true)}
+ oldFade=setInterval(()=>{
+  const f=Math.min(1,(performance.now()-start)/duration);oldLevel=from+(target-from)*f;
+  setMusicVolume(oldLevel*levels.music/100);
+  if(f===1){clearInterval(oldFade);if(!target)setMusic(false)}
+ },20);
+}
+function fadeOut(seconds){
+ if(!track)return;
+ if(track.old)oldTo(0,seconds*1000);
+ else{
+  const {s,g}=track,t=ctx.currentTime;
+  g.gain.cancelScheduledValues(t);g.gain.setValueAtTime(g.gain.value,t);g.gain.linearRampToValueAtTime(0,t+seconds);s.stop(t+seconds);
+ }
+ track.button.classList.remove('active');track=null;
+}
+async function song(a,button,join=false){
+ unlock();const token=++epoch;
+ const b=a&&await buffer('music/'+a.id+'-'+a.option+'.mp3');
+ if(token!==epoch)return;
+ const duration=track?1:.04;fadeOut(duration);
+ if(!a){oldTo(1,duration*1000);track={old:true,button}}
+ else{
+  const s=ctx.createBufferSource(),g=ctx.createGain(),t=ctx.currentTime;
+  s.buffer=b;s.loop=true;s.loopStart=a.loopStart;s.loopEnd=a.loopEnd;
+  s.connect(g).connect(music);g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(1,t+duration);
+  s.start(t,join?a.loopEnd-5:a.loopStart);track={s,g,button};
+ }
+ button.classList.add('active');report((a?.title??'Current tune')+(join?' · join in 5s':''));
+}
+function stopMusic(){epoch++;fadeOut(.05);report('')}
+$('#stop').onclick=()=>{stopFx();stopMusic()};
+$('#turn').onclick=()=>play('turn').catch(fail);
+function fail(e){report('Audio unavailable. Tap to retry.');console.error(e)}
+function el(parent,tag,cls='',txt=''){const x=document.createElement(tag);x.className=cls;x.textContent=txt;parent.append(x);return x}
+function btn(parent,txt,fn,cls=''){
+ const b=el(parent,'button',cls,txt);b.onclick=()=>Promise.resolve(fn(b)).catch(fail);return b
+}
+function mark(id,value){
+ if(value==null)delete picks[id];else picks[id]=value;
+ save('picks',picks);$('textarea').hidden=true;
+}
+function choices(parent,id,opts){
+ const s=el(parent,'select');s.setAttribute('aria-label','Pick for '+id);
+ for(const v of ['',...opts,'none of these','no sound needed'])s.add(new Option(!v?'Pick…':typeof v==='number'?'Pick '+v:title(v),v));
+ s.value=picks[id]??'';s.classList.toggle('chosen',!!s.value);
+ s.onchange=()=>{mark(id,+s.value||s.value||null);s.classList.toggle('chosen',!!s.value)};
+}
+$('#copy').onclick=async()=>{
+ const box=$('textarea');box.hidden=false;
+ box.value=Object.entries(picks).map(([k,v])=>k+': '+v).join('\n')||'No picks yet';
+ box.select();try{await navigator.clipboard.writeText(box.value);report('Picks copied')}catch{report('Select and copy the text below')}
+};
+const list=$('#list'),ids=Object.keys(moments);
+if(!isMusic){
+ for(const [i,id] of ids.entries()){
+  if(i===0||i===20)el(list,'h2','',i?'B · New cues & Beast steps':'A · Current cues');
+  const row=el(list,'div','line'),info=el(row,'div');
+  el(info,'h3','',title(id));el(info,'small','',moments[id]);
+  const bar=el(row,'div','choices');
+  if(legacy[id])btn(bar,'Now',()=>play(id,'Now'),'now');
+  for(const a of files(id)){
+   const b=btn(bar,a.option,()=>play(id,a.option));b.title=a.description;
+   b.setAttribute('aria-label',id+' '+a.option+' · '+a.description);
+  }
+  choices(row,id,[...(legacy[id]?['Now']:[]),1,2,3]);
+ }
+}else{
+ const panel=$('#panel'),s=el(panel,'select');s.setAttribute('aria-label','Effect over music');
+ for(const id of ids)s.add(new Option(title(id),id));
+ btn(panel,'▶ Play pick',()=>play(s.value));
+ btn(panel,'▶ Current tune',b=>song(null,b),'now');btn(panel,'Stop music',stopMusic);
+ for(const id in names){
+  const card=el(list,'article');el(card,'h2','',names[id]).style.margin='0';
+  for(const a of files(id)){
+   const row=el(card,'div','song'),info=el(row,'div');
+   el(info,'b','',a.option+' · '+a.title);
+   el(info,'small','',a.tempo+' BPM · '+a.key+' · '+(a.loopEnd-a.loopStart).toFixed(1)+' s');
+   const b=btn(row,'▶ Play',b=>song(a,b),'hot');
+   btn(row,'Hear the loop',()=>song(a,b,true));btn(row,'Stop',stopMusic);
+  }
+  const p=el(card,'div','picks');
+  if(id!=='race')choices(p,id,[1,2,3]);
+  else{
+   el(p,'b','','Pick up to two');
+   const options=[1,2,3,4,'none of these','no sound needed'];
+   function update(){
+    const v=picks.race||[];
+    [...p.querySelectorAll('button')].forEach((b,i)=>b.setAttribute('aria-pressed',v.includes(options[i])));
+   }
+   for(const n of options)btn(p,n,()=>{
+    let v=picks.race||[];
+    if(v.includes(n))v=v.filter(x=>x!==n);
+    else if(typeof n==='string')v=[n];
+    else if(v.length===2){report('Unmark a race pick first');return}
+    else v=[...v.filter(x=>typeof x==='number'),n];
+    mark(id,v.length?v:null);update()
+   });update();
+  }
+ }
+}

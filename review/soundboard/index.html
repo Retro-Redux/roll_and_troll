@@ -1,0 +1,11 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Effects · Roll &amp; Troll Soundboard</title><link rel="stylesheet" href="style.css"></head>
+<body><header><div class="wrap"><div class="brand"><span class="record"></span><div>ROLL &amp; TROLL<h1>Soundboard</h1></div></div>
+<nav><a href="index.html">Effects</a><a href="music.html">Music</a></nav></div></header>
+<main class="wrap">
+<section class="deck"><label>Music <input id="music" type="range" min="0" max="100"></label><label>Effects <input id="effects" type="range" min="0" max="100"></label>
+<button id="copy">Copy my picks</button></section>
+<textarea hidden readonly aria-label="My picks"></textarea>
+<div class="strip"><button class="hot" id="turn">▶ Try a turn</button><label><input type="checkbox" id="fast"> Fast speed</label><button id="stop">Stop all</button><span role="status"></span></div>
+<div id="panel"></div><div id="list"></div></main><script type="module" src="app.js"></script></body></html>
