@@ -289,6 +289,7 @@ button.card:hover, button.card:focus-visible { transform: translateY(-10px) rota
 .sheet.small { grid-template-rows: none; width: min(420px, 100%); padding: 26px; gap: 18px; justify-items: center; text-align: center; }
 .sheet h2 { font-family: var(--display); font-size: 2rem; }
 .sheet-top { display: flex; justify-content: flex-end; padding: 12px 14px 0; }
+.report-line { margin: 0; text-align: center; } .report-line a { color: inherit; font-weight: 700; }
 .sheet-buttons { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
 .sheet .chip-button { border: 3px solid var(--ink); }
 .sheet-body { padding: 0 28px 28px; overflow-y: auto; font-size: 1.05rem; line-height: 1.5; }
@@ -1237,3 +1238,5 @@ body:has(#notice-layer .notice) .chat-home { z-index: 185; }
   .lobby.hosting > .lobby-chat:not(:empty) { width: 100%; align-self: stretch; min-height: 320px; }
   .lobby.hosting > .lobby-chat .chatpanel { position: absolute; inset: 0; height: auto; }
 }
+/* The game's address breaks after a slash, and inside a word only when a part alone is too wide. */
+.address > span { display: inline-block; max-width: 100%; overflow-wrap: anywhere; }
