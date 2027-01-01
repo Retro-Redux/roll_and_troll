@@ -59,6 +59,14 @@ node tools/test_portraits.cjs http://localhost:8000 firefox
 
 Painted art lives under `web/assets`: `logo*.png` (title and menu), `boards/` (one backdrop per track), `tiles/` (board space icons), `chips/` (scoring chips), `cards/` and `wildcards/` (card frames and the surprise card pictures). The game writes all numbers, names and rules text on top of the art.
 
+## Keeping the download small
+
+- `tools/build_site.py` packs the rules engine and Python's runtime (`*.packed`, gzip); `web/engine-worker.js` unpacks them, with `web/inflate.js` for browsers
+  that can't do it themselves.
+- It leaves out parts of Python's standard library the game cannot reach (`UNUSED_LIBRARY`). `node tools/test_engine_pack.mjs _site` plays matches on what is left
+  and fails when a loaded module imports something left out.
+- Full-size originals in `web/assets` that the game never loads stay out of the site (`NOT_SHIPPED`).
+
 ## Playing without internet, and new versions
 
 A built site keeps itself on the player's device (`web/sw.js`), so a solo game opens and runs offline. `tools/build_site.py`
@@ -66,7 +74,9 @@ names each build after its contents (`web/build.js`) and gives `sw.js` the list 
 folder (`make run`) all of this is off.
 
 - A new version is downloaded beside the old one and counts only when every file matches the list.
-- It takes over with a reload on the title screen, or before hosting or joining a game with friends (`web/offline.js`). Never during a race, while
+- On a first visit everything a race needs comes first (`LATER` in `sw.js` is the rest: the manual's paintings and the racers' moving
+  pictures). Solo play works offline from then on; a racer without its moving picture stands still.
+- A new version takes over with a reload on the title screen, or before hosting or joining a game with friends (`web/offline.js`). Never during a race, while
   this device has a seat in a friends game, or while a second window has the game open.
 - A new player can join a room only when both devices run the same scripts and rules engine (`CODE` in `build.js`).
 - On raw.githack.com test builds it is off unless the link ends in `?offline`.

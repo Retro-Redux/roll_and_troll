@@ -376,10 +376,8 @@ function renderTitle() {
     <h1><button class="title-word" data-action="title" aria-label="${esc(GAME_NAME)}"><img class="title-logo" src="assets/logo.webp" alt="" width="1500" height="500" /><span class="title-letters">${titleLetters()}</span></button></h1>
     <p class="title-tag">${esc(TAGLINE)}</p>
     <button class="title-prompt" data-action="enter">${lettered("Start")}</button></main>`;
-  // The same light copy of the logo as the loading screen, so it is already there. The main menu uses the
-  // full-size picture: fetch it now, while the title is up.
+  // The same light copy of the logo as the loading screen, so it is already there.
   app.querySelector(".title-logo").addEventListener("error", () => { logoMissing = true; applyTitleLook(); });
-  new Image().src = "assets/logo.png";
   applyTitleLook();
   app.querySelector(".title-prompt").focus();
 }

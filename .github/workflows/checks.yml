@@ -67,6 +67,7 @@ jobs:
       - run: node tools/test_chat.cjs http://localhost:8000 ${{ matrix.browser }} 9000
       # Solo play without internet, and moving to a new version, on a built site.
       - run: make site
+      - run: node tools/test_engine_pack.mjs _site
       - run: node tools/test_offline.cjs _site ${{ matrix.browser }} 9000
       # The Beast, trips and knock-outs need their scene set up: the Loose Beast card out and trip spaces to land on.
       - name: Start the game with the Beast out

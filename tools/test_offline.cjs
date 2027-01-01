@@ -28,12 +28,13 @@ function build(name) {
 
 /** Serves files like GitHub Pages does, ten minutes in the browser's cache included. */
 function serve(root, port) {
-  const host = { root, log: [], broken: null, sockets: new Set() };
+  const host = { root, log: [], broken: null, sockets: new Set(), held: null };
   host.up = () => new Promise((resolve) => {
     host.server = http.createServer((request, response) => {
       const name = decodeURIComponent(new URL(request.url, "http://x").pathname).slice(1) || "index.html";
       host.log.push(name);
       const file = path.join(host.broken?.name === name ? host.broken.root : host.root, name);
+      if (host.held?.test(name)) return;   // no answer
       if (!fs.existsSync(file)) { response.writeHead(404); return response.end("no"); }
       const body = fs.readFileSync(file);
       const etag = `"${require("node:crypto").createHash("md5").update(body).digest("hex")}"`;
@@ -77,7 +78,8 @@ function serve(root, port) {
       if (Date.now() > end) throw new Error(`Never came true: ${question}`);
     }
   };
-  // The copy is whole when its list is written, and this page is served from it.
+  // The game can be played from the copy once this page is served from it; the extras follow.
+  const whole = (page) => until(page, async () => { for (const name of await caches.keys()) if (await (await caches.open(name)).match(new URL("__build-full", location.href).href)) return true; return false; });
   const kept = (page) => until(page, async () => Boolean(navigator.serviceWorker.controller) && (await navigator.serviceWorker.getRegistration())?.active?.state === "activated");
   const waiting = (page) => until(page, async () => Boolean((await navigator.serviceWorker.getRegistration())?.waiting));
   const look = (page) => page.evaluate(async () => { await (await navigator.serviceWorker.getRegistration()).update().catch(() => {}); });
@@ -88,11 +90,27 @@ function serve(root, port) {
     await page.locator("button.card.pick").first().click({ timeout: 60000 });
     await page.waitForSelector(".side > #log", { timeout: 60000 });
   };
+  const broken = (page) => page.evaluate(() => [...document.images].filter((image) => image.complete && !image.naturalWidth).map((image) => image.src));
   const builds = (page) => page.evaluate(async () => (await caches.keys()).length);
 
+  // A first visit cut short: the site goes away before the extras (moving pictures, the manual) have come.
+  const hasty = await device();
+  pages.held = /assets\/manual\/|assets\/racers\/[a-z_]+\.webp$/;
+  let page = await open(hasty); await title(page, "one"); await kept(page);
+  await page.waitForTimeout(1000); await page.close();
+  await pages.down();
+  page = await open(hasty); await title(page, "one"); await race(page);
+  await page.hover("#lineup .seat"); await page.waitForTimeout(1500);
+  assert.deepEqual(await broken(page), [], "a race needs none of the extras");
+  await page.close();
+  await pages.up(); pages.held = null;
+  page = await open(hasty); await title(page, "one"); await whole(page);
+  await hasty.close();
+  console.log("ok  solo play works offline before the extras have come, and the next visit fetches them");
+
   const context = await device();
-  let page = await open(context);
-  await title(page, "one"); await kept(page);
+  page = await open(context);
+  await title(page, "one"); await kept(page); await whole(page);
   console.log("ok  first visit keeps the game on the device");
   await page.close();
 
@@ -110,8 +128,9 @@ function serve(root, port) {
     if (await button.isVisible().catch(() => false)) await button.click().catch(() => {});
     await page.waitForTimeout(700);
   }
-  const missing = await page.evaluate(() => [...document.images].filter((image) => image.complete && !image.naturalWidth).map((image) => image.src));
-  assert.deepEqual(missing, [], "every picture is there without internet");
+  assert.deepEqual(await broken(page), [], "every picture is there without internet");
+  const kinds = await page.evaluate(async () => { const load = (src) => new Promise((done) => { const image = new Image(); image.onload = () => done(true); image.onerror = () => done(false); image.src = src; }); return Promise.all(["assets/racers/mole.webp", "assets/racers/hare.webp", "assets/manual/cover.webp"].map(load)); });
+  assert.deepEqual(kinds, [true, true, true], "the extras are there without internet");
   assert.ok(await page.locator("#log").textContent(), "the race moves");
   console.log("ok  a solo race runs with the site switched off");
 

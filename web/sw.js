@@ -2,21 +2,27 @@
 // visits start from the device instead of the network.
 //
 // The rules that keep versions straight:
-// - A build is all or nothing. The new copy is fetched in full beside the old one and every file is checked
-//   against the build's list before the copy counts. A page is only ever served files from one build.
+// - The game itself is all or nothing. Every file it needs to play is fetched beside the old copy and checked
+//   against the build's list before the new copy counts. Scripts, rules, styles and everything a race shows
+//   always come from one build.
+// - On a first visit the big extras (LATER: the racers' moving pictures and the manual's paintings) follow
+//   while the page is open, so solo play works offline much sooner. Until they are there a racer stands still,
+//   which the game does for a slow line too. A build that replaces a full copy is fetched in full first.
 // - A new build never takes over a page that is open. The page decides when (see offline.js): on the title
 //   screen, or before hosting or joining a game with friends, and then it reloads at once.
 // - Files that did not change are copied from the old build on the device, not downloaded again.
 //
-// `make site` fills in the two values below. From the source folder they are empty and this file does nothing.
+// `make site` fills in the three values below. From the source folder they are empty and this file does nothing.
 const BUILD = /*BUILD*/null/*BUILD*/;
 const FILES = /*FILES*/{}/*FILES*/;   // path inside the site -> SHA-256 of the file
+const LATER = /*LATER*/[]/*LATER*/;   // the extras, in the order they are fetched
 
 if (BUILD) {
   const scope = self.registration.scope;
   const PREFIX = `rollandtroll:${scope}:`;   // other games and test builds on the same address keep their own copies
   const NAME = PREFIX + BUILD;
-  const LIST = new URL("__build-files.json", scope).href;   // written last: a copy that has it is complete
+  const LIST = new URL("__build-files.json", scope).href;   // written once the game can be played from this copy
+  const FULL = new URL("__build-full", scope).href;         // written once the extras are there too
   const at = (path) => new URL(path, scope).href;
 
   const hex = async (buffer) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", buffer))].map((byte) => byte.toString(16).padStart(2, "0")).join("");
@@ -33,27 +39,48 @@ if (BUILD) {
     throw new Error(`${path} is not the file of build ${BUILD}`);
   }
 
+  /** Put these files in the cache, from an older copy on the device where they are the same. */
+  async function collect(cache, paths, older = [], onlyOld = false) {
+    const have = new Set((await cache.keys()).map((request) => request.url));   // a download that was cut short goes on
+    const todo = paths.filter((path) => !have.has(at(path)));
+    const work = async () => {
+      for (let path = todo.shift(); path; path = todo.shift()) {
+        let copy = null;
+        for (const old of older) if (old.list[path] === FILES[path] && (copy = await old.cache.match(at(path)))) break;
+        if (copy || !onlyOld) await cache.put(at(path), copy ?? await fetchChecked(path, FILES[path]));
+      }
+    };
+    await Promise.all(Array.from({ length: 6 }, work));
+  }
+
   async function install() {
     const older = [];
     for (const name of await caches.keys()) {
       if (!name.startsWith(PREFIX) || name === NAME) continue;
       const cache = await caches.open(name);
       const list = await cache.match(LIST).then((reply) => reply?.json()).catch(() => null);
-      if (list) older.push({ cache, list });
+      if (list) older.push({ cache, list, full: Boolean(await cache.match(FULL)) });
     }
     const cache = await caches.open(NAME);
-    const have = new Set((await cache.keys()).map((request) => request.url));   // an install that was cut short goes on
-    const todo = Object.entries(FILES).filter(([path]) => !have.has(at(path)));
-    const work = async () => {
-      for (let next = todo.pop(); next; next = todo.pop()) {
-        const [path, hash] = next;
-        let copy = null;
-        for (const old of older) if (old.list[path] === hash && (copy = await old.cache.match(at(path)))) break;
-        await cache.put(at(path), copy ?? await fetchChecked(path, hash));
-      }
-    };
-    await Promise.all(Array.from({ length: 6 }, work));
+    const later = new Set(LATER);
+    await collect(cache, Object.keys(FILES).filter((path) => !later.has(path)), older);
+    // Nobody who had everything goes back to a part of it. Otherwise take along what the old copy has.
+    const full = older.some((old) => old.full);
+    await collect(cache, LATER, older, !full);
+    if (full) await cache.put(FULL, new Response("yes"));
     await cache.put(LIST, new Response(JSON.stringify(FILES), { headers: { "Content-Type": "application/json" } }));
+  }
+
+  /** The next few extras. True when there is nothing left to fetch. */
+  async function more() {
+    const cache = await caches.open(NAME);
+    if (await cache.match(FULL)) return true;
+    const have = new Set((await cache.keys()).map((request) => request.url));
+    const missing = LATER.filter((path) => !have.has(at(path)));
+    await collect(cache, missing.slice(0, 12));
+    if (missing.length > 12) return false;
+    await cache.put(FULL, new Response("yes"));
+    return true;
   }
 
   self.addEventListener("install", (event) => event.waitUntil(install()));
@@ -65,8 +92,10 @@ if (BUILD) {
   // Messages from the page, answered with true or false on the port that came along.
   // "take-over": a waiting build replaces the one in use. Not while another window is open: that one may be in
   //   the middle of a race, and the pictures it still has to load must come from its own build.
+  // "more": fetch the next extras; false means ask again, null that it did not work now.
   // { claim: build }: on the very first visit, serve the page that is open too, if it is of this same build.
   self.addEventListener("message", (event) => event.waitUntil((async () => {
+    if (event.data === "more") return event.ports[0]?.postMessage(await more().catch(() => null));
     const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
     const alone = windows.filter((each) => each.url.startsWith(scope)).every((each) => each.id === event.source?.id);
     let done = false;
