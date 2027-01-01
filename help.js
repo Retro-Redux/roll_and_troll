@@ -24,6 +24,8 @@ export function creditsHtml(back) {
         <dd>${link("https://github.com/pschonev/magsim", "magsim")} by Philipp Schoneville (${link("magsim-LICENSE.txt", "MIT")}), run in your browser by ${link("https://pyodide.org", "Pyodide")} (MPL 2.0).</dd>
         <dt>Play with friends</dt>
         <dd>${link("https://peerjs.com", "PeerJS")} (${link("peerjs-LICENSE.txt", "MIT")}).</dd>
+        <dt>Chat emoji</dt>
+        <dd>${link("https://github.com/googlefonts/noto-emoji", "Noto Emoji")} by Google (${link("noto-emoji-LICENSE.txt", "open licenses")}).</dd>
         <dt>Fonts</dt>
         <dd>Under the ${link("fonts-LICENSES.txt", "SIL Open Font License")}.</dd>
         <dt>Source</dt>

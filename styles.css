@@ -1057,3 +1057,93 @@ body input, body textarea, body [contenteditable] { -webkit-user-select: text; u
 .board-wrap:not(.tall) .onstage-star > .onstage-art { translate: 0 calc(var(--u) * -2.35); }
 /* On the wide board the starburst meets the stage's left edge: it fades out towards it instead of being cut. */
 .board-wrap:not(.tall) .onstage-glow { -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 calc(var(--u) * 46)); mask-image: linear-gradient(90deg, transparent 0, #000 calc(var(--u) * 46)); }
+
+/* --- Upright phone stage: a larger racer, the die centred between the title and the racer ------------------------ */
+.board-wrap.tall .onstage { --u: .46cqw; height: 46cqw; }
+.board-wrap.tall .infield-body .die { width: auto; height: min(100%, 46cqw); aspect-ratio: 1; }
+.board-wrap.tall .onstage-star { gap: 4cqw; translate: 0 calc(var(--u) * -3.5); }
+.board-wrap.tall .onstage-art { margin-left: 1cqw; }
+/* The racer and its starburst sit a little higher, so the space under the racer (shadow included) matches the space
+   on its left. The starburst fades out along its top edge, as it does on the right. */
+.board-wrap.tall .onstage-glow { top: calc(var(--u) * -14); bottom: calc(var(--u) * -6.5); -webkit-mask-image: linear-gradient(to bottom, transparent, #000 42%); mask-image: linear-gradient(to bottom, transparent, #000 42%); }
+
+/* --- Chat between friends (chat.js) -------------------------------------------------------------------------------
+   One panel: under the racers on a computer's race screen, and a panel behind a round button everywhere else. */
+.chat-home:empty { display: none; }
+.chat-home { position: relative; }
+.chatpanel { position: relative; display: flex; flex-direction: column; min-height: 0; overflow: hidden; border: 3px solid var(--ink); border-radius: 14px; background: #fff; color: var(--ink); }
+.chat-home .chatpanel { height: clamp(200px, var(--chat-room, 330px), 330px); }
+.chat-tabs { display: flex; flex: none; align-items: stretch; gap: 4px; padding: 6px 6px 0; border-bottom: 3px solid var(--ink); background: var(--cream); }
+.chat-tabs [role="tab"] { position: relative; min-height: 32px; padding: 0 14px; border: 3px solid var(--ink); border-bottom: 0; border-radius: 10px 10px 0 0; background: #e9e1c8; font-weight: 800; font-size: .8rem; }
+/* The tab in use covers the line under it; the line runs on under the other one, like the edge of a folder. */
+.chat-tabs [role="tab"][aria-selected="true"] { margin-bottom: -3px; padding-bottom: 3px; background: #fff; }
+.chatpanel.no-log [data-chat-tab="log"] { display: none; }
+.chat-dot { position: absolute; top: 3px; right: 3px; width: 9px; height: 9px; border: 2px solid var(--ink); border-radius: 50%; background: var(--pink); }
+.chat-dot[hidden], .chat-badge[hidden], .chat-peek[hidden], .chat-scrim[hidden], .chat-tray[hidden], .chat-form[hidden], .chat-lines[hidden], .chatpanel .log[hidden] { display: none; }
+.chat-close { display: none; width: 44px; margin-left: auto; padding: 0; border: 0; background: transparent; place-items: center; }
+.chat-close svg { width: 20px; height: 20px; }
+.chat-lines, .chatpanel .log { flex: 1; min-height: 0; max-height: none; overflow-y: auto; padding: 8px 12px; border: 0; border-radius: 0; background: #fff; font-size: .8rem; line-height: 1.35; overscroll-behavior: contain; }
+.chat-lines { display: flex; flex-direction: column; }
+.chat-lines::before { content: ""; flex: 1; }
+.chat-lines p { padding: 3px 0; overflow-wrap: anywhere; }
+.chat-lines p b { font-weight: 800; }
+.chat-lines p i { display: inline-block; width: 9px; height: 14px; margin-right: 5px; vertical-align: -2px; border: 2px solid var(--ink); border-radius: 4px; }
+.emoji { display: inline-block; width: 1.25em; height: 1.25em; margin: 0 .05em; vertical-align: -.25em; }
+.chat-lines p.only-emoji .emoji { width: 2em; height: 2em; vertical-align: -.6em; }
+/* The newest line of the log is at the bottom, next to where the chat's newest message is. */
+.chatpanel .log { display: flex; flex-direction: column-reverse; }
+.chatpanel .log::after { content: ""; flex: 1; }
+.chat-tray { position: absolute; z-index: 5; left: 6px; right: 6px; bottom: 58px; display: grid; grid-template-columns: repeat(8, 1fr); gap: 2px; max-height: calc(100% - 108px); overflow-y: auto; padding: 6px 8px; border: 3px solid var(--ink); border-radius: 14px; background: var(--cream); box-shadow: 0 5px 0 var(--ink), 0 10px 24px #0006; overscroll-behavior: contain; }
+.chat-tray button { display: grid; place-items: center; aspect-ratio: 1; min-width: 0; padding: 0; border: 0; border-radius: 8px; background: transparent; }
+.chat-tray button .emoji { width: 76%; height: 76%; margin: 0; }
+.chat-tray button:hover, .chat-tray button:focus-visible { background: #ffe9a8; }
+.chat-form { display: flex; flex: none; gap: 6px; padding: 6px; border-top: 3px solid var(--ink); background: var(--cream); }
+.chat-field { position: relative; flex: 1; min-width: 0; }
+.chat-input { width: 100%; height: 40px; padding: 0 40px 0 12px; border: 3px solid var(--ink); border-radius: 999px; background: #fff; font-size: 16px; font-weight: 600; }
+.chat-input::placeholder { color: #1b1b2f88; }
+.chat-emoji { position: absolute; right: 4px; top: 4px; display: grid; width: 32px; height: 32px; padding: 0; place-items: center; border: 0; border-radius: 50%; background: transparent; }
+.chat-emoji svg { width: 24px; height: 24px; }
+.chat-emoji[aria-expanded="true"] { background: #ffe9a8; }
+.chat-send { display: inline-flex; flex: none; height: 40px; padding: 0 16px; align-items: center; justify-content: center; border: 3px solid var(--ink); border-radius: 999px; background: var(--pink); color: #fff; font-family: var(--display); font-size: 1.05rem; box-shadow: 0 3px 0 var(--ink); }
+.chat-send:active { transform: translateY(3px); box-shadow: none; }
+.chat-send svg { display: none; width: 22px; height: 22px; color: var(--ink); }
+
+/* The round button, the short preview of a new message, and the panel they open. They float over every screen
+   of a game with friends. They stay under the game's own windows (menu, a racer's card), and come above the
+   notice of a pause, so people can talk while they wait. */
+#chat-layer { position: fixed; inset: 0; z-index: 45; pointer-events: none; }
+body:has(#notice-layer .notice) #chat-layer { z-index: 185; }
+body:has(#notice-layer .notice) .chat-home { z-index: 185; }
+#chat-layer[hidden], #chat-layer.docked { display: none; }
+#chat-layer > * { pointer-events: auto; }
+.chat-fab { position: absolute; right: max(14px, env(safe-area-inset-right)); bottom: max(18px, env(safe-area-inset-bottom)); display: grid; width: 58px; height: 58px; padding: 0; place-items: center; border: 3px solid var(--ink); border-radius: 50%; background: var(--yellow); color: var(--ink); box-shadow: 0 5px 0 var(--ink); transition: transform .15s; }
+.chat-fab svg { width: 32px; height: 32px; }
+#chat-layer.open .chat-fab { transform: scale(0); }
+.chat-badge { position: absolute; top: -7px; right: -7px; display: grid; min-width: 24px; height: 24px; padding: 0 5px; place-items: center; border: 3px solid var(--ink); border-radius: 999px; background: var(--pink); color: #fff; font-weight: 800; font-size: .75rem; }
+.chat-peek { position: absolute; right: 82px; bottom: 24px; display: -webkit-box; max-width: min(320px, calc(100% - 100px)); padding: 8px 12px; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; border: 3px solid var(--ink); border-radius: 16px 16px 4px 16px; background: #fff; color: var(--ink); font-size: .82rem; line-height: 1.3; box-shadow: 0 4px 0 var(--ink); cursor: pointer; animation: chat-pop .2s ease-out; overflow-wrap: anywhere; }
+.chat-peek b { font-weight: 800; }
+.chat-scrim { position: absolute; inset: 0; background: #0c061e33; }
+.chat-sheet { position: absolute; right: 14px; bottom: 14px; display: flex; width: min(380px, calc(100% - 28px)); height: min(480px, calc(var(--chat-tall, 100vh) - 90px)); flex-direction: column; border: 4px solid var(--ink); border-radius: 22px; background: var(--cream); box-shadow: 0 8px 0 var(--ink), 0 18px 40px #0008; overflow: hidden; transform: translateY(calc(100% + 40px)); visibility: hidden; transition: transform .22s cubic-bezier(.3, 1.1, .5, 1), visibility 0s .22s; }
+#chat-layer.open .chat-sheet { transform: none; visibility: visible; transition: transform .22s cubic-bezier(.3, 1.1, .5, 1); }
+.chat-grab { display: grid; flex: none; width: 100%; height: 18px; padding: 0; place-items: center; border: 0; background: transparent; }
+.chat-grab i { width: 44px; height: 5px; border-radius: 9px; background: #1b1b2f66; }
+.chat-slot { display: flex; flex: 1; min-height: 0; }
+.chat-slot .chatpanel { flex: 1; border-width: 0; border-radius: 0; }
+.chat-slot .chat-tabs { padding-top: 2px; }
+.chat-slot .chat-close { display: grid; }
+.chat-slot .chat-tabs [role="tab"] { min-height: 36px; font-size: .9rem; }
+.chat-slot .chat-lines, .chat-slot .log { padding: 8px 14px; font-size: .92rem; }
+.chat-slot .chat-input { height: 44px; }
+.chat-slot .chat-emoji { top: 6px; right: 6px; }
+.chat-slot .chat-send { width: 48px; height: 44px; padding: 0; }
+.chat-slot .chat-send span { display: none; }
+.chat-slot .chat-send svg { display: block; }
+.chat-slot .chat-tray { bottom: 62px; }
+@keyframes chat-pop { from { opacity: 0; transform: translateY(6px); } }
+/* A phone: the panel is as wide as the screen, covers the lower half, and stands on the keyboard. */
+@media (max-width: 600px) {
+  .chat-sheet { left: 0; right: 0; bottom: var(--chat-keys, 0px); width: auto; height: min(56%, calc(var(--chat-tall, 100vh) - 60px)); border-width: 4px 0 0; border-radius: 22px 22px 0 0; box-shadow: 0 -10px 30px #0007; }
+  /* Room under the last racer, so the button never covers a row for good. */
+  .race:has(.chat-home) { padding-bottom: 90px; }
+}
+@media (prefers-reduced-motion: reduce) { .chat-sheet, #chat-layer.open .chat-sheet, .chat-fab { transition: none; } .chat-peek { animation: none; } }
