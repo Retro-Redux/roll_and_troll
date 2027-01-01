@@ -229,7 +229,7 @@ const SOUND_ICONS = {
 function volumeSliders() {
   const slider = (kind, label, short) => {
     const toggle = `<button class="chip-button sound-toggle" data-action="${kind}" data-icon aria-pressed="${state[kind]}" aria-label="${short}" title="${short} on or off"><svg aria-hidden="true" viewBox="0 0 24 24" width="24" height="24">${SOUND_ICONS[kind]}<path class="off" d="M4 3l16 18" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></button>`;
-    return `<div class="volume">${toggle}<span class="wedge" style="--v:${volume[kind] / 100}"><input type="range" min="0" max="100" step="5" value="${volume[kind]}" data-volume="${kind}" aria-label="${label}" /></span><output>${volume[kind]}</output></div>`;
+    return `<div class="volume">${toggle}<span class="wedge" style="--v:${volume[kind] / 100}"><svg class="wedge-line" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><polygon points="0,100 100,0 100,100" /></svg><input type="range" min="0" max="100" step="5" value="${volume[kind]}" data-volume="${kind}" aria-label="${label}" /></span><output>${volume[kind]}</output></div>`;
   };
   return `<div class="volumes">${slider("music", "Music volume", "Music")}${slider("sound", "Effects volume", "Sound")}</div>`;
 }
@@ -333,10 +333,13 @@ function shuffleTitle() {
 function renderTitle() {
   state.screen = "title";
   app.innerHTML = `<main class="menu title-screen">
-    <h1><button class="title-word" data-action="title" aria-label="${esc(GAME_NAME)}"><img class="title-logo" src="assets/logo.png" alt="" width="1500" height="500" /><span class="title-letters">${titleLetters()}</span></button></h1>
+    <h1><button class="title-word" data-action="title" aria-label="${esc(GAME_NAME)}"><img class="title-logo" src="assets/logo.webp" alt="" width="1500" height="500" /><span class="title-letters">${titleLetters()}</span></button></h1>
     <p class="title-tag">${esc(TAGLINE)}</p>
     <button class="title-prompt" data-action="enter">${lettered("Start")}</button></main>`;
+  // The same light copy of the logo as the loading screen, so it is already there. The main menu uses the
+  // full-size picture: fetch it now, while the title is up.
   app.querySelector(".title-logo").addEventListener("error", () => { logoMissing = true; applyTitleLook(); });
+  new Image().src = "assets/logo.png";
   applyTitleLook();
   app.querySelector(".title-prompt").focus();
 }
