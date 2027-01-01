@@ -118,7 +118,7 @@ function drawLayer() {
   const back = `<button class="chip-button" data-action="layer-back">${layerStack.length > 1 ? "Back" : "Close"}</button>`;
   if (kind === "pause") {
     layer.innerHTML = `<div class="sheet small" role="dialog" aria-modal="true" aria-label="Game menu">${room.role ? `<p class="sheet-code">Game code <b>${esc(room.code)}</b></p>` : ""}<h2>${room.role ? "Menu" : "Paused"}</h2>${room.role ? `<p class="field-note">The game goes on for everyone else while this is open.</p>` : ""}
-      <div class="sheet-buttons">${speedButton()}<button class="chip-button" data-action="faces" aria-label="Dice faces: ${diceFaces()}">Dice faces: ${diceFaces()}</button></div>${volumeSliders()}
+      <div class="sheet-buttons">${speedButton()}<button class="chip-button" data-action="faces" aria-label="Dice faces: ${diceFaces()}">Dice faces: ${diceFaces()}</button>${textButton()}</div>${volumeSliders()}
       <button class="big-button" data-action="layer-back">Resume</button>
       <div class="sheet-buttons"><button class="chip-button" data-action="help">How to play</button><button class="chip-button" data-action="credits">Credits</button>${room.role === "host" && room.players.length > 1 ? `<button class="chip-button" data-action="players">Players</button><button class="chip-button" data-action="idle-limit">Time to answer: ${idleWords(idleChoice())}</button>` : ""}${room.role === "host" && (room.moved || room.canPass) && inMatch ? `<button class="chip-button" data-action="host-leave-ask">Leave game</button>` : ""}${room.role === "host" && room.moved && inMatch ? "" : `<button class="chip-button" data-action="${room.role === "guest" ? "leave-ask" : room.role === "host" ? "end-ask" : "quit"}">${room.role === "host" ? "End game" : room.role ? "Leave game" : "Quit to main menu"}</button>`}</div>
       <p class="field-note report-line">${reportLink("Something broke? Tell us")}</p></div>`;
@@ -304,6 +304,39 @@ function speedButton() {
   return `<button class="chip-button" data-action="speed" aria-pressed="${state.fast}">Speed: ${state.fast ? "fast" : "normal"}</button>`;
 }
 
+// --- larger text ---------------------------------------------------------------------------------
+// Off unless a player turns it on. All of its looks live in larger-text.css, behind one class on the page that
+// index.html puts there before anything is drawn, so with the setting off every screen stays exactly as it was.
+const largerText = () => document.documentElement.classList.contains("larger-text");
+function textButton() {
+  return `<button class="chip-button" data-action="text" aria-pressed="${largerText()}">Larger text</button>`;
+}
+function setLargerText(on) {
+  document.documentElement.classList.toggle("larger-text", on);
+  store.set("rollandtroll-text", on ? "larger" : "normal");
+  for (const button of document.querySelectorAll('[data-action="text"]')) button.setAttribute("aria-pressed", String(on));
+  // Everything that measures its words to fit them (cards, the title, the chat) measures again.
+  window.dispatchEvent(new Event("resize"));
+}
+/** A printed card has no room for bigger words, so with larger text on, what the card says is repeated under it. */
+function cardWords() {
+  const on = largerText();
+  if (!on) {
+    for (const cell of document.querySelectorAll(".card-cell")) cell.replaceWith(cell.querySelector(".card"));
+    return;
+  }
+  for (const card of document.querySelectorAll("#app .card-grid > .card, #app .wild-option > .card")) {
+    const racer = state.cast[card.dataset.card];
+    const cell = document.createElement("div"), words = document.createElement("p");
+    cell.className = "card-cell";
+    words.className = "card-words";
+    words.setAttribute("aria-hidden", "true"); // the card itself already says it to a screen reader
+    words.innerHTML = `<b>${esc(racer.power)}</b> ${esc(racer.summary)}`;
+    card.replaceWith(cell);
+    cell.append(card, words);
+  }
+}
+
 // --- screens -----------------------------------------------------------------
 // The first screen. Browsers only allow sound after a click, so the Start button is the one thing that
 // opens the menu and starts the music.
@@ -436,7 +469,7 @@ function renderMenu() {
       </div>
       <div class="friends-row"><span>Play with friends, each on their own device</span>
         <div class="stepper"><button data-action="host"${state.busy ? " disabled" : ""}>${state.busy === "host" ? "Opening a room…" : "Host a game"}</button><button data-action="join">Join with a code</button></div></div>
-      <div class="menu-row"><button class="chip-button" data-action="help">How to play</button><button class="chip-button" data-action="gallery">Meet the racers</button>${trophiesButton()}${speedButton()}<button class="chip-button" data-action="credits">Credits</button></div>${volumeSliders()}
+      <div class="menu-row"><button class="chip-button" data-action="help">How to play</button><button class="chip-button" data-action="gallery">Meet the racers</button>${trophiesButton()}${speedButton()}${textButton()}<button class="chip-button" data-action="credits">Credits</button></div>${volumeSliders()}
       ${state.error ? `<p class="error" role="alert">${esc(state.error)}</p>` : ""}
     </section>
   </main>`;
@@ -495,6 +528,7 @@ function setupFields(people = 1) {
 // The ribbon and rules box have fixed bounds in the printed frame. Shrink
 // only overflowing labels, measuring all cards together on each pass.
 function fitCards() {
+  cardWords();
   let labels = [...document.querySelectorAll("#app .card-name, #app .card-power, #app .card-text, #layer .card-name, #layer .card-power, #layer .card-text")];
   for (const label of labels) label.style.removeProperty("font-size");
   for (let step = 1; labels.length && step <= 20; step++) {
@@ -2502,7 +2536,8 @@ document.addEventListener("click", (event) => {
     const position = space ? Number(space.dataset.pos) : state.shown.find((racer) => racer.idx === Number(piece.dataset.idx))?.pos;
     return inspectSpace(position, piece ? Number(piece.dataset.idx) : null);
   }
-  const target = event.target.closest("button");
+  // The words under a card (larger text) belong to the card: a tap on them is a tap on it.
+  const target = event.target.closest("button") ?? event.target.closest(".card-words")?.parentElement.querySelector("button.card");
   // Background clicks: anywhere off the buttons on the title screen, and the bare rainbow on the main menu.
   if (!target && (state.screen === "title" || (state.screen === "menu" && event.target.matches("main.menu")))) return climbRainbow();
   if (!target) return;
@@ -2632,7 +2667,8 @@ document.addEventListener("click", (event) => {
       const music = before.includes("music"), sound = before.includes("sound");
       setAudio(music || !sound, sound || !music);
     }
-  } else if (action === "speed") {
+  } else if (action === "text") setLargerText(!largerText());
+  else if (action === "speed") {
     state.fast = !state.fast;
     store.set("rollandtroll-speed", state.fast ? "fast" : "normal");
     for (const button of document.querySelectorAll('[data-action="speed"]')) {
