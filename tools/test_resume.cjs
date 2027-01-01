@@ -16,7 +16,7 @@ async function toMenu(page) {
 
 /** Everything a player would notice about where a race stands. */
 const snapshot = (page) => page.evaluate(() => ({
-  pieces: [...document.querySelectorAll(".pieces .piece")].map((piece) => `${piece.dataset.idx}@${piece.style.transform}`).sort(),
+  pieces: [...document.querySelectorAll(".pieces .piece")].map((piece) => `${piece.dataset.idx}@${piece.classList.contains("gone") ? "off the board" : piece.style.transform}`).sort(),
   scores: [...document.querySelectorAll(".scoreboard, .topbar")].map((node) => node.textContent.replace(/\s+/g, " ").trim()).join("|"),
   seats: [...document.querySelectorAll("#lineup .seat")].map((seat) => seat.textContent.replace(/\s+/g, " ").trim()),
   prompt: document.querySelector("#prompt")?.textContent.replace(/\s+/g, " ").trim(),
@@ -37,7 +37,7 @@ async function play(page, stop) {
   let answered = 0;
   for (let tries = 0; tries < 200; tries += 1) {
     const kind = await settle(page);
-    if (kind === "final" || stop(kind, answered)) return kind;
+    if (kind === "final" || await stop(kind, answered)) return kind;
     const button = page.locator(kind === "podium" ? ".podium-card button:not([hidden])" : kind === "select" ? "button.card.pick" : kind === "draft" ? "button.draft-pick" : "#prompt button:not([disabled])").first();
     await button.click({ timeout: 3000 }).catch(() => {});
     if (kind === "question") answered += 1;
@@ -47,24 +47,29 @@ async function play(page, stop) {
 }
 
 /** Play a match through the engine alone, without the animations, up to a race and a question in it, and leave
- * it on this device as the game would have. Returns what the engine says about it. */
+ * it on this device as the game would have. Returns what the engine says about it. Matches are random and a race
+ * can be over before this player is asked, so one that goes past the wanted place is dropped for a new one. */
 const seed = (page, race, type) => page.evaluate(async ({ race, type }) => {
   const { api } = await import(new URL("./backend.js", document.baseURI).href);
-  let view = await api("/api/match", { body: { name: "Ann", opponents: 3, draft: false, racers: "base", tracks: "base", rounds: 40 } });
-  const path = `/api/match/${view.id}`;
-  let asked = 0;
-  for (let step = 0; step < 2000; step += 1) {
-    const pending = view.pending;
-    if (view.race.number === race && pending?.type === type && ++asked >= (type === "roll" ? 3 : 1)) break;
-    const value = pending.type === "select" ? view.hand.find((card) => !view.players[0].used.includes(card)) : pending.type === "decision" ? pending.options[0].id : null;
-    await api(`${path}/act`, { body: { type: pending.type, value } });
-    view = await api(path);
+  for (let tries = 0; tries < 30; tries += 1) {
+    let view = await api("/api/match", { body: { name: "Ann", opponents: 3, draft: false, racers: "base", tracks: "base", rounds: 40 } });
+    const path = `/api/match/${view.id}`;
+    const there = () => view.race.number === race && view.pending?.type === type;
+    let asked = 0;
+    while (view.pending && view.race.number <= race) {
+      if (there() && ++asked >= (type === "roll" ? 3 : 1)) break;
+      const pending = view.pending;
+      const value = pending.type === "select" ? view.hand.find((card) => !view.players[0].used.includes(card)) : pending.type === "decision" ? pending.options[0].id : null;
+      await api(`${path}/act`, { body: { type: pending.type, value } });
+      view = await api(path);
+    }
+    if (!there()) continue;
+    const turn = view.frames.findLast((frame) => frame.kind === "turn").seq;
+    localStorage.setItem("rollandtroll-solo", JSON.stringify({ v: 1, at: Date.now(), match: await api(`${path}/save`), races: 4, hand: 4 }));
+    localStorage.setItem("rollandtroll-solo-place", JSON.stringify({ id: view.id, race, turn, log: ["An earlier line"] }));
+    return { title: view.race.title };
   }
-  if (view.race.number !== race || view.pending?.type !== type) throw new Error("the match did not get there");
-  localStorage.setItem("rollandtroll-solo", JSON.stringify({ v: 1, at: Date.now(), match: await api(`${path}/save`), races: 4, hand: 4 }));
-  const turn = view.frames.findLast((frame) => frame.kind === "turn").seq;
-  localStorage.setItem("rollandtroll-solo-place", JSON.stringify({ id: view.id, race, turn, log: ["An earlier line"] }));
-  return { title: view.race.title, scores: view.players.map((player) => String(player.score)) };
+  throw new Error("no match got there in 30 tries");
 }, { race, type });
 
 const rows = (page) => page.locator(ROW).count();
@@ -74,14 +79,17 @@ const resume = (page) => page.locator('[data-action="resume-solo"]').click();
 async function refresh(page) {
   assert.equal(await rows(page), 0, "nothing is offered before a match was played");
   await page.locator('[data-action="start"]').click();
-  await play(page, (kind, answered) => kind === "question" && answered >= 2);
+  // A player who goes first can have answered twice before much has happened, so play until there is something to keep.
+  await play(page, async (kind, answered) => kind === "question" && answered >= 2 && (await snapshot(page)).log.length > 6);
   const before = await snapshot(page);
-  assert.ok(before.pieces.length >= 2 && before.log.length > 3, "a race is under way");
+  assert.ok(before.pieces.length >= 2, "a race is under way");
   await page.reload();
   await toMenu(page);
   const row = page.locator(ROW);
   assert.match(await row.innerText(), /Your match is saved/);
-  assert.match(await row.innerText(), /race 1 of 4 against 3 computer players/);
+  // Nearly always the first race, but that one can end before this player has been asked often enough.
+  const number = /Race (\d)/.exec(before.title)[1];
+  assert.match(await row.innerText(), new RegExp(`race ${number} of 4 against 3 computer players`));
   const box = await row.boundingBox();
   assert.ok(box.x >= 0 && box.x + box.width <= page.viewportSize().width + 0.5, "the row fits the screen");
   for (const button of await row.locator("button").all()) {
