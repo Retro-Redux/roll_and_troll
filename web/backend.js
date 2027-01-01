@@ -5,13 +5,16 @@ let worker;
 let nextId = 1;
 const waiting = new Map();
 
+/** A request that got no answer at all, unlike one the engine refused: `unreachable` says so. */
+const noAnswer = () => { throw Object.assign(new Error("The game server does not answer."), { unreachable: true }); };
+
 async function viaServer(path, options) {
-  const response = await fetch(path.slice(1), options && { method: options.method ?? "POST", headers: { "Content-Type": "application/json" }, body: options.body ? JSON.stringify(options.body) : undefined });
+  const response = await fetch(path.slice(1), options && { method: options.method ?? "POST", headers: { "Content-Type": "application/json" }, body: options.body ? JSON.stringify(options.body) : undefined }).catch(noAnswer);
   if (!response.ok) {
     const detail = await response.json().catch(() => ({}));
     throw new Error(detail.detail ?? "Something went wrong.");
   }
-  return response.json();
+  return response.json().catch(noAnswer);
 }
 
 function viaWorker(path, options) {
