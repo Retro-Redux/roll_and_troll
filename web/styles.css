@@ -1165,3 +1165,5 @@ body:has(#notice-layer .notice) .chat-home { z-index: 185; }
   .lobby.hosting > .lobby-chat:not(:empty) { width: 100%; align-self: stretch; min-height: 320px; }
   .lobby.hosting > .lobby-chat .chatpanel { position: absolute; inset: 0; height: auto; }
 }
+/* The game's address breaks after a slash, and inside a word only when a part alone is too wide. */
+.address > span { display: inline-block; max-width: 100%; overflow-wrap: anywhere; }
