@@ -1,0 +1,143 @@
+/* The "Larger text" setting. Every rule here starts with .larger-text, the class the setting puts on the page,
+   so with the setting off this file changes nothing (server/tests/test_larger_text.py keeps it so).
+   Most sizes in the game are in rem, so raising the root size grows them together. The rest of this file is for
+   letters measured another way, and for the places that need more room once the words grow. */
+html.larger-text { font-size: 120%; }
+
+/* What a card says, repeated under it. */
+.larger-text .card-cell { display: grid; gap: 8px; align-content: start; min-width: 0; }
+.larger-text .card-words { padding: 8px 12px 10px; border-radius: 14px; background: var(--paper); color: var(--ink); font-weight: 600; line-height: 1.3; text-align: center; text-wrap: pretty; overflow-wrap: break-word; }
+.larger-text .card-words b { display: block; color: #782041; font-family: var(--display); font-size: 1.1em; line-height: 1.15; margin-bottom: 2px; }
+.larger-text .card-cell:has(button.card) .card-words { cursor: pointer; }
+.larger-text .card-cell:has(.spent) .card-words { opacity: .6; }
+.larger-text .hand .card-cell:nth-child(even) .card { --tilt: 1.4deg; }
+.larger-text .hand .card-cell:nth-child(2) .card { animation-delay: .07s; }
+.larger-text .hand .card-cell:nth-child(3) .card { animation-delay: .14s; }
+.larger-text .hand .card-cell:nth-child(4) .card { animation-delay: .21s; }
+.larger-text .hand .card-cell:nth-child(5) .card { animation-delay: .28s; }
+
+/* The board: space numbers, the labels on special spaces and the prizes. */
+.larger-text .space-num { font-size: 21px; }
+.larger-text .board-wrap.tall .space-num { font-size: 24px; }
+
+/* The racer on stage. Its letters are shares of the stage's height (--u) or width (cqw). */
+.larger-text .board-wrap:not(.tall) .race-no { font-size: max(6.6cqh, 11px); }
+.larger-text .onstage-turn { font-size: max(calc(var(--u) * 8.4), 12.5px); }
+.larger-text .onstage-power { font-size: max(calc(var(--u) * 8.8), 13px); line-height: 1.2; }
+.larger-text .onstage-power.long { font-size: max(calc(var(--u) * 7.6), 12.5px); }
+.larger-text .onstage-cameo small { font-size: max(calc(var(--u) * 8), 12px); }
+.larger-text .onstage-cameo strong { font-size: max(calc(var(--u) * 13.5), 14px); }
+.larger-text .board-wrap.tall .race-no { font-size: 6.4cqw; }
+.larger-text .board-wrap.tall .onstage-turn { font-size: 5.6cqw; }
+.larger-text .board-wrap.tall .onstage-power b { font-size: 6.3cqw; }
+.larger-text .board-wrap.tall .onstage-cameo small { font-size: 5cqw; }
+.larger-text .board-wrap.tall .onstage-cameo strong { font-size: 6.2cqw; }
+
+/* The main menu grows with its words, so its lower buttons stay in one row, or in two even ones where it cannot. */
+@media (min-width: 761px) { .larger-text .main-menu .menu-panel { width: min(1100px, 100%); } }
+
+/* The manual on a computer: the page may be as large as the window allows and its type starts bigger. manual.js
+   makes the type smaller a step at a time until the page fits, so no page scrolls that did not before. */
+@media (min-width: 1001px) and (min-height: 521px), (min-width: 761px) and (min-height: 521px) and (orientation: landscape) {
+  .larger-text .manual { width: min(1500px, 100%, (100vh - 32px - var(--bars)) * 1.6); }
+  .larger-text .manual-page.rules { --type: clamp(12px, 2.4cqw, 30px); }
+  .larger-text .manual-page[data-page="track"] { --type: clamp(13px, 2.6cqw, 32px); }
+  /* The words take a little width from the picture, which buys them size. */
+  .larger-text .manual-page.rules:not(.wide):not(.banner):not([data-page="after"]) { grid-template-columns: minmax(0, 1.36fr) minmax(0, .74fr); }
+  /* Where the words had to be stepped back down, the pictures beside them keep the size they have anyway. */
+  .larger-text .manual-page.rules { --art: min(1, var(--fit, 1) * 1.26); }
+  .larger-text .manual-side .manual-painted { width: min(100%, 60cqh * var(--art)); }
+  .larger-text .manual-fan { width: min(84%, 70cqh * var(--art)); }
+  .larger-text .manual-page .manual-order { font-size: calc(3.8cqw * var(--art)); }
+  .larger-text .manual-page.example .manual-side .manual-painted { width: min(96%, 50cqh * var(--art)); }
+  .larger-text .manual-strip { width: min(100%, 53cqh * var(--art)); }
+}
+
+/* Results after a race. */
+@media (max-width: 849px) and (orientation: portrait) {
+  .larger-text .podium-card { grid-template-columns: minmax(0, 1fr); }
+  .larger-text .podium-card h2 { font-size: clamp(28px, 8vw, 34px); }
+  .larger-text .podium-card .stage { max-width: 250px; }
+  /* The points move under the name, which then has the whole row to itself. */
+  .larger-text .podium-card .podium-step { grid-template-columns: 42px minmax(0, 1fr); }
+  .larger-text .podium-card .podium-step .portrait { grid-row: 1 / 4; }
+  .larger-text .podium-card .podium-points { grid-column: 2; grid-row: auto; justify-items: start; }
+  .larger-text .podium-card .podium-points em.none { padding-left: 0; }
+}
+@media (orientation: landscape) and (max-height: 520px) and (min-width: 600px) {
+  .larger-text .race { grid-template-columns: minmax(0, 1fr) clamp(220px, 31vw, 290px); }
+  .larger-text .console { padding-block: 6px; }
+  .larger-text .console .big-button { min-height: 50px; font-size: 1.45rem; }
+  .larger-text .console .status { line-height: 1.2; }
+  /* A short screen: Next race stays in reach without scrolling. */
+  .larger-text .podium-card .podium-steps { gap: 3px; }
+  .larger-text .podium-card .podium-step { font-size: 1rem; line-height: 1.2; }
+  .larger-text .podium-card .podium-step small { font-size: .8rem; }
+  .larger-text .podium-card button { min-height: 46px; font-size: 1.4rem; }
+}
+
+/* Credits: the window grows with its words, and the painting keeps clear of them. */
+@media (min-width: 761px) { .larger-text .sheet.credits { width: min(1128px, 100%); } }
+@media (min-width: 761px) and (max-width: 1159px) { .larger-text .credits-side picture { width: calc(50% - 28px); } }
+
+/* Trophies. */
+@media (min-width: 761px) { .larger-text .sheet.trophies { width: min(1176px, 100%); } }
+@media (min-width: 761px) and (min-height: 821px) and (max-height: 960px) {
+  .larger-text .prize > img { width: 96px; height: 96px; }
+  .larger-text .prize > .medal { width: 84px; height: 84px; margin: 6px; }
+  .larger-text .finishes > div { margin-top: 0; }
+}
+
+@media (min-width: 761px) and (max-width: 1079px) { .larger-text .main-menu .menu-row .chip-button { flex: 1 1 30%; } }
+@media (max-width: 400px) { .larger-text .main-menu .menu-row .chip-button { padding: 0 6px; font-size: .88rem; } }
+
+/* The host's lobby stays as wide as the main menu. */
+@media (min-width: 761px) { .larger-text .lobby.hosting .menu-panel, .larger-text .lobby.hosting .lobby-chat { width: min(1100px, 100%); } }
+@media (min-width: 1380px) {
+  .larger-text .lobby.hosting:has(.lobby-chat .chatpanel) { grid-template-columns: min(1100px, 100% - 368px) 340px; }
+  .larger-text .lobby.hosting:has(.lobby-chat .chatpanel) > .menu-panel, .larger-text .lobby.hosting > .lobby-chat:not(:empty) { width: 100%; }
+}
+
+/* The captions on the manual's tall painting of the powers. */
+@media (orientation: portrait) and (max-width: 600px) { .larger-text .manual-captions li { font-size: calc(var(--plate-w) * .043); } }
+
+/* The smallest phones: nothing may push the page wider than the screen. */
+.larger-text .main-menu .menu-panel { grid-template-columns: minmax(0, 1fr); }
+@media (max-width: 760px) { .larger-text .main-menu, .larger-text .main-menu .menu-fields { grid-template-columns: minmax(0, 1fr); } .larger-text .main-menu .menu-fields > * { min-width: 0; } .larger-text .main-menu .name-field { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 400px) { .larger-text .manual-page .manual-points { font-size: 1em; } .larger-text .manual-page .manual-points :is(th, td) { padding-inline: .35em; } }
+@media (max-width: 350px) {
+  .larger-text .main-menu .menu-row .chip-button { padding: 0 2px; font-size: .8rem; flex-basis: 34%; }
+  .larger-text .topbar .chip-button { padding: 0 7px; font-size: .74rem; }
+  .larger-text .topbar .race-pips { gap: 2px; }
+  .larger-text .topbar .race-pips i { width: 24px; height: 24px; font-size: .72rem; }
+}
+
+/* Final scores: everything there is measured in this unit. */
+.larger-text .final { --unit: clamp(16.5px, min(1.34vw, 2.5vh), 28px); }
+.larger-text .final:has(tbody tr:nth-child(6)) { --unit: clamp(16px, min(1.34vw, 2.05vh), 26px); }
+
+/* The surprise card that offers a swap: the words under the two cards get all the width there is. */
+.larger-text .wild-options { align-items: start; }
+.larger-text .wild-or { align-self: center; }
+.larger-text .wild-option { width: min(100%, 320px); }
+.larger-text .wild-option .card-cell { width: 100%; }
+.larger-text .wild-option .card { width: min(100%, 250px, 34vh); justify-self: center; }
+@media (max-width: 600px) {
+  .larger-text .wild-choice { padding: 8px; }
+  .larger-text .wild-choice-box { padding: 12px 8px; }
+  .larger-text .wild-choice header img { width: 64px; }
+  .larger-text .wild-options { gap: 4px; }
+  .larger-text .wild-option .card-words { padding: 6px 6px 8px; font-size: .9rem; line-height: 1.22; }
+}
+/* Words keep clear of the picture they stand beside, so a column is never squeezed under its neighbour. */
+.larger-text .final { --pic: 3.4em; --pic-small: 4.1em; }
+@media (max-width: 1240px) { .larger-text .final { --pic: 3.05em; --pic-small: 3.68em; } }
+.larger-text .final .breakdown td:not(.total) span { margin-left: var(--pic); }
+.larger-text .final .breakdown td:not(.total) small { margin-left: var(--pic-small); white-space: normal; }
+@media (min-width: 951px) { .larger-text .final .menu-panel.wide { width: min(95vw, 76em); } .larger-text .final .breakdown tbody th { max-width: 9em; } }
+@media (max-width: 600px) {
+  /* The name has the row to itself, up to the total. */
+  .larger-text .final .breakdown tbody th { grid-column: 1 / -1; grid-row: 1; padding-right: 2.6em; }
+}
+/* The main menu still fits a laptop's window. */
+@media (min-width: 761px) { .larger-text .main-menu { padding-block: 18px; gap: 20px; } .larger-text .main-menu .menu-panel { gap: 12px; } .larger-text .main-menu .menu-logo img { width: min(530px, 86vw); } }

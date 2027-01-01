@@ -53,6 +53,18 @@ Every racer has one power, and every power breaks a rule.
 <a href="https://retro-redux.github.io/roll_and_troll/"><img src="docs/readme/racers.webp" alt="Racer cards for Tinker, Bramble, Puddle and Kite" width="820"></a>
 </div>
 
+## Win trophies. Earn shame.
+
+The game remembers your whole career, glory and otherwise.
+
+- **22 odd trophies** for photo finishes, heroic comebacks and being eaten by the Beast. Each one you are missing gives you a hint, not a straight answer.
+- **72 empty frames.** Win a race with a racer and its portrait goes up on the wall.
+- **A hall of shame** that counts every trip, every trapdoor and the one racer who keeps beating you.
+
+<div align="center">
+<a href="https://retro-redux.github.io/roll_and_troll/"><img src="docs/readme/trophies.webp" alt="The trophy shelf: a favorite racer, matches won, odd trophies and a hall of shame" width="640"></a>
+</div>
+
 ## What you get
 
 - **A full match in minutes.** Draft a team of four, send one racer into each of four races, and score for finishing first or second.
@@ -62,6 +74,7 @@ Every racer has one power, and every power breaks a rule.
 - **An illustrated manual** in the game, plus a gallery to meet every racer before you pick.
 - **Original art, music and sound** from start to finish line.
 - **Plays on a computer, tablet or phone**, right in the browser.
+- **No internet? No excuse.** Open the game once and give it a minute. After that, solo matches work on planes, in tunnels and wherever else the signal gives up.
 
 <div align="center">
 <a href="https://retro-redux.github.io/roll_and_troll/"><img src="docs/readme/pick.webp" alt="Choosing a racer for the first race from a hand of four cards" width="820"></a>

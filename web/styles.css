@@ -159,7 +159,7 @@ button.card:hover, button.card:focus-visible { transform: translateY(-10px) rota
 .piece-roll { fill: var(--yellow); stroke: var(--ink); stroke-width: 7; paint-order: stroke fill; text-anchor: middle; font: 900 40px var(--body); }
 .seat.active { background: var(--yellow); box-shadow: 0 4px 0 var(--ink); }
 .seat.pulse { animation: pulse .5s ease-out; }
-@keyframes pulse { 30% { transform: scale(1.06); background: #e9d5ff; } }
+@keyframes pulse { 30% { transform: scale(var(--pulse, 1.06)); background: #e9d5ff; } }
 .board-wrap.shake { animation: shake .45s; }
 @keyframes shake { 20% { transform: translate(-6px, 3px); } 40% { transform: translate(6px, -3px); } 60% { transform: translate(-4px, -2px); } 80% { transform: translate(3px, 2px); } }
 /* Dealt cards slide in and settle slightly tilted, like cards put down by hand */
@@ -1257,3 +1257,9 @@ body:has(#notice-layer .notice) .chat-home { z-index: 185; }
 
 /* A power's name grows for a moment when it fires: room on both sides, so its own box does not cut off the letters. */
 .onstage-power { margin-inline: -1em; padding-inline: 1em; }
+/* On a phone the rows nearly touch the screen's edges: a smaller bounce, or the page could be pushed sideways for a moment. */
+@media (max-width: 600px) { .seat { --pulse: 1.03; } }
+
+/* Six buttons in the main menu's lower row: one line where they fit, two even lines of three where they do not. */
+@media (min-width: 761px) { .main-menu .menu-row .chip-button { padding: 0 14px; } }
+@media (min-width: 761px) and (max-width: 939px) { .main-menu .menu-row .chip-button { flex: 1 1 30%; } }
