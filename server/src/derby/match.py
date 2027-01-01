@@ -45,12 +45,12 @@ def plan_races(tracks: str) -> tuple[dict[str, Any], ...]:
 
 
 RACES = plan_races("base")
-# Normal races take about 7 rounds and never more than 30. Past this many, nobody can finish and the race is called.
+# Normal races take about 7 rounds, and about 1 in 50 runs past 15. Past this many, the race is called.
 # The person can change the number on the menu.
-STALL_ROUNDS = 40
+STALL_ROUNDS = 15
 STALL_ROUNDS_RANGE = (10, 100)
 # A warning is shown when this many rounds are left.
-STALL_WARNINGS = (10, 5, 2, 1)
+STALL_WARNINGS = (3, 2, 1)
 TIME_IMP = "Time Imp"
 LAP_DOG = "re_runner"
 # The surprise cards of Wildcard Way: what the rules engine calls each one, and our name and wording for it.

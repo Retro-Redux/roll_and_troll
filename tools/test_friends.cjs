@@ -13,7 +13,8 @@ const pages = [];
 async function open(browser, viewport) {
   const context = await browser.newContext({ viewport, deviceScaleFactor: shots ? 2 : 1 });
   await context.addInitScript((port) => {
-    for (const [key, value] of [["sound", "off"], ["music", "off"], ["draft", "off"], ["speed", "fast"], ["racers", "base"], ["tracks", "base"]]) localStorage.setItem(`rollandtroll-${key}`, value);
+    // The shortest race limit here: now and then a race runs to its limit, and 40 rounds take longer than this check has.
+    for (const [key, value] of [["sound", "off"], ["music", "off"], ["draft", "off"], ["speed", "fast"], ["racers", "base"], ["tracks", "base"], ["rounds", "20"]]) localStorage.setItem(`rollandtroll-${key}`, value);
     localStorage.setItem("rollandtroll-test-play-for", "4000");
     localStorage.setItem("rollandtroll-test-pause", "5000");
     localStorage.setItem("rollandtroll-test-no-standby", "1");   // the guest host has its own check, tools/test_guest_host.cjs
@@ -75,7 +76,7 @@ async function step(page) {
   await host.locator('[data-action="enter"]').press("Enter", { timeout: 120000 });
   // Nobody has to think of a name: two silly words are suggested, and the dice button draws another pair.
   const suggested = await host.inputValue("#name");
-  assert.match(suggested, /^[A-Z][a-z]+ [A-Z][a-z]+$/, `a name is suggested (${suggested})`);
+  assert.match(suggested, /^[A-Z][A-Za-z-]+( [A-Z][A-Za-z-]+)+$/, `a name is suggested (${suggested})`);
   assert.ok(suggested.length <= 24);
   await host.click('[data-action="new-name"]');
   assert.notEqual(await host.inputValue("#name"), suggested, "the dice button suggests another name");
@@ -148,7 +149,7 @@ async function step(page) {
   assert.equal(await host.locator('.lobby-players [data-action="rename"]').count(), 1, "only your own name can be changed");
   await phone.click('[data-action="rename"]');
   await phone.click('[data-action="rename-dice"]');
-  assert.match(await phone.inputValue("#rename"), /^[A-Z][a-z]+ [A-Z][a-z]+$/);
+  assert.match(await phone.inputValue("#rename"), /^[A-Z][A-Za-z-]+( [A-Z][A-Za-z-]+)+$/);
   await phone.fill("#rename", "hattie");
   await phone.press("#rename", "Enter");
   await phone.waitForSelector(".rename-error");
@@ -312,12 +313,12 @@ async function step(page) {
       back.on("pageerror", (error) => errors.push(error.message));
       await back.goto(base);
       await back.locator('[data-action="enter"]').press("Enter", { timeout: 120000 });
-      assert.match(await back.textContent(".rejoin-row"), new RegExp(`seat in game ${code} as Zed`));
+      assert.match(await back.textContent(".rejoin-row"), new RegExp(`You were in game ${code}.*You played as Zed\\. Rejoin if it's still going`));
       await shot(back, "menu-rejoin");
       await back.goto(`${base}/?join=${code}`);
       await back.locator('[data-action="enter"]').press("Enter", { timeout: 120000 });
       await back.click("#join-form button[type=submit]");
-      await noticed(back, "Welcome back, Zed");
+      await noticed(back, "Welcome back, Zed.*You were in game .*Rejoin if it's still going");
       await tidy(back, "welcome back notice");
       await shot(back, "welcome-back");
       await back.click('#notice-layer [data-action="rejoin-saved"]');

@@ -21,6 +21,8 @@ h1, h2, p { margin: 0; }
 .chip-button[aria-pressed="true"] { background: var(--yellow); }
 .error { color: #b3123f; font-weight: 700; }
 :focus-visible { outline: 4px solid var(--blue); outline-offset: 3px; }
+/* Boxes you type in show only the blinking cursor. Sliders, buttons and links keep their ring for keyboard players. */
+input:not([type="range"]):focus-visible, textarea:focus-visible { outline: none; }
 
 /* Menu */
 .menu { display: grid; min-height: 100vh; padding: 32px 20px; place-content: center; justify-items: center; gap: 28px;
@@ -218,6 +220,15 @@ button.card:hover, button.card:focus-visible { transform: translateY(-10px) rota
 .loading h1 { font-family: var(--display); font-size: clamp(3rem, 11vw, 7.5rem); line-height: .95; -webkit-text-stroke: 4px var(--ink); paint-order: stroke fill; text-shadow: 0 8px 0 var(--ink); }
 .loading p { padding: 10px 24px; border-radius: 999px; background: var(--ink); font-size: clamp(1.1rem, 2.4vw, 1.5rem); font-weight: 700; }
 .loading p::after { content: ""; display: inline-block; width: .6em; height: .6em; margin-left: .6em; border-radius: 50%; background: var(--yellow); animation: loading-pulse 1s ease-in-out infinite; }
+/* The first loading screen borrows the title screen's layout; see index.html. */
+.first-load .title-word { cursor: default; }
+.first-load .loading-logo, .loading-space { animation: none; }
+.loading-space, .first-load .loading-note[hidden] { display: block; visibility: hidden; }
+.loading-slot { display: grid; place-items: center; }
+.loading-slot > * { grid-area: 1 / 1; margin: 0; }
+.loading-note::after { content: ""; display: inline-block; width: .6em; height: .6em; margin-left: .6em; border-radius: 50%; background: var(--yellow); animation: loading-pulse 1s ease-in-out infinite; }
+.loading-note span { transition: opacity .2s; }
+.loading-note span.swap { opacity: 0; }
 @keyframes loading-pulse { 50% { opacity: 0.35; } }
 
 /* Title screen */
@@ -280,6 +291,7 @@ button.card:hover, button.card:focus-visible { transform: translateY(-10px) rota
 .sheet.small { grid-template-rows: none; width: min(420px, 100%); padding: 26px; gap: 18px; justify-items: center; text-align: center; }
 .sheet h2 { font-family: var(--display); font-size: 2rem; }
 .sheet-top { display: flex; justify-content: flex-end; padding: 12px 14px 0; }
+.report-line { margin: 0; text-align: center; } .report-line a { color: inherit; font-weight: 700; }
 .sheet-buttons { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
 .sheet .chip-button { border: 3px solid var(--ink); }
 .sheet-body { padding: 0 28px 28px; overflow-y: auto; font-size: 1.05rem; line-height: 1.5; }
@@ -314,6 +326,11 @@ button.card:hover, button.card:focus-visible { transform: translateY(-10px) rota
 /* --- second set: menu choices, portals, wildcards ------------------------------------------ */
 .menu-subtitle { margin-top: 6px; font-family: var(--display); font-size: clamp(1.6rem, 5vw, 3rem); color: var(--yellow); -webkit-text-stroke: 2px var(--ink); paint-order: stroke fill; text-shadow: 0 4px 0 var(--ink); }
 .field-note { font-weight: 600; font-size: .78rem; opacity: .75; }
+/* Every choice's note sits in the same cell and the ones not chosen are only made invisible, so the note is always
+   as tall as its longest text and switching never moves what is below it. */
+.note-stack { display: grid; }
+.note-stack > span { grid-area: 1 / 1; }
+.note-stack > span[hidden] { display: block; visibility: hidden; }
 .stepper button { padding: 0 6px; }
 .set-head { margin: 26px 0 12px; font-family: var(--display); font-size: 1.5rem; color: #fff; -webkit-text-stroke: 1.5px var(--ink); paint-order: stroke fill; }
 .tile-portal { fill: #2b1a55; stroke: #fff; stroke-width: 5; }
@@ -354,7 +371,8 @@ button.card:hover, button.card:focus-visible { transform: translateY(-10px) rota
 
 /* --- approved art: logos, chips, board icons, backdrops, surprise cards ------------------------- */
 .menu-logo { margin: 0; font-family: var(--display); font-size: clamp(3rem, 10vw, 6.5rem); line-height: .95; }
-.menu-logo img { display: block; width: min(600px, 86vw); height: auto; margin: 0 auto; filter: drop-shadow(0 8px 0 #0005); }
+/* The name stays on the picture for screen readers, but is never drawn while the picture is on its way. */
+.menu-logo img { color: transparent; display: block; width: min(600px, 86vw); height: auto; margin: 0 auto; filter: drop-shadow(0 8px 0 #0005); }
 .chip { position: relative; display: inline-grid; place-items: center; width: clamp(38px, 4.6vw, 62px); aspect-ratio: 1; container-type: inline-size; vertical-align: middle; }
 .chip img { width: 100%; height: 100%; }
 .chip b { position: absolute; left: 0; right: 0; top: 41%; translate: 0 -50%; text-align: center; color: var(--ink); font: 900 34cqw/1 var(--body); }
@@ -401,8 +419,10 @@ button.card:hover, button.card:focus-visible { transform: translateY(-10px) rota
 /* Rows: name and opponents, then racers and tracks, then how racers are handed out beside Play. */
 .menu-fields > :nth-child(3) { order: 3; } .menu-fields > :nth-child(4) { order: 1; } .menu-fields > :nth-child(5) { order: 2; } .menu-fields > :nth-child(-n+2) { order: 0; }
 .menu-fields .big-button { order: 4; align-self: end; width: 100%; }
+/* How racers are handed out also owns the empty cell beside Play, so a long note runs down into it. */
+.menu-fields > :nth-child(3) { grid-row: span 2; }
 .main-menu .menu-row { align-items: center; }
-@media (max-width: 760px) { .menu-fields { grid-template-columns: 1fr; } .menu-fields > * { order: 0 !important; } }
+@media (max-width: 760px) { .menu-fields { grid-template-columns: 1fr; } .menu-fields > * { order: 0 !important; grid-row: auto !important; } }
 @media (max-height: 720px) and (min-width: 761px) { .main-menu .menu-logo img { height: 17vh; } .main-menu .field input, .main-menu .stepper button { min-height: 40px; } .main-menu .menu-panel { padding: 14px 20px; gap: 10px; } }
 /* The backdrop is pinned to the window, at its own proportions, so it never stretches when the page grows. */
 .race { background-attachment: fixed; }
@@ -563,10 +583,40 @@ button.tray-die:disabled { cursor: default; opacity: .6; }
 .final .menu-title h1.title-word > span { display: inline-block; white-space: nowrap; }
 
 /* ---------- volume sliders ---------- */
-.volumes { display: flex; flex-wrap: wrap; gap: 8px 22px; justify-content: center; }
-.volume { display: flex; align-items: center; gap: 8px; font-size: .85rem; font-weight: 700; }
-.volume input { width: 130px; height: 24px; accent-color: var(--pink); cursor: pointer; }
+.volumes { display: flex; flex-wrap: wrap; gap: 8px 26px; justify-content: center; }
+.volume { display: flex; align-items: center; gap: 10px; font-size: .9rem; font-weight: 700; }
 .volume output { min-width: 2.2em; text-align: right; font-variant-numeric: tabular-nums; opacity: .75; }
+/* A long, low wedge: thin where it is quiet, tall where it is loud, filled with the rainbow up to the handle.
+   The colour is one clipped triangle, and the outline is the same triangle drawn as a line that keeps one thickness
+   all the way around however long the slider is. The handle is a rounded rectangle, taller than the wedge. At 0 its left edge
+   sits two pixels past the tip, and at full volume its middle is on the tall end, so no corner shows behind it. */
+.wedge { --knob: 18px; --tall: 22px; --high: 34px; position: relative; display: block; flex: none; width: 190px; height: var(--high); }
+.wedge::before, .wedge-line { position: absolute; left: 2px; right: calc(var(--knob) / 2); top: calc(50% - var(--tall) / 2); height: var(--tall); }
+.wedge::before { content: ""; clip-path: polygon(0 100%, 100% 0, 100% 100%); --fill: calc(var(--knob) / 2 - 2px + (100% - var(--knob) / 2 + 2px) * var(--v));
+  background: linear-gradient(90deg, #0000 var(--fill), #e8e2cf var(--fill)), linear-gradient(90deg, var(--pink) 0 18%, var(--orange) 18% 36%, var(--yellow) 36% 54%, var(--green) 54% 70%, var(--blue) 70% 85%, #a45cff 85%); }
+.wedge-line { width: calc(100% - var(--knob) / 2 - 2px); overflow: visible; pointer-events: none; }
+.wedge-line polygon { fill: none; stroke: var(--ink); stroke-width: 3px; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.wedge input { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; margin: 0; background: none; cursor: pointer; -webkit-appearance: none; appearance: none; }
+.wedge input::-webkit-slider-runnable-track { height: 100%; background: none; }
+.wedge input::-moz-range-track { height: 100%; background: none; }
+.wedge input::-webkit-slider-thumb { -webkit-appearance: none; box-sizing: border-box; width: var(--knob); height: calc(var(--tall) + 12px); margin-top: calc((var(--high) - var(--tall) - 12px) / 2); border: 3px solid var(--ink); border-radius: 6px; background: var(--cream); }
+.wedge input::-moz-range-thumb { box-sizing: border-box; width: var(--knob); height: calc(var(--tall) + 12px); border: 3px solid var(--ink); border-radius: 6px; background: var(--cream); }
+.wedge input:focus-visible { outline: 3px solid var(--blue); outline-offset: 3px; border-radius: 8px; }
+.sound-toggle { display: grid; place-items: center; flex: none; width: 44px; min-height: 44px; padding: 0 !important; }
+.sound-toggle .off { display: none; }
+.sound-toggle[aria-pressed="false"] svg { opacity: .55; }
+.sound-toggle[aria-pressed="false"] .off { display: inline; }
+/* The main menu's lower rows: a little bigger than the chips elsewhere. */
+.main-menu .menu-row .chip-button { min-height: 44px; padding: 0 20px; font-size: 1rem; }
+.main-menu .volume { font-size: 1rem; }
+.main-menu .wedge { width: 220px; --tall: 24px; --high: 36px; }
+@media (max-width: 760px) { .main-menu .volumes { flex-direction: column; align-items: stretch; } .main-menu .menu-row .chip-button { padding: 0 16px; } }
+/* On the main menu the lower buttons and the two volume rows run the full width of the panel. */
+.main-menu .menu-row .chip-button { flex: 1 1 0; white-space: nowrap; }
+.main-menu .volumes { flex-wrap: nowrap; gap: 28px; }
+.main-menu .volume { flex: 1 1 0; min-width: 0; }
+.main-menu .volume .wedge { flex: 1 1 0; width: auto; min-width: 60px; }
+@media (max-width: 760px) { .main-menu .menu-row .chip-button { flex: 1 1 40%; } .main-menu .volumes { gap: 8px; } }
 
 /* A surprise card that asks a question: the card stays up, with the racers to choose between as full cards. */
 .wild-choice { position: fixed; inset: 0; z-index: 40; display: grid; place-items: safe center; padding: 16px; overflow: auto; background: #1b1b2fcc; animation: wild-dim .3s ease-out; }
@@ -595,7 +645,7 @@ button, summary, input, .card, .board .space, .board .piece { touch-action: mani
 @media (pointer: coarse) {
   .chip-button { min-height: 44px; padding: 0 16px; }
   .link-button { min-height: 44px; padding: 0 10px; }
-  .volume input[type="range"] { min-height: 44px; }
+  .wedge { --high: 44px; }
   .sheet-body a { display: inline-block; padding: 4px 0; }
   /* A card lifts while it is pressed, and does not stay lifted after the finger has gone. */
   button.card:hover:not(:active):not(:focus-visible) { transform: none; }
@@ -929,6 +979,23 @@ button.onstage-art:focus-visible { rotate: 1deg; scale: 1.03; outline: none; }
 .votes { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin: 0; padding: 0; list-style: none; }
 .votes li { padding: 4px 12px; border: 3px solid var(--ink); border-radius: 999px; background: var(--paper); font-weight: 700; }
 .votes li.yes { background: var(--green); } .votes li.no { background: #ffb3c7; }
+
+/* ---------- credits: one page in the manual's colours ---------- */
+.sheet.credits { position: relative; grid-template-rows: none; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 28px; align-items: center; width: min(940px, 100%); padding: 34px 38px; border-color: var(--cream); background: var(--ink); color: var(--cream); box-shadow: 0 10px 0 #0008; overflow-y: auto; font-size: 1.05rem; line-height: 1.4; }
+.credits .manual-heading { font-size: clamp(2.6rem, 6vw, 3.9rem); margin-bottom: .3em; }
+.credits dl { display: grid; gap: 2px; margin: 0; }
+.credits dt { margin-top: 12px; color: var(--yellow); font-family: var(--display); font-size: 1.25em; line-height: 1.15; }
+.credits dd { margin: 0; }
+.credits a { color: #7fd6ff; font-weight: 700; overflow-wrap: anywhere; }
+.credits-close { position: absolute; top: 14px; right: 14px; }
+.credits-side { display: grid; justify-items: center; }
+.credits-painted { display: block; width: 100%; height: auto; border-radius: 18px; }
+.credits-side picture { display: block; width: 100%; }
+@media (max-width: 760px) {
+  .sheet.credits { grid-template-columns: minmax(0, 1fr); align-items: start; gap: 18px; padding: 22px 18px 24px; }
+  .credits-side { order: 2; }
+}
+@media (max-width: 400px) { .main-menu .menu-row { gap: 8px; } .main-menu .menu-row .chip-button { padding: 0 12px; font-size: .92rem; } }
 /* A person's seat the game is playing for: label, muted row, dashed ring on the token. */
 .auto-tag { display: inline-block; justify-self: end; align-self: center; width: max-content; margin: 0; padding: 0 6px; line-height: 1.35; border: 2px dashed var(--ink); border-radius: 6px; background: #e9e4f5; color: var(--ink); font-family: var(--body); font-size: .62em; font-weight: 800; letter-spacing: .02em; text-transform: uppercase; vertical-align: middle; white-space: nowrap; }
 .seat.auto > summary { background-image: repeating-linear-gradient(135deg, #1b1b2f12 0 8px, transparent 8px 16px); }
@@ -945,6 +1012,14 @@ button.onstage-art:focus-visible { rotate: 1deg; scale: 1.03; outline: none; }
 .join .menu-title h1 { margin: 0; line-height: 1.05; padding-bottom: .12em; }
 .join .menu-title p { margin: 0; }
 .notice, .notice * { min-width: 0; overflow-wrap: break-word; }
+/* On wide screens the friends line sits right beside its two buttons. */
+@media (min-width: 761px) { .main-menu .friends-row > span { text-align: right; } }
+/* Side by side, the painting keeps its top edge and grows from its top right corner, down and to the left, until the
+   space between the drawing and the window's right edge matches the space under the die. The window keeps its size. */
+@media (min-width: 761px) {
+  .credits-side picture { position: absolute; top: 49px; right: 14px; bottom: 10px; width: 52%; }
+  .credits-painted { width: 100%; height: 100%; object-fit: contain; object-position: right top; border-radius: 0; }
+}
 
 /* Lobby: the time a player may sit on their turn. */
 .idle-row small { display: block; font-weight: 600; }
@@ -1165,3 +1240,20 @@ body:has(#notice-layer .notice) .chat-home { z-index: 185; }
   .lobby.hosting > .lobby-chat:not(:empty) { width: 100%; align-self: stretch; min-height: 320px; }
   .lobby.hosting > .lobby-chat .chatpanel { position: absolute; inset: 0; height: auto; }
 }
+/* The game's address breaks after a slash, and inside a word only when a part alone is too wide. */
+.address > span { display: inline-block; max-width: 100%; overflow-wrap: anywhere; }
+/* One line per player, so every row keeps one height: a long name is cut short, never the points. */
+.seat summary { grid-template-columns: 12px 38px minmax(0, 1fr) auto; }
+.seat summary small { display: flex; min-width: 0; white-space: pre; }
+.seat summary small bdi { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.seat summary small b { flex: none; font-weight: inherit; }
+@media (orientation: landscape) and (max-height: 520px) and (min-width: 600px) { .seat summary { grid-template-columns: 10px 32px minmax(0, 1fr) auto; } }
+/* Long names: the turn label stays inside the stage, on two lines if it must, and the line about the rematch wraps beside Leave. */
+.onstage-turn { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.board-wrap.tall .onstage-turn { border-radius: 1.2em; white-space: normal; }
+.final .menu-panel .rematch-in .menu-row { align-items: center; }
+.final .menu-panel .rematch-in .menu-row > .status { min-width: 0; white-space: normal; }
+.final .menu-panel .rematch-in .menu-row > .status + .chip-button { flex: 0 0 auto; }
+
+/* A power's name grows for a moment when it fires: room on both sides, so its own box does not cut off the letters. */
+.onstage-power { margin-inline: -1em; padding-inline: 1em; }

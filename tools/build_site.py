@@ -43,6 +43,9 @@ def main() -> None:
     shutil.copy2(ROOT / "THIRD_PARTY_LICENSES" / "magsim-LICENSE", out / "magsim-LICENSE.txt")
     shutil.copy2(ROOT / "THIRD_PARTY_LICENSES" / "peerjs-LICENSE", out / "peerjs-LICENSE.txt")
     shutil.copy2(ROOT / "THIRD_PARTY_LICENSES" / "noto-emoji-LICENSE", out / "noto-emoji-LICENSE.txt")
+    # Every shipped font's licence text, one after the other, for the link in Credits.
+    fonts = sorted((ROOT / "THIRD_PARTY_LICENSES" / "fonts").glob("*-OFL.txt"))
+    (out / "fonts-LICENSES.txt").write_text("\n\n".join(f"===== {path.stem.removesuffix('-OFL')} =====\n\n{path.read_text(encoding='utf-8').strip()}" for path in fonts) + "\n", encoding="utf-8")
     shutil.copy2(ROOT / "THIRD_PARTY_LICENSES" / "qrcode-generator-LICENSE", out / "qrcode-generator-LICENSE.txt")
     # The racer and surprise card texts as plain files: a friend who opens an invite link gets to the join
     # screen with these, without waiting for the rules engine (the host's device runs the game).
