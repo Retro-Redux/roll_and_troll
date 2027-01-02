@@ -1,6 +1,6 @@
-import { boardSize, centre, markSpace, PLAYER_COLORS, shout, tumble } from "./board.js";
-import { act, actSpots, actWords, award, centerAnimated, clearAct, confetti, duet, flyPoint, meet, revealDetail, scorePop } from "./center.js";
-import { amount, ARCADE, CARTOON, cueOf, HYBRID, movesText, outText, POINT_POWERS, pointsOf, signedMove, spaceName, spaces, tell } from "./cues.js";
+import { boardSize, centre, markSpace, onPointerStrip, PLAYER_COLORS, shout, tumble } from "./board.js";
+import { act, actSpots, actWords, award, centerAnimated, clearAct, confetti, duet, fitAct, flyPoint, meet, revealDetail, scorePop } from "./center.js";
+import { amount, ARCADE, CARTOON, cueOf, HYBRID, listed, movesText, outText, POINT_POWERS, pointsOf, signedMove, spaceName, spaces, tell } from "./cues.js";
 import { animate, pop, reduced, speed, timeline } from "./motion.js";
 import { burst, contact, hop, powerOnBoard, risePoint, spotsOf, swap, warp } from "./moves.js";
 import { PORTRAIT_COLOURS } from "./palette.js";
@@ -9,6 +9,7 @@ import { cameo, flashPower, onStage } from "./stage.js";
 // Plays what the rules already decided: steps, warps, powers and points, on the board, in the center and at the scores.
 // It is handed the game's own state and the few things only app.js can do; it never works out a result itself.
 
+onPointerStrip(fitAct);
 const has = (racer) => racer?.has ?? [];
 export function createPlay({ state, say, draw, addLog, cue, wait, seatOf, renderLineup, personalNote, closeTray, total, esc }) {
   const board = () => document.querySelector("#app .board");
@@ -139,6 +140,14 @@ export function createPlay({ state, say, draw, addLog, cue, wait, seatOf, render
   async function playPoints(view, before, after, star) {
     const scored = changes(before, after);
     if (!scored.length) return;
+    // The Encore card: the top two hand their prizes back and race again, so nothing was lost.
+    const again = before.filter((racer) => racer.place && !find(after, racer.idx)?.place).sort((one, two) => one.place - two.place);
+    if (again.length) {
+      act({ upper: "Surprise card", first: cardOf(view, again[0].idx), headline: "Encore!", detail: `${listed(again.map((racer) => nameOf(view, racer.idx)))} race again for both prizes.` });
+      if (again[1]) duet({ first: cardOf(view, again[0].idx), second: cardOf(view, again[1].idx), kind: "duel", symbol: "" });
+      reveal(view, after, []);
+      return wait(1300);
+    }
     const up = scored.filter(({ by }) => by > 0), down = scored.filter(({ by }) => by < 0);
     if (up.length) cue(view, "star");
     const { idx, by } = up[0] ?? down[0], name = nameOf(view, idx);
@@ -165,15 +174,15 @@ export function createPlay({ state, say, draw, addLog, cue, wait, seatOf, render
   // --- the finish ----------------------------------------------------------------------------------
   async function playFinish(view, frame, before) {
     const scored = changes(before, frame.racers).filter(({ idx }) => idx === frame.racer), won = scored.find(({ idx }) => idx === frame.racer);
-    const name = nameOf(view, frame.racer), value = won?.by ?? view.race.rewards[frame.place - 1];
+    const name = nameOf(view, frame.racer), shared = !won && state.bothPrizes, value = won?.by ?? (shared ? 0 : view.race.rewards[frame.place - 1]);
     cue(view, "finish");
     const shown = act({ upper: who(view, frame.racer), headline: `${name} finishes ${frame.place === 1 ? "1st" : "2nd"}!`, first: cardOf(view, frame.racer),
-      detail: `${name} earns ${pointsOf(value)} for finishing ${frame.place === 1 ? "first" : "second"}.` });
+      detail: !shared ? `${name} earns ${pointsOf(value)} for finishing ${frame.place === 1 ? "first" : "second"}.` : `The winner takes both prizes.` });
     state.shown = unscored(frame.racers, before);
     draw(view, state.shown, state.turn);
     animate(board(), { transform: ["none", "translateX(4px)", "translateX(-4px)", "none"] }, 350);
     confetti(PLAYER_COLORS);
-    if (shown) await award(cardOf(view, frame.racer), frame.place, view.race.rewards[frame.place - 1]);
+    if (shown && !shared) await award(cardOf(view, frame.racer), frame.place, value);
     else await wait(780);
     reveal(view, frame.racers, scored);
     await wait(shown ? 620 : 300);
@@ -250,8 +259,12 @@ export function createPlay({ state, say, draw, addLog, cue, wait, seatOf, render
     if (quiet && state.lastPower?.key === key) { if (state.lastPower.source === source) await repeat(view, frames, text); else cue(view, "power"); return; }
     state.lastPower = { key, source, count: 1 };
     if (c.moved.length || c.warped.length) closeTray();
-    if (named) { addLog(sentence === text ? text : `${text} ${sentence}`); personalNote(view, named); cue(view, "power"); }
-    say(`<p class="status power">${esc(text)}${sentence === text ? "" : ` ${esc(sentence)}`}</p>`);
+    // The rules' own line and the sentence, unless one of them already says all of it.
+    const same = text.replace(/ ([1-6])\.$/, (_, face) => ` ${amount(Number(face))}.`) === sentence;
+    const both = same ? text : sentence.startsWith(`${text.replace(/\.$/, "")},`) ? sentence : `${text} ${sentence}`;
+    state.lastPower.told = both;
+    if (named) { addLog(both); personalNote(view, named); cue(view, "power"); }
+    say(`<p class="status power">${esc(both)}</p>`);
     // In the center
     const pay = family === "pay" && affected.length;
     const gains = c.scored.find(({ idx }) => idx === actor)?.by ?? 0;
@@ -299,7 +312,8 @@ export function createPlay({ state, say, draw, addLog, cue, wait, seatOf, render
     state.lastPower.count += 1;
     cue(view, "power", true);
     if (onStage()?.kind === "racer" && onStage().idx === frames[0].racer) flashPower();
-    const line = `${text.replace(/\.$/, "")} ×${state.lastPower.count}.`;
+    // A line that said what happened keeps saying it: a count in its place would lose that.
+    const told = state.lastPower.told, line = told && told !== text ? told : `${text.replace(/\.$/, "")} ×${state.lastPower.count}.`;
     say(`<p class="status power">${esc(line)}</p>`);
     const latest = document.querySelector("#log p.latest:not(.note)");
     if (latest) { state.log[0] = line; latest.textContent = line; }
@@ -343,6 +357,7 @@ export function createPlay({ state, say, draw, addLog, cue, wait, seatOf, render
       at(190, () => contact(svg, "trip", field(c.tripped), { style: CARTOON }));
       return;
     }
+    if (family === "swap" && !c.pair) return;   // the swap was called off or changed nothing
     if (family === "swap") { const tones = c.pair.map(({ idx }) => PORTRAIT_COLOURS[cardOf(view, idx)]); at(590, () => contact(svg, "swap", c.pair.map(({ to }) => centre(to)), { style: ARCADE, tones })); return; }
     const landed = { pull: 425, slow: spec.look === "static" ? 0 : 290, boost: 270, follow: 350, shadow: 350, copy: 605 }[family];
     if (!landed) return;

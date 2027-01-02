@@ -5,10 +5,10 @@ import { hush, musicScene, play, setMusic, setMusicVolume, setSound, setSoundVol
 import { dieHtml, diceFaces, repaintDice, setDie, setDiceFaces, throwDice } from "./dice.js";
 import { api } from "./backend.js";
 import { sillyName } from "./names.js";
-import { banner, cameo, clearOver, clearStage, duel, duelWinner, flashPower, mountStage, onStage, showBeast, showGrid, showRacer, stageHtml, stagePaused, stageRoll, stageTap } from "./stage.js";
-import { act as showMoment, centerAnimated, clearAct, setCenter } from "./center.js";
-import { cueEnd, POINT_POWERS } from "./cues.js";
-import { setClock } from "./motion.js";
+import { banner, clearOver, clearStage, duel, duelWinner, mountStage, onStage, showBeast, showGrid, showRacer, stageHtml, stagePaused, stageRoll, stageTap } from "./stage.js";
+import { act as showMoment, actWords, centerAnimated, clearAct, duet, setCenter } from "./center.js";
+import { amount, cueEnd, POINT_POWERS, spaces } from "./cues.js";
+import { animate, setClock, timeline } from "./motion.js";
 import { createPlay } from "./race-play.js";
 import { creditsHtml, reportLink } from "./help.js";
 import { chatSync, initChat } from "./chat.js";
@@ -56,6 +56,8 @@ const state = {
   racers: store.get("rollandtroll-racers", "base"),
   tracks: store.get("rollandtroll-tracks", "base"),
   shuffled: store.get("rollandtroll-boards", "original") === "shuffled",
+  leftOut: [],       // the racers this player keeps out of the games they host (see the section on leaving racers out)
+  leaving: false,    // the host is choosing them
   wildcards: [],
   board: null,
   beastAt: null,
@@ -84,7 +86,7 @@ const volume = { music: Number(store.get("rollandtroll-music-volume", "100")), s
 for (const kind of ["music", "sound"]) if (!(volume[kind] >= 0 && volume[kind] <= 100)) volume[kind] = 100;
 setMusicVolume(volume.music / 100);
 setSoundVolume(volume.sound / 100);
-const pace = () => (state.fast ? 0.4 : 1);
+const pace = () => (state.skipping ? 0.05 : state.fast ? 0.4 : 1);
 stagePaused(() => state.paused || layerStack.length > 0 || Boolean(document.getElementById("notice-layer")));
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 // Animations hold still while the pause menu or a page opened from it is showing.
@@ -184,6 +186,11 @@ function drawLayer() {
   } else if (kind === "trophies") {
     layer.innerHTML = trophiesHtml(state.cast, back);
     wireTrophies(layer, (id) => { play("tap"); openLayer(`record:${id}`); });
+  } else if (kind.startsWith("look:")) {
+    const card = kind.slice(5), racer = state.cast[card];
+    layer.innerHTML = `<div class="sheet inspect" role="dialog" aria-modal="true" aria-label="${esc(racer.name)}"><div class="sheet-top">${back}</div>
+      <div class="inspect-body"><div class="inspect-card">${cardHtml(card)}</div><div class="inspect-text"><h2>${esc(racer.name)}</h2><p><b>${esc(racer.power)}.</b> ${esc(racer.summary)}</p><p>${esc(racer.details)}</p></div></div></div>`;
+    fitCards();
   } else if (kind.startsWith("record:")) {
     const id = kind.slice(7);
     layer.innerHTML = racerRecordHtml(id, state.cast, cardHtml(id), back);
@@ -196,7 +203,7 @@ function drawLayer() {
 // Credits and the racer windows also close on a click anywhere outside. Questions and the game menu wait for a button.
 layer.addEventListener("click", (event) => {
   const kind = layerStack[layerStack.length - 1] ?? "";
-  if (event.target === layer && /^(credits$|card:|space:|record:)/.test(kind)) closeLayer(/^(card|space):/.test(kind));
+  if (event.target === layer && /^(credits$|card:|space:|look:|record:)/.test(kind)) closeLayer(/^(card|space):/.test(kind));
 });
 /** The other people who still have a seat in this room. */
 const othersInRoom = () => room.players.filter((player, seat) => seat !== room.you && !player.gone).map((player) => player.name);
@@ -466,6 +473,8 @@ const pickSet = (value) => (SET_CHOICES.includes(value) ? value : "base");
 function setCount(set) { return Object.values(state.cast).filter((racer) => set === "both" || racer.set === set).length; }
 
 function renderMenu() {
+  roomLeftOut();
+  state.leaving = false;
   musicScene({ place: "menu" });
   // Someone who came in by an invite link and now looks at the menu may play alone or host: get the engine ready.
   if (state.engineLater) { state.engineLater = false; startOffline(calm); api("/api/cast").catch(() => {}); }
@@ -565,10 +574,84 @@ function fitCards() {
 window.addEventListener("resize", fitCards);
 document.fonts.addEventListener("loadingdone", fitCards);
 
+// --- leaving racers out: up to six racers the host keeps out of games with friends ------------------------
+// The list belongs to the host and is kept on the host's device. It is edited in Meet the racers and in the lobby,
+// travels to friends with the other match choices, and the rules enforce it. It has nothing to do with players who
+// were removed from a room: those live in room.js.
+const LEFT_OUT_KEY = "rollandtroll-left-out", MAX_LEFT_OUT = 6;
+/** A list that came from storage or from another device: known racers only, each once, no more than six. */
+const cleanLeftOut = (list) => Array.isArray(list) ? [...new Set(list)].filter((card) => typeof card === "string" && Object.hasOwn(state.cast, card)).slice(0, MAX_LEFT_OUT) : [];
+function loadLeftOut() {
+  try { return cleanLeftOut(JSON.parse(store.get(LEFT_OUT_KEY, "[]"))); } catch { return []; }
+}
+/** A device that takes over a room hosts on with that room's list, and keeps its own for the games it opens itself. */
+function roomLeftOut() {
+  if (room.role === "host" && state.leftOutRoom !== room.code) {
+    state.leftOutRoom = room.code;
+    state.leftOut = cleanLeftOut(room.settings?.leftOut);
+    state.leftOutLent = JSON.stringify(state.leftOut) !== JSON.stringify(loadLeftOut());
+  } else if (room.role !== "host" && state.leftOutRoom) {
+    state.leftOutRoom = null;
+    state.leftOutLent = false;
+    state.leftOut = loadLeftOut();
+  }
+}
+const inSet = (card, racers) => racers === "both" || state.cast[card].set === racers;
+function leaveOutHtml() {
+  const guest = room.role === "guest", lobby = Boolean(room.role);
+  const list = guest ? cleanLeftOut(room.settings?.leftOut) : state.leftOut;
+  const racers = guest ? room.settings?.racers : state.racers;
+  const editing = state.leaving && !guest;
+  const idle = (card) => lobby && !inSet(card, racers);   // not in this game anyway, with the set that is chosen
+  const by = guest ? room.players.find((player) => player.host)?.name ?? "the host" : "you";
+  const faces = list.map((card) => `<button data-look="${esc(card)}"${idle(card) ? ` class="idle"` : ""} title="${esc(state.cast[card].name)}" aria-label="${esc(state.cast[card].name)}, left out. Open card.">${portrait(card, { face: true })}</button>`).join("");
+  const tile = (card) => {
+    const out = list.includes(card);
+    return `<button data-leave="${esc(card)}" aria-pressed="${out}" aria-label="${esc(state.cast[card].name)}${out ? ", left out" : ""}"${!out && list.length >= MAX_LEFT_OUT ? " disabled" : ""}>${portrait(card)}<span>${esc(state.cast[card].name)}</span></button>`;
+  };
+  const cards = Object.keys(state.cast);
+  const bank = (title, some) => some.length ? `${title ? `<h3 class="set-head">${esc(title)}</h3>` : ""}<div class="leave-bank">${some.map(tile).join("")}</div>` : "";
+  const note = guest ? "Only the host can leave racers out." : lobby ? "" : "For the games you host with friends. Solo games use every racer.";
+  return `<div class="leave-line"><span>Left out by ${esc(by)} · <b>${list.length || "None"}</b></span>${guest || editing ? "" : `<button class="chip-button" data-action="leave-edit">Leave racers out</button>`}<div class="leave-faces">${faces}</div></div>
+    ${note && !editing ? `<small class="field-note">${note}</small>` : ""}
+    ${editing ? `<div class="leave-bar"><strong role="status">${list.length} of ${MAX_LEFT_OUT} left out</strong><button class="chip-button" data-action="leave-clear"${list.length ? "" : " disabled"}>Clear</button><button class="chip-button" data-action="leave-done">Done</button></div>
+      ${lobby ? bank("", cards.filter((card) => inSet(card, racers))) + bank("Left out, but not in this game's set", list.filter((card) => !inSet(card, racers)))
+        : bank("The first set", cards.filter((card) => state.cast[card].set === "base")) + bank(SECOND_SET_NAME, cards.filter((card) => state.cast[card].set === "second"))}` : ""}`;
+}
+/** Redraw only this part, so the page does not jump and the keyboard stays where it was. */
+function drawLeaveOut() {
+  const box = document.querySelector(".leave-out");
+  if (!box) return;
+  const held = box.contains(document.activeElement) ? document.activeElement.dataset : null;
+  const scrolled = box.querySelector(".leave-bank")?.scrollTop ?? 0;
+  box.innerHTML = leaveOutHtml();
+  const bank = box.querySelector(".leave-bank");
+  if (bank) bank.scrollTop = scrolled;
+  if (!held) return;
+  const again = held.leave ? `[data-leave="${CSS.escape(held.leave)}"]` : `[data-action="${state.leaving ? "leave-done" : "leave-edit"}"]`;
+  box.querySelector(again)?.focus({ preventScroll: true });
+}
+function leaveOut(list) {
+  if (room.role === "guest") return;
+  state.leftOut = cleanLeftOut(list);
+  if (!state.leftOutLent) store.set(LEFT_OUT_KEY, JSON.stringify(state.leftOut));
+  if (room.role === "host") shareSettings(matchChoices());
+  drawLeaveOut();
+}
+/** Start or stop choosing. In Meet the racers the cards make room for the list, and come back after it. */
+function leaveEdit(on) {
+  if (room.role === "guest") return;
+  state.leaving = on;
+  if (state.screen === "gallery") renderGallery(); else drawLeaveOut();
+  document.querySelector(`[data-action="${on ? "leave-done" : "leave-edit"}"]`)?.focus({ preventScroll: true });
+}
+
 function renderGallery() {
+  roomLeftOut();
   state.screen = "gallery";
   app.innerHTML = `<main class="page"><header class="page-head"><h2>The racers</h2><button class="chip-button" data-action="menu">Back</button></header>
-    ${[["base", "The first set"], ["second", SECOND_SET_NAME]].map(([set, title]) => `<h3 class="set-head">${esc(title)}</h3>
+    <section class="leave-out" aria-label="Racers left out">${leaveOutHtml()}</section>
+    ${state.leaving ? "" : [["base", "The first set"], ["second", SECOND_SET_NAME]].map(([set, title]) => `<h3 class="set-head">${esc(title)}</h3>
     <div class="card-grid">${Object.keys(state.cast).filter((id) => state.cast[id].set === set).map((id) => cardHtml(id)).join("")}</div>`).join("")}</main>`;
   fitCards();
 }
@@ -618,6 +701,32 @@ function openerNote(view) {
     : `${who} first, because ${isMe(opener) ? "your" : "their"} racer was furthest behind or first out last race.`;
 }
 
+/** What is on this race's board, counted from its spaces: "30 spaces · 2 stars · 3 trips · 5 arrows". */
+function boardFacts(race) {
+  const tiles = Object.values(race.tiles ?? {}), count = (kind) => tiles.filter((tile) => tile.kind === kind).length;
+  const said = (number, one, more = `${one}s`) => number ? `${number} ${number === 1 ? one : more}` : "";
+  const list = [said(count("star"), "star"), said(count("trip"), "trip"), said(count("move"), "arrow"), said(count("warp"), "portal"), race.wildcardAfter != null ? `1 surprise · Space ${race.wildcardAfter}` : ""].filter(Boolean);
+  const hints = [count("star") ? "Stars are worth points." : "", count("trip") ? "Trips cost the next move." : "", count("move") ? "Arrows carry you on or back." : "",
+    count("warp") ? "Portals with the same letter are connected." : "", race.wildcardAfter != null ? `The first racer past space ${race.wildcardAfter} turns over a surprise card.` : ""].filter(Boolean);
+  return { title: `${race.length} spaces · ${list.join(" · ") || "Clear track"}`, hint: hints.join(" ") || "A straight race with no special spaces." };
+}
+/** The racers each rival can still send. After a draft everyone saw who took whom; dealt hands stay hidden. */
+function rivalHands(view) {
+  if (!view.draft) return "";
+  const raced = new Set(view.history.flatMap((race) => race.results.map((result) => `${result.player}:${result.card}`)));
+  return `<section class="rivals"><h3>Still in the running</h3><div>${view.players.filter((player) => !isMe(player)).map((player) => `<p class="rival"><strong><i style="background:${PLAYER_COLORS[player.id]}"></i>${esc(player.name)}</strong>
+    <span>${(view.draft.teams[player.id] ?? []).map((card) => `<button data-look="${esc(card)}"${raced.has(`${player.id}:${card}`) ? ` class="raced"` : ""} aria-label="${esc(state.cast[card].name)}${raced.has(`${player.id}:${card}`) ? ", already raced" : ""}. Open card.">${portrait(card, { face: true })}</button>`).join("")}</span></p>`).join("")}</div></section>`;
+}
+/** On a computer: the racer under the mouse or the focus, or the one picked, in words. */
+const scoutHtml = (card) => card ? `${portrait(card)}<div><strong>${esc(state.cast[card].name)} · ${esc(state.cast[card].power)}</strong><p>${esc(state.cast[card].details || state.cast[card].summary)}</p></div>` : "";
+function scout(card) {
+  const box = document.querySelector(".scout");
+  if (!box || box.dataset.card === card) return;
+  box.dataset.card = card;
+  box.innerHTML = scoutHtml(card);
+}
+for (const kind of ["pointerover", "focusin"]) document.addEventListener(kind, (event) => { const card = event.target.closest?.(".hand .card:not(.spent)"); if (card && !document.querySelector(".hand .chosen")) scout(card.dataset.card); });
+
 function renderSelect(view) {
   // With friends everyone picks at once and in secret, so the screen also changes when you or someone else has picked.
   const picked = view.pending?.picked ?? null;
@@ -625,6 +734,7 @@ function renderSelect(view) {
   const late = view.friends && waitedLong(`select-${view.race.number}-${waiting.join()}`) && waiting.some((seat) => seat !== view.you);
   const key = `select-${view.race.number}-${picked ?? ""}-${waiting.join()}-${late}`;
   if (state.screen === key) return;
+  const seenBefore = String(state.screen).startsWith(`select-${view.race.number}-`);   // the same hand: it is not dealt again
   matchMusic("menu", view);
   state.screen = key;
   state.played = 0;
@@ -644,13 +754,23 @@ function renderSelect(view) {
   const note = (picked ? `<p class="pick-wait">You picked ${esc(state.cast[picked].name)}. Waiting for ${esc(andList(others) || "the race to start")}…</p>` : "")
     + (late ? `<p class="menu-row">${waiting.filter((seat) => seat !== view.you).map((seat) => `<button class="chip-button" data-action="play-for" data-seat="${seat}">Pick for ${esc(view.players[seat].name)}</button>`).join("")}</p>` : "");
   if (view.friends && !picked) yourCall(view, { type: "select", racer: "" }); else callOver();
-  app.innerHTML = `${topbar(view)}<main class="page">
-    <header class="page-head"><div><h2>Race ${view.race.number}: ${esc(view.race.title)}</h2>${note}
-      <p>Pick one racer. Each racer runs only once. 1st place earns ${view.race.rewards[0]} points, 2nd earns ${view.race.rewards[1]}.${me.lapDog ? ` ${esc(state.cast.re_runner?.name ?? "Lap Dog")} runs again beside the racer you pick.` : ""}${returningNote(me)} ${esc(openerNote(view))}</p></div>${scoreboard(view)}</header>
-    <div class="card-grid hand">${view.hand.map((id) => me.used.includes(id)
+  setBoardShape("wide");
+  const facts = boardFacts(view.race), first = picked ?? view.hand.find((id) => !me.used.includes(id));
+  // The cards come first. What helps to choose stands under them: the board, its spaces, the prizes and the rivals.
+  app.innerHTML = `${topbar(view)}<main class="page select-page">
+    <header class="page-head"><div><h2>Race ${view.race.number}: ${esc(view.race.title)}</h2>
+      <p>Pick one racer. Each racer runs only once.${me.lapDog ? ` ${esc(state.cast.re_runner?.name ?? "Lap Dog")} runs again beside the racer you pick.` : ""}${returningNote(me)} ${esc(openerNote(view))}</p></div>${scoreboard(view)}</header>
+    <div class="card-grid hand${seenBefore ? " settled" : ""}">${view.hand.map((id) => me.used.includes(id)
       ? cardHtml(id, { extra: "spent", badge: "Already raced" })
       : picked ? cardHtml(id, id === picked ? { extra: "chosen", badge: "Your pick" } : { extra: "spent" })
-      : cardHtml(id, { tag: "button", extra: "pick" })).join("")}</div></main>`;
+      : cardHtml(id, { tag: "button", extra: "pick" })).join("")}</div>
+    ${view.friends ? `<div class="pick-status">${note}</div>` : ""}
+    <section class="race-info" aria-label="About this race"><div class="mini-board" style="background-image:url('assets/boards/${BACKDROPS[view.race.track] ?? "standard"}.webp')" aria-hidden="true">${boardSvg(view.race)}</div>
+      <div class="facts"><strong>${esc(facts.title)}</strong><p>${esc(facts.hint)}</p>
+        <p class="facts-prizes">${chip("gold", view.race.rewards[0], `1st place earns ${view.race.rewards[0]} points`)}<span>1st</span>${chip("silver", view.race.rewards[1], `2nd place earns ${view.race.rewards[1]} ${view.race.rewards[1] === 1 ? "point" : "points"}`)}<span>2nd</span></p></div>
+      <div class="scout" data-card="${esc(first ?? "")}" aria-hidden="true">${scoutHtml(first)}</div></section>
+    ${rivalHands(view)}</main>`;
+  drawTiles(app.querySelector(".mini-board .board"), view.race, null, view.race.wildcardAfter != null);
   fitCards();
 }
 
@@ -785,18 +905,18 @@ function renderLineup(view) {
     if (row.dataset.racer !== `${seat.card}:${seat.player}`) {
       row.dataset.racer = `${seat.card}:${seat.player}`;
       row.innerHTML = `<summary><i style="background:${PLAYER_COLORS[seat.player]}"></i>${portrait(seat.card, { face: true })}
-      <span><strong>${esc(racer.name)}</strong><small></small></span><span class="seat-side"><em></em></span></summary>
+      <span><span class="seat-name"><strong>${esc(racer.name)}</strong></span><small></small></span><span class="seat-side"><em></em></span></summary>
       <p><b>${esc(racer.power)}.</b> ${esc(racer.summary)} ${esc(racer.details)}</p>`;
     }
     row.querySelector("em").textContent = status;
-    row.querySelector("small").innerHTML = `<bdi>${esc(player.name)}</bdi><b>${isMe(player) ? " (you)" : ""} · <span class="pts">${livePoints(view, player)} pts</span></b>`;
+    row.querySelector("summary > span > small").innerHTML = `<bdi>${esc(player.name)}</bdi><b>${isMe(player) ? " (you)" : ""} · <span class="pts">${livePoints(view, player)} pts</span></b>`;
     // Whose power this racer runs with, for as long as it holds it.
     const held = borrowedPowers(live).map((racer) => racer.power).join(", ");
     let line = row.querySelector(".borrowed");
     if (!held) line?.remove();
     else {
-      if (!line) { line = document.createElement("small"); line.className = "borrowed"; row.querySelector("summary > span").append(line); }
-      if (line.textContent !== `↳ ${held}`) line.textContent = `↳ ${held}`;
+      if (!line) { line = document.createElement("small"); line.className = "borrowed"; row.querySelector(".seat-name").append(line); }
+      if (line.textContent !== `↳ ${held}`) { line.textContent = `↳ ${held}`; line.title = held; }
     }
   });
 }
@@ -809,6 +929,8 @@ let skipReveal = null;
 let lastWinnerMove = "";
 
 function swallowSkip(event) {
+  // The press that skipped the race, pressed twice, must not also skip the results or start the next race.
+  if (Date.now() - (state.skippedAt ?? 0) < 700 && event.target.closest?.(".podium")) { event.preventDefault(); event.stopPropagation(); return; }
   if (!skipReveal || layerStack.length) return;
   if (event.target.closest?.("#chat-layer, .chatpanel")) return;   // typing or tapping in the chat skips nothing
   if (event.type === "keydown" && event.key !== "Enter" && event.key !== " ") return;
@@ -1166,6 +1288,43 @@ function markTray(counting, tag) {
   });
 }
 
+// --- a tense finish ------------------------------------------------------------------------------
+const SUSPENSE = [500, 260, 90];   // how much longer the throw takes, in milliseconds: less with every try of the same race
+/** A racer's own roll with the finish within reach of one die: the board dims, the finish glows and the die takes the center. */
+function tenseRoll(view, die, frame) {
+  const racer = state.shown.find((entry) => entry.idx === die.racer), svg = app.querySelector(".board");
+  const left = racer?.pos == null ? 0 : view.race.length - racer.pos;
+  if (!svg || frame.text || die.racer !== state.turn || racer.tripped || racer.place || left < 1 || left > 6) return null;
+  const tries = state.tries?.race === view.race.number ? state.tries.count : 0;
+  state.tries = { race: view.race.number, count: tries + 1 };
+  state.close = { idx: die.racer, from: racer.pos };
+  const name = acts.nameOf(view, die.racer);
+  const shown = showMoment({ upper: acts.who(view, die.racer), headline: `Can ${name} do it?`, detail: `${name} needs ${spaces(left)} to finish.`, first: acts.cardOf(view, die.racer) });
+  const canvas = shown && Object.assign(document.createElement("span"), { className: "act-die", innerHTML: dieHtml() });
+  if (canvas) shown.querySelector(".act-pic").replaceWith(canvas);
+  // The line that follows takes the same room, so nothing below it moves.
+  const line = shown?.querySelector(".act-text > b");
+  if (line) Object.assign(line.style, { display: "grid", alignItems: "center", minHeight: `${line.offsetHeight}px` });
+  svg.classList.add("tense");
+  const whole = 790;   // one ordinary throw (dice.js)
+  return { canvas: canvas?.firstElementChild, slower: (whole + SUSPENSE[Math.min(tries, SUSPENSE.length - 1)]) / whole,
+    landed: (value) => { svg.classList.remove("tense"); actWords({ headline: `${name} rolls ${amount(value)}` }); } };
+}
+/** The racer that could have finished on this roll stopped just before the line. */
+async function nearMiss(view, racers) {
+  const close = state.close, racer = racers.find((entry) => entry.idx === close?.idx);
+  state.close = null;
+  const short = racer?.pos == null ? 0 : view.race.length - racer.pos;
+  if (!racer || racer.place || racer.out || racer.tripped || racer.pos <= close.from || short < 1 || short > 3) return;
+  const name = acts.nameOf(view, racer.idx), moved = racer.pos - close.from;
+  const words = `${amount(short)} ${short === 1 ? "space" : "spaces"} short`;
+  const shown = showMoment({ upper: acts.who(view, racer.idx), headline: `${["One", "Two", "Three"][short - 1]} short…`, first: acts.cardOf(view, racer.idx),
+    detail: state.rolled?.die === moved ? `${name} rolls ${amount(moved)} and falls ${words}.` : `${name} moves ${spaces(moved)} and falls ${words}.` });
+  duet({ first: acts.cardOf(view, racer.idx), kind: "stumble", ms: 600 });
+  animate(app.querySelector(`.pieces .piece[data-idx="${racer.idx}"] .piece-body`), { transform: ["none", "translateY(23px) scale(1.22,.48)", "none"] }, 480);
+  await wait(shown ? 850 : 480);
+}
+
 async function playDice(view, frame) {
   // `all` is the whole throw so far. Dice before `fresh` were shown already; a die marked void was thrown out
   // by a power and is rolled again, so it never counts.
@@ -1228,8 +1387,13 @@ async function playDice(view, frame) {
     closeTray();
     state.thrown = { racer: die.racer };
     say(`<p class="status">${esc(name)} rolls…</p>`);
+    const tense = tenseRoll(view, die, frame);
     stageRoll();
-    await throwDice([infieldDie()], [die.value], rolling(view));
+    if (tense) {
+      const dice = [tense.canvas, infieldDie()].filter(Boolean);
+      await throwDice(dice, dice.map(() => die.value), { ...rolling(view), pace: pace() * tense.slower });
+      tense.landed(die.value);
+    } else await throwDice([infieldDie()], [die.value], rolling(view));
     if (out) {
       // Thrown out: cross the die, say who did it, and let the new roll follow.
       document.getElementById("die")?.classList.add("void");
@@ -1445,7 +1609,12 @@ function withoutPrizes(view, frame, next) {
   else if (frame.kind === "race_over" || frame.kind === "start") prizes.clear();
   else for (const racer of frame.racers) {
     const was = state.shown.find((entry) => entry.idx === racer.idx), prize = view.race.rewards[racer.place - 1];
-    if (racer.place && was && !was.place && racer.points - was.points >= prize) prizes.set(racer.idx, prize);
+    if (!racer.place || !was || was.place || racer.points - was.points < prize) continue;
+    // After the Encore card the winner takes both prizes, and the runner-up arrives with nothing.
+    const both = view.race.rewards[0] + view.race.rewards[1];
+    const empty = racer.place === 1 && frame.racers.some((other) => other.place === 2 && other.points === state.shown.find((entry) => entry.idx === other.idx)?.points);
+    state.bothPrizes = empty && racer.points - was.points >= both;
+    prizes.set(racer.idx, state.bothPrizes ? both : prize);
   }
   return prizes.size ? { ...frame, racers: frame.racers.map((racer) => (prizes.has(racer.idx) ? { ...racer, points: racer.points - prizes.get(racer.idx) } : racer)) } : frame;
 }
@@ -1467,8 +1636,58 @@ function arrange(view, frame) {
   }
 }
 
+// --- skipping ahead ------------------------------------------------------------------------------
+/** Once every racer of the only person still in the game is out, there is nothing left to decide: the rest can be skipped.
+    With friends that means everyone else has left for good. Someone who only lost the connection still counts. */
+function canSkip(view, racers) {
+  const alone = !room.role || (room.role === "host" && room.players.every((player, seat) => seat === room.you || player.gone));
+  const mine = view.lineup.filter((seat) => isMe({ id: seat.player })).map((seat) => racers.find((racer) => racer.idx === seat.idx));
+  return alone && !view.pending?.mine && mine.length > 0 && mine.every((racer) => racer?.out) && !racers.every((racer) => racer.out || racer.place);
+}
+function offerSkip(view, racers) {
+  const offered = document.getElementById("skip"), can = !state.skipping && canSkip(view, racers);
+  if (!can) offered?.remove();
+  else if (!offered) app.querySelector(".console")?.insertAdjacentHTML("afterend", `<button class="chip-button skip-ahead" id="skip" data-action="skip">Skip to the results »</button>`);
+}
+/** The rest of the race, as the rules played it, in a second and a half. Nothing is made up: every frame is taken in. */
+async function skipAhead(view, frames) {
+  const over = frames.some((frame) => frame.kind === "race_over");
+  clearAct(); clearStage(); closeTray();
+  state.roll = null; state.lastPower = null; state.thrown = null;
+  const racing = frames.map((frame) => frame.racers?.filter((racer) => !racer.out && !racer.place).sort((a, b) => b.pos - a.pos)[0]?.idx).find((idx) => idx != null);
+  const said = (share) => ({ upper: "Fast forward »", headline: share === 1 ? "Across the line!" : "Lap it up!", detail: share === 1 ? "The race is over!" : "The remaining racers race to the finish." });
+  const shown = racing != null && showMoment({ ...said(0), first: acts.cardOf(view, racing) });
+  say(`<p class="status skipping">Skipping to the results… <b>0%</b></p>`);
+  if (shown) shown.querySelector(".duet").insertAdjacentHTML("beforeend", `<strong class="act-clock">0%</strong>`);
+  let taken = 0;
+  const take = (until) => {
+    for (; taken < until; taken += 1) {
+      const frame = frames[taken];
+      arrange(view, frame);
+      if (frame.board) state.beastAt = frame.board.beast ?? null;
+      if (frame.kind === "beast") state.beastAt = frame.away ? null : frame.to;
+      if (frame.kind === "turn") state.turn = frame.racer;
+      if (frame.racers) state.shown = frame.racers;
+      if (frame.kind !== "dice" || frame.text) addLog(frame.text);
+    }
+    draw(view, state.shown, state.turn);
+    renderLineup(view);
+  };
+  const svg = app.querySelector(".board");
+  const speed = pace();   // the skip has its own clock: the same length at every game speed
+  await timeline(svg, 1550 / speed, (_, share) => {
+    take(share === 1 ? frames.length : Math.floor(share * frames.length));
+    const percent = `${Math.floor(share * (over ? 100 : 90))}%`;
+    for (const clock of document.querySelectorAll(".skipping b, .act-clock")) clock.textContent = percent;
+    if (share === 1 && over) actWords(said(1));
+  });
+  if (reducedMotion.matches) take(frames.length);
+  if (over) { await sleep(300); prizes.clear(); state.skippedAt = Date.now(); state.skipping = false; clearAct(); }
+}
+
 /** Everyone as the frame leaves them: settled on the board, back on their feet, and in the list of racers. */
 function settle(view, frame, before) {
+  offerSkip(view, frame.racers);
   const svg = app.querySelector(".board");
   state.shown = frame.racers;
   draw(view, frame.racers, state.turn);
@@ -1513,7 +1732,7 @@ async function playFrame(view, frame, rest = []) {
   }
   if (["turn", "start", "race_over", "trade", "recast", "countdown"].includes(frame.kind)) clearAct();
   if (frame.kind === "turn") {
-    state.turn = frame.racer; state.roll = null; state.thrown = null; state.reroll = null; state.rolled = null; state.lastMover = null; state.lastUse = null;
+    state.turn = frame.racer; state.roll = null; state.thrown = null; state.reroll = null; state.rolled = null; state.lastMover = null; state.lastUse = null; state.close = null;
     // A new turn starts with a clean die, so a question never sits beside the previous racer's number.
     closeTray();
     setDie(infieldDie(), null);
@@ -1551,7 +1770,11 @@ async function playFrame(view, frame, rest = []) {
   const went = frame.racers.find((racer) => racer.idx === frame.racer), from = went && was(went);
   const travels = before.length && from && went.pos != null && from.pos != null && went.pos !== from.pos;
   const arrived = Boolean(travels && frame.kind === "move");
-  if (arrived) { await acts.playMove(view, frame, before); state.lastMover = frame.racer; }
+  if (arrived) {
+    await acts.playMove(view, frame, before);
+    state.lastMover = frame.racer;
+    if (state.close?.idx === frame.racer && !["warp", "trip"].includes(rest[0]?.kind) && rest[0]?.kind !== "state") await nearMiss(view, frame.racers);
+  }
   else if (frame.kind === "warp" && before.length) { await acts.playWarp(view, frame, before); if (travels) state.lastMover = frame.racer; }
   // Points wait for their own moment: until then everyone shows the score they had.
   const scored = frame.kind === "finish" ? [] : acts.changes(before, frame.racers);
@@ -1845,10 +2068,20 @@ async function sync() {
       if (state.view !== view) break;
       const frame = view.frames[at];
       if (frame.seq < state.played) { at += 1; continue; }
+      if (state.skipping) {
+        await skipAhead(view, view.frames.slice(at));
+        state.played = view.frames.at(-1).seq + 1;
+        break;
+      }
       if (frame.kind === "turn" && !room.role) keepPlace(view, frame);
       // A power and everything it did play as one moment; anything else plays by itself.
       const end = cueEnd(view.frames, at), group = view.frames.slice(at, end);
-      const power = group.some((each) => each.kind === "power") || (["move", "warp", "trip"].includes(frame.kind) && frame.by != null);
+      // The rules may still be working: the rest of this moment can be in the next look, so it waits a little for it.
+      if (end === view.frames.length && view.status === "racing" && !view.pending) {
+        if (state.restOf !== frame.seq) { state.restOf = frame.seq; state.restSince = Date.now(); }
+        if (Date.now() - state.restSince < 1200) break;
+      }
+      const power = group.some((each) => each.kind === "power") || group.some((each) => ["move", "warp", "trip"].includes(each.kind) && each.by != null);
       // A move that cannot be shown must not stop the game: it is skipped, and the next one goes on from there.
       try {
         const shown = group.map((each) => withoutPrizes(view, each, power ? null : view.frames[end]));
@@ -1860,6 +2093,9 @@ async function sync() {
     state.playing = false;
     if (state.view !== view) return;
     if (room.role === "host") { reportShown(state.played); view.inStep = inStep(view.frameCount); }
+    if (state.skipping && view.pending?.mine && view.pending.type !== "continue") state.skipping = false;
+    if (state.skipping) { state.timer = setTimeout(sync, 100); return; }
+    offerSkip(view, state.shown);
     if (view.pending && state.played >= view.frameCount) {
       // With friends, a question waits until every connected screen has shown the move before it.
       const held = view.friends && view.pending.mine && view.pending.type !== "continue" && view.inStep === false;
@@ -1906,8 +2142,8 @@ async function startMatch() {
   const hosting = room.role === "host";
   const friends = hosting ? friendNames() : [];
   try {
-    state.view = await api("/api/match", { body: { name: (hosting ? room.players[0]?.name : state.name) || "Player", friends, opponents: hosting ? botCount(friends.length + 1) : cpuCount(), draft: state.draft, racers: state.racers, tracks: state.tracks, shuffled: state.shuffled, rounds: state.rounds } });
-    state.played = 0; state.shown = []; state.log = []; state.screen = ""; skipReveal = null;
+    state.view = await api("/api/match", { body: { name: (hosting ? room.players[0]?.name : state.name) || "Player", friends, opponents: hosting ? botCount(friends.length + 1) : cpuCount(), draft: state.draft, racers: state.racers, tracks: state.tracks, shuffled: state.shuffled, leftOut: hosting ? state.leftOut : [], rounds: state.rounds } });
+    state.played = 0; state.shown = []; state.log = []; state.screen = ""; state.skipping = false; skipReveal = null;
     clearStage();
     if (hosting) roomPlaying(state.view.id); else { forgetSolo(); state.place = null; soloKeeps = true; keepSolo(); }
     sync();
@@ -1918,7 +2154,7 @@ async function startMatch() {
 }
 
 // --- playing with friends: the lobby, joining by code, and what the room tells this screen -----------
-const matchChoices = () => ({ opponents: state.bots ?? 0, draft: state.draft, racers: state.racers, tracks: state.tracks, shuffled: state.shuffled, rounds: state.rounds, idle: idleChoice() });
+const matchChoices = () => ({ opponents: state.bots ?? 0, draft: state.draft, racers: state.racers, tracks: state.tracks, shuffled: state.shuffled, leftOut: state.leftOut, rounds: state.rounds, idle: idleChoice() });
 
 // How long someone whose game is open may sit on their turn before the game asks "Still there?" and then
 // plays for them. The host picks it; 0 is no limit.
@@ -2037,6 +2273,7 @@ const addressHtml = (address) => `<b class="address">${address.match(/[^/]+\/?/g
 function renderLobby() {
   musicScene({ place: "menu" });
   state.screen = "lobby";
+  roomLeftOut();
   const hosting = room.role === "host";
   const people = room.players;
   if (hosting) {
@@ -2085,11 +2322,13 @@ function renderLobby() {
       ${edit?.error ? `<p class="error rename-error" role="alert">${esc(edit.error)}</p>` : ""}
       </div><div class="lobby-col">
       ${hosting ? `<div class="lobby-fields">${setupFields(people.length)}</div>
+        <section class="leave-out" aria-label="Racers left out">${leaveOutHtml()}</section>
         <div class="friends-row idle-row"><span>Time to answer<small class="field-note"> After that the game asks "Still there?" and then plays for that player until they are back.</small></span>
           <div class="stepper"><button data-action="idle-limit" aria-label="Time to answer: ${idleWords(idleChoice())}. Change">${idleWords(idleChoice())}</button></div></div>
         <button class="big-button" data-action="start"${friends ? "" : " disabled"}>Start the game</button>
         <p class="field-note lobby-warning">${friends ? "" : "The game can start once a friend has joined. To play against the computer alone, use Play on the main menu. "}The game runs on this device, so keep this page open and the screen on. If you drop out during a game, another player's device takes over. If none is ready, the game is saved here and waits for you.</p>`
       : `<p class="lobby-how">${esc(setNames[choices.racers])} racers on ${esc(trackNames[choices.tracks])}${choices.shuffled ? ", with shuffled boards" : ""}. ${choices.draft ? "You draft your racers." : "Racers are dealt."} A race is called after ${Number(choices.rounds) || state.rounds} rounds. Time to answer: ${esc(idleWords(choices.idle)).toLowerCase()}.</p>
+        <section class="leave-out" aria-label="Racers left out">${leaveOutHtml()}</section>
         <p class="status waiting">Waiting for ${esc(people[0]?.name ?? "the host")} to start the game…</p>`}
       </div></div>
       ${state.error ? `<p class="error" role="alert">${esc(state.error)}</p>` : ""}
@@ -2164,7 +2403,7 @@ async function resumeSolo() {
     state.busy = "";
     if (state.screen !== "menu") return;
     state.view = view;
-    state.played = 0; state.shown = []; state.log = []; state.screen = ""; skipReveal = null;
+    state.played = 0; state.shown = []; state.log = []; state.screen = ""; state.skipping = false; skipReveal = null;
     state.roll = null; state.turn = null; state.tray = null; state.thrown = null; state.lastPower = null;
     state.board = null; state.beastAt = null; state.chomped = new Set(); state.lineup = null;
     state.wildcardWaiting = view.race.wildcardAfter != null;
@@ -2219,7 +2458,7 @@ async function resumeHosted() {
     if (room.phase === "playing") {
       dropMatch();
       state.view = { id: room.matchId };
-      state.played = 0; state.shown = []; state.log = []; state.screen = "";
+      state.played = 0; state.shown = []; state.log = []; state.screen = ""; state.skipping = false;
       sync();
     } else renderLobby();
   } catch (error) {
@@ -2495,7 +2734,7 @@ function onRoom(event) {
     if (room.phase === "playing" && state.view?.id !== room.matchId) {
       dropMatch();
       state.view = { id: room.matchId };
-      state.played = 0; state.shown = []; state.log = []; state.screen = "";
+      state.played = 0; state.shown = []; state.log = []; state.screen = ""; state.skipping = false;
       return sync();
     }
     // Only what the host has said counts: a device that is still finding its way to the host knows nothing yet.
@@ -2736,6 +2975,8 @@ document.addEventListener("click", (event) => {
     store.set("rollandtroll-draft", state.draft ? "on" : "off");
     return redrawSetup();
   }
+  if (target.dataset.leave) { play("tap"); const card = target.dataset.leave; return leaveOut(state.leftOut.includes(card) ? state.leftOut.filter((one) => one !== card) : [...state.leftOut, card]); }
+  if (target.dataset.look) { play("tap"); return openLayer(`look:${target.dataset.look}`); }
   if (target.dataset.inspect) return openLayer(`card:${target.dataset.inspect}`);
   if (target.dataset.action === "faces") {
     // Changes how every die is drawn, here and now. Nothing is rolled again and no question is touched.
@@ -2751,7 +2992,7 @@ document.addEventListener("click", (event) => {
   play(target.matches(".draft-pick, .pick, .wild-pick") ? "card" : "tap");
   if (target.classList.contains("draft-pick")) return act("draft", target.dataset.card);
   if (target.dataset.decision) return act("decision", target.dataset.decision);
-  if (target.classList.contains("pick")) return act("select", target.dataset.card);
+  if (target.classList.contains("pick")) { target.classList.add("chosen"); scout(target.dataset.card); return act("select", target.dataset.card); }
   const action = target.dataset.action;
   if (action === "pause" || action === "help" || action === "credits") return openLayer(action);
   if (action === "trophies") { openLayer(action); app.querySelector(".trophies-button .fresh")?.remove(); return; }
@@ -2822,7 +3063,10 @@ document.addEventListener("click", (event) => {
   } else if (action === "again" && room.role === "host") backToLobby();
   else if (action === "start" || action === "again") startMatch();
   else if (action === "roll" || action === "continue") act(action, null);
-  else if (action === "gallery") renderGallery();
+  else if (action === "gallery") { state.leaving = false; renderGallery(); }
+  else if (action === "leave-edit") leaveEdit(true);
+  else if (action === "leave-done") leaveEdit(false);
+  else if (action === "leave-clear") leaveOut([]);
   else if (action === "menu") { if (room.role === "host" && othersInRoom().length) openLayer("close"); else quit(); }
   else if (action === "quit") quit();
   else if (action === "sound") { setAudio(state.music, !state.sound); if (state.sound) play("tap"); }
@@ -2837,7 +3081,8 @@ document.addEventListener("click", (event) => {
       const music = before.includes("music"), sound = before.includes("sound");
       setAudio(music || !sound, sound || !music);
     }
-  } else if (action === "text") setLargerText(!largerText());
+  } else if (action === "skip") { if (state.view && canSkip(state.view, state.shown)) { state.skipping = true; target.remove(); } }
+  else if (action === "text") setLargerText(!largerText());
   else if (action === "center") {
     setCenter(!centerAnimated());
     store.set("rollandtroll-center", centerAnimated() ? "animated" : "classic");
@@ -2869,6 +3114,7 @@ async function loadTexts() {
     } catch { /* no such files here: ask the engine as usual */ }
   }
   state.cast = await api("/api/cast");
+  state.leftOut = loadLeftOut();
   state.wildcards = await api("/api/wildcards").catch(() => []);
 }
 try {

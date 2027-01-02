@@ -69,7 +69,7 @@ export function boardSvg(race) {
     const x = col * CELL, y = row * CELL;
     const tile = race.tiles[position];
     const fill = position === 0 ? "#fff7e0" : position === race.length ? "#1b1b2f" : SPACE_COLORS[(position - 1) % SPACE_COLORS.length];
-    spaces += `<rect class="space" data-pos="${position}" x="${x + 3}" y="${y + 3}" width="${CELL - 6}" height="${CELL - 6}" rx="14" fill="${fill}"/>`;
+    spaces += `<rect class="space${position === race.length ? " goal" : ""}" data-pos="${position}" x="${x + 3}" y="${y + 3}" width="${CELL - 6}" height="${CELL - 6}" rx="14" fill="${fill}"/>`;
     if (position === 0 || position === race.length) {
       const name = position === 0 ? "start" : "finish";
       spaces += `<g transform="translate(${x + 5} ${y + 5})" clip-path="url(#space-art)" pointer-events="none"><image href="assets/tiles/${name}.webp" width="90" height="90"/></g>
@@ -269,6 +269,9 @@ export function spotOf(piece) {
   return x == null ? null : { x: Number(x), y: Number(y), radius: Number(size ?? 1) * 50 };
 }
 
+/** Called when the strip for an arrow along the top of the infield opens or closes, so the words there fit again. */
+let pointerTurned = () => {};
+export function onPointerStrip(run) { pointerTurned = run; }
 /** The bobbing arrow at each of your own racers, with the roll at its tail. Along the top edge it stands inside the
     board and points up, so neither it nor the number ever leaves the board. */
 function drawPointers(svg, racers, roll) {
@@ -308,7 +311,8 @@ export function placePointers(svg) {
     number.setAttribute("y", inside ? 73 : -41);
     number.setAttribute("x", corner ? 30 : 0);
   }
-  svg.closest(".board-wrap")?.classList.toggle("pointer-top", top);
+  const wrap = svg.closest(".board-wrap");
+  if (wrap && wrap.classList.contains("pointer-top") !== top) { wrap.classList.toggle("pointer-top", top); pointerTurned(); }
 }
 
 // --- mishaps -------------------------------------------------------------------------------------
