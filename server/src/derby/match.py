@@ -104,6 +104,7 @@ STATS = {entry["racer_name"]: entry for entry in json.loads(
     (Path(__file__).resolve().parents[1] / "magsim" / "data" / "racer_stats.json").read_text())}
 CPU_NAMES = ("Dot", "Fizz", "Moxie", "Pip", "Juno", "Tango", "Bix", "Olive", "Rex", "Wren")
 MAX_PLAYERS = 6
+MAX_LEFT_OUT = 6  # racers a host can leave out of a game with friends
 # Saying no to these is told by what happens next (the roll, the move), so no line of its own.
 QUIET_PASSES = frozenset({"LongLegs", "CheatahSleightOfPaw", "ShowOffGuysWatch", "MoleTunnel"})
 # Powers whose question must be answered with one of the options.
@@ -157,11 +158,28 @@ class HumanAgent(Agent):
         return None if answer == "pass" else options[int(answer)]
 
 
+def check_left_out(cards: tuple[str, ...] | list[str], *, hosted: bool) -> tuple[str, ...]:
+    """The host's list of racers to leave out of a game with friends, or an error the host can read."""
+    if not cards:
+        return ()
+    if not hosted:
+        raise ValueError("Racers can only be left out of a game with friends.")
+    if not isinstance(cards, (list, tuple)) or not all(isinstance(card, str) for card in cards):
+        raise ValueError("The list of racers to leave out cannot be read.")
+    if len(cards) > MAX_LEFT_OUT:
+        raise ValueError(f"At most {MAX_LEFT_OUT} racers can be left out.")
+    if len(set(cards)) != len(cards):
+        raise ValueError("A racer can only be left out once.")
+    if any(card not in CAST for card in cards):
+        raise ValueError("A racer on the list of racers to leave out is not in this game.")
+    return tuple(cards)
+
+
 class Match:
     def __init__(self, human_name: str, opponents: int, seed: int | None = None, *, draft: bool = False,
                  cpu_delay: float = 0.0, racers: str = "base", tracks: str = "base",
                  stall_rounds: int = STALL_ROUNDS, friends: tuple[str, ...] | list[str] = (),
-                 shuffled: bool = False) -> None:
+                 shuffled: bool = False, left_out: tuple[str, ...] | list[str] = ()) -> None:
         self.stall_rounds = max(STALL_ROUNDS_RANGE[0], min(STALL_ROUNDS_RANGE[1], int(stall_rounds)))
         self.racer_set = racers if racers in TRACK_PLANS else "base"
         self.track_set = tracks if tracks in TRACK_PLANS else "base"
@@ -173,7 +191,10 @@ class Match:
             places = random.Random(None if seed is None else f"boards {seed}")
             for race in self.races:
                 race["plan"] = shuffle_plan(BOARD_DEFINITIONS[race["track"]](), places)
-        self.deck = sorted(card for card, entry in CAST.items() if self.racer_set in ("both", entry["set"]))
+        # The racers the host leaves out are in nobody's hand, and no power that draws a racer can find them either.
+        self.left_out = check_left_out(left_out, hosted=bool(friends))
+        self.deck = sorted(card for card, entry in CAST.items()
+                           if self.racer_set in ("both", entry["set"]) and card not in self.left_out)
         self._board_shown: dict[str, Any] = {}
         self._wildcards_shown = 0
         self._out_by: dict[int, dict[str, Any]] = {}
@@ -1066,6 +1087,7 @@ class Match:
                          "secondCorner": board.second_turn, "wildcardAfter": board.twist_after_tile},
                 "sets": {"racers": self.racer_set, "tracks": self.track_set},
                 "shuffled": self.shuffled,
+                "leftOut": list(self.left_out),
                 "players": [{"id": p.id, "name": p.name, "human": p.human, "score": p.score,
                              "used": p.used if p.id == viewer else len(p.used), "lapDog": p.lap_dog,
                              "returning": list(p.returning)} for p in self.players],

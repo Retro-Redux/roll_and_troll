@@ -23,13 +23,15 @@ class NeedInput(Exception):
 class LocalMatch(Match):
     def __init__(self, human_name: str, opponents: int, seed: int | None = None, *, draft: bool = False,
                  racers: str = "base", tracks: str = "base", stall_rounds: int = STALL_ROUNDS,
-                 friends: tuple[str, ...] | list[str] = (), shuffled: bool = False) -> None:
+                 friends: tuple[str, ...] | list[str] = (), shuffled: bool = False,
+                 left_out: tuple[str, ...] | list[str] = ()) -> None:
         # The dice always come from a known seed, so a saved match can be played back to the same point.
         seed = random.SystemRandom().randrange(2**53) if seed is None else int(seed)
         super().__init__(human_name, opponents, seed, draft=draft, racers=racers, tracks=tracks, stall_rounds=stall_rounds,
-                         friends=friends, shuffled=shuffled)
+                         friends=friends, shuffled=shuffled, left_out=left_out)
         self._recipe = {"name": human_name, "opponents": opponents, "seed": seed, "draft": draft, "racers": racers,
-                        "tracks": tracks, "rounds": stall_rounds, "friends": list(friends), "shuffled": shuffled}
+                        "tracks": tracks, "rounds": stall_rounds, "friends": list(friends), "shuffled": shuffled,
+                        "leftOut": list(left_out)}
         self._log: list[list[Any]] = []  # every choice made so far, in order: what a saved match is made of
         self.stage = "draft" if draft else "race"
         self._answers: list[Any] = []
@@ -130,7 +132,8 @@ class LocalMatch(Match):
         match = cls(str(saved["name"]), int(saved["opponents"]), int(saved["seed"]), draft=bool(saved["draft"]),
                     racers=str(saved["racers"]), tracks=str(saved["tracks"]), stall_rounds=int(saved["rounds"]),
                     friends=[str(name) for name in saved["friends"]],
-                    shuffled=bool(saved.get("shuffled")))  # matches saved before boards could be shuffled don't say
+                    # Matches saved before boards could be shuffled, or racers left out, don't say.
+                    shuffled=bool(saved.get("shuffled")), left_out=saved.get("leftOut") or [])
         match.id = str(saved["id"])
         for kind, value, player in saved["log"]:
             for _ in range(len(match.players) * 8):  # computer players draft one pick per look
@@ -199,7 +202,7 @@ def handle(method: str, path: str, body: str = "") -> str:
                                racers=str(data.get("racers") or "base"), tracks=str(data.get("tracks") or "base"),
                                stall_rounds=int(data.get("rounds") or STALL_ROUNDS),
                                friends=[str(name).strip()[:24] for name in data.get("friends") or []][:5],
-                               shuffled=bool(data.get("shuffled")))
+                               shuffled=bool(data.get("shuffled")), left_out=data.get("leftOut") or [])
             _matches[match.id] = match
             result = match.view()
         elif len(parts) >= 2 and parts[0] == "match":

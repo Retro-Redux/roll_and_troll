@@ -69,7 +69,7 @@ export function boardSvg(race) {
     const x = col * CELL, y = row * CELL;
     const tile = race.tiles[position];
     const fill = position === 0 ? "#fff7e0" : position === race.length ? "#1b1b2f" : SPACE_COLORS[(position - 1) % SPACE_COLORS.length];
-    spaces += `<rect class="space" data-pos="${position}" x="${x + 3}" y="${y + 3}" width="${CELL - 6}" height="${CELL - 6}" rx="14" fill="${fill}"/>`;
+    spaces += `<rect class="space${position === race.length ? " goal" : ""}" data-pos="${position}" x="${x + 3}" y="${y + 3}" width="${CELL - 6}" height="${CELL - 6}" rx="14" fill="${fill}"/>`;
     if (position === 0 || position === race.length) {
       const name = position === 0 ? "start" : "finish";
       spaces += `<g transform="translate(${x + 5} ${y + 5})" clip-path="url(#space-art)" pointer-events="none"><image href="assets/tiles/${name}.webp" width="90" height="90"/></g>

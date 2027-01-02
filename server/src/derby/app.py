@@ -29,6 +29,7 @@ class NewMatch(BaseModel):
     racers: Literal["base", "second", "both"] = "base"
     tracks: Literal["base", "second", "both"] = "base"
     shuffled: bool = False
+    leftOut: list[str] = Field(default_factory=list)
     rounds: int = Field(default=STALL_ROUNDS, ge=STALL_ROUNDS_RANGE[0], le=STALL_ROUNDS_RANGE[1])
 
 
@@ -97,17 +98,18 @@ def save_match(match_id: str) -> dict[str, Any]:
 @app.post("/api/match")
 def new_match(body: NewMatch) -> dict[str, Any]:
     _sweep()
-    if body.friends:
-        with _turns:
-            match = LocalMatch(body.name.strip(), body.opponents, draft=body.draft, racers=body.racers, tracks=body.tracks,
-                               stall_rounds=body.rounds, friends=[name.strip()[:24] for name in body.friends],
-                               shuffled=body.shuffled)
-        matches[match.id] = match
-        return match.view()
-    match = Match(body.name.strip(), body.opponents, draft=body.draft, cpu_delay=0.7 if body.draft else 0.0,
-                  racers=body.racers, tracks=body.tracks, stall_rounds=body.rounds,
-                  friends=[name.strip()[:24] for name in body.friends],
-                  shuffled=body.shuffled)
+    setup: dict[str, Any] = {"draft": body.draft, "racers": body.racers, "tracks": body.tracks, "stall_rounds": body.rounds,
+                             "friends": [name.strip()[:24] for name in body.friends], "shuffled": body.shuffled,
+                             "left_out": body.leftOut}
+    try:
+        if body.friends:
+            with _turns:
+                match: Match = LocalMatch(body.name.strip(), body.opponents, **setup)
+            matches[match.id] = match
+            return match.view()
+        match = Match(body.name.strip(), body.opponents, cpu_delay=0.7 if body.draft else 0.0, **setup)
+    except ValueError as error:
+        raise HTTPException(status_code=409, detail=str(error)) from error
     matches[match.id] = match
     match.start()
     return match.view()

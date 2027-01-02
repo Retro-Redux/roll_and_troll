@@ -117,10 +117,18 @@ def moments(view):
                         yield f"copied before the race: {racer['card']}", short, start, end
             elif frame["kind"] == "finish":
                 yield f"finish {frame['place']}", short + 3 * (len(part) < 9), start, end
+                thrown = next((each for each in part if each["kind"] == "dice"), None)
+                if thrown and len(thrown["dice"]) == 1 and part[0]["kind"] == "turn" and part[0]["racer"] == frame["racer"]:
+                    yield f"tense finish: {'1st' if frame['place'] == 1 else '2nd'}", short, start, end
             elif frame["kind"] == "roll" and frame.get("move"):
                 now = was.get(frame["racer"])
                 if now and now["pos"] is not None and not now["place"] and now["pos"] + frame["move"] < length <= now["pos"] + 6 and length - now["pos"] - frame["move"] <= 2:
                     yield "near miss", short + 2, start, end
+                    thrown = part[at - 1]
+                    if thrown["kind"] == "dice" and len(thrown["dice"]) == 1 and not any(each["kind"] in ("power", "trip", "warp") for each in part):
+                        yield "tense finish: just short", short + 2, start, end
+            elif frame["kind"] == "out" and frame["racer"] in [seat["idx"] for seat in view["lineup"] if seat["player"] == 0] and len(frames) - end > 20:
+                yield "skip ahead after a knock-out", -abs(len(frames) - end - 90) / 10 - 50 * any(each["kind"] == "beast" for each in frames), start, len(frames)
             elif frame["kind"] in ("out", "wildcard", "beast", "trade", "recast", "countdown", "skip"):
                 yield frame["kind"], short, start, end
 
@@ -140,6 +148,8 @@ def play(seed):
     for name, (score, number, start, end) in best.items():
         view = match.kept[number]
         frames = ([merged(view["frames"], start)] if start else []) + view["frames"][start:end]
+        if name.startswith("skip"):
+            view = {**view, "status": "race_over", "pending": {"type": "continue"}}
         picked[name] = (score, {"seed": seed, "turn": start or None, "view": {**view, "frames": frames, "frameCount": end}})
     return picked, None
 
