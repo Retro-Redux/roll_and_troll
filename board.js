@@ -114,6 +114,11 @@ export function drawTiles(svg, race, board, wildcardWaiting) {
 // The loose beast's place among the pieces. It is not a racer, so it has a name instead of a number.
 export const BEAST = "beast";
 
+// How long a piece takes from one space to the next, in milliseconds: [normal speed, fast speed]. The footstep
+// sounds follow these too. The loose beast is slower and heavier than any racer.
+const STEP_MS = { racer: [150, 60], beast: [300, 150] };
+export const stepMs = (who, fast) => STEP_MS[who === BEAST ? "beast" : "racer"][fast ? 1 : 0];
+
 // The approved beast token (web/assets/tiles/beast.webp) has its round face a little off the middle of the
 // picture: centre (140, 144), radius 84 of 256. These place it so the face sits on the piece's centre.
 const beastArt = (radius) => {
