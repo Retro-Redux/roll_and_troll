@@ -5,6 +5,7 @@ import { hush, musicScene, play, setMusic, setMusicVolume, setSound, setSoundVol
 import { dieHtml, diceFaces, repaintDice, setDie, setDiceFaces, throwDice } from "./dice.js";
 import { api } from "./backend.js";
 import { sillyName } from "./names.js";
+import { picturesOf, picturesReady } from "./pictures.js";
 import { banner, clearOver, clearStage, duel, duelWinner, mountStage, onStage, showBeast, showGrid, showRacer, stageHtml, stagePaused, stageRoll, stageTap } from "./stage.js";
 import { act as showMoment, actWords, centerAnimated, clearAct, duet, setCenter } from "./center.js";
 import { amount, cueEnd, POINT_POWERS, spaces } from "./cues.js";
@@ -2059,6 +2060,11 @@ async function sync() {
   } else if (view.status === "select") {
     renderSelect(view);
   } else if (view.status === "racing" || view.status === "race_over") {
+    // Nothing of a race is shown before its racers' pictures are here.
+    state.playing = true;
+    await picturesReady(picturesOf(view));
+    state.playing = false;
+    if (state.view !== view) return state.view ? sync() : undefined;   // left meanwhile, or another match was opened
     if (state.place) {
       // A resumed match: the board, the racers and the log are drawn as they stood.
       catchUp(view);

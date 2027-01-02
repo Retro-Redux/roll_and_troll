@@ -1,3 +1,4 @@
+import { PORTRAIT_COLOURS } from "./palette.js";
 import { portrait } from "./portraits.js";
 
 // The stage: the middle of the board shows whose turn it is, big and moving, with its power beside it.
@@ -17,6 +18,9 @@ function art(card) {
   const sheet = reduced.matches ? "" : `<image class="stage-sheet" href="assets/racers/${card}.webp" width="2048" height="1024" pointer-events="none" onload="this.dataset.ready=1" onerror="this.remove()"/>`;
   return portrait(card).replace("</svg>", `${sheet}</svg>`);
 }
+
+/** The picture's own background colour behind it, so the box is never black while a picture is on its way. */
+const ground = (card) => ` style="background:${PORTRAIT_COLOURS[card] ?? "#05ebf8"}"`;
 
 const touch = matchMedia("(hover: none)");
 let tapped = false, rollUntil = 0;
@@ -58,12 +62,12 @@ function starHtml() {
   }
   if (star.kind === "beast") {
     return `<div class="onstage-star beast" style="--seat:#ff8a1f"><div class="onstage-glow"><i class="onstage-rays"></i></div>
-      <span class="onstage-art">${art("beast")}</span>
+      <span class="onstage-art"${ground("beast")}>${art("beast")}</span>
       <div class="onstage-info"><span class="onstage-turn">After every turn</span><strong class="onstage-name">The Beast</strong>
         <p class="onstage-power"><b>Nobody owns it.</b> <span>It moves a die roll after every turn. Racers it passes are out of the race.</span></p></div></div>`;
   }
   return `<div class="onstage-star" style="--seat:${star.colour}"><div class="onstage-glow"><i class="onstage-rays"></i></div>
-    <button class="onstage-art" data-stage-card="${star.idx}" aria-label="${esc(star.name)}. Open card.">${art(star.card)}</button>
+    <button class="onstage-art"${ground(star.card)} data-stage-card="${star.idx}" aria-label="${esc(star.name)}. Open card.">${art(star.card)}</button>
     <div class="onstage-info"><span class="onstage-turn">${esc(star.turn)}</span><strong class="onstage-name">${esc(star.name)}</strong>
       <p class="onstage-power${star.summary.length > 135 ? " long" : ""}"><b>${esc(star.power)}.</b> <span>${esc(star.summary)}</span></p></div></div>`;
 }
@@ -138,7 +142,7 @@ export function cameo({ card, name, power, colour }, ms) {
 
 /** A showdown: the two racers face each other until the dice have landed and one of them wins. */
 export function duel(one, two) {
-  const fighter = (racer) => `<figure data-idx="${racer.idx}" style="--seat:${racer.colour}"><span class="onstage-art">${art(racer.card)}</span><figcaption>${esc(racer.name)}</figcaption></figure>`;
+  const fighter = (racer) => `<figure data-idx="${racer.idx}" style="--seat:${racer.colour}"><span class="onstage-art"${ground(racer.card)}>${art(racer.card)}</span><figcaption>${esc(racer.name)}</figcaption></figure>`;
   over("duel", `<div class="onstage-duel">${fighter(one)}<b class="onstage-vs">VS</b>${fighter(two)}</div>`);
 }
 export function duelWinner(idx) {
