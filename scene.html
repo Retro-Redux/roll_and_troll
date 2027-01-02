@@ -3,21 +3,29 @@
 <script>
   // Development only. Opens the real game page (index.html and everything it loads, unchanged) on one recorded moment
   // of a real match: the requests to the rules engine are answered from scenes.json instead. Nothing here draws.
+  // It gets everything ready first and then waits: scenes.html names the moment with playScene(scene) and shows the page
+  // once it is drawn, so going from one moment to the next never shows a loading screen.
   const query = new URLSearchParams(location.search);
   const base = new URL("./", location.href).href;
   (async () => {
-    const [page, data] = await Promise.all([fetch("index.html").then((r) => r.text()), fetch("scenes.json").then((r) => r.json())]);
-    const scene = data.scenes[query.get("scene")];
+    const page = await fetch("index.html").then((r) => r.text());
+    let scene = null, choose;
+    const chosen = new Promise((done) => { choose = done; });
     // Settings of this frame only, so looking at scenes never touches a real game saved on this device.
     const kept = { "rollandtroll-sound": query.get("sound") ?? "off", "rollandtroll-music": "off", "rollandtroll-racers": "both",
       "rollandtroll-speed": query.get("speed") ?? "normal", "rollandtroll-center": query.get("center") ?? "animated", "rollandtroll-text": query.get("text") ?? "normal",
-      "rollandtroll-solo": JSON.stringify({ v: 1, match: { log: [], opponents: 3 }, races: 4, hand: 4, at: Date.now() }),
-      ...(scene.turn == null ? {} : { "rollandtroll-solo-place": JSON.stringify({ id: scene.view.id, race: scene.view.race.number, turn: scene.turn, log: [] }) }) };
+      "rollandtroll-solo": JSON.stringify({ v: 1, match: { log: [], opponents: 3 }, races: 4, hand: 4, at: Date.now() }) };
     const storage = { getItem: (key) => kept[key] ?? null, setItem: (key, value) => { kept[key] = String(value); }, removeItem: (key) => { delete kept[key]; } };
     const start = () => {
       Object.defineProperty(window, "localStorage", { value: storage });
       const real = window.fetch.bind(window);
       window.sceneOver = false;
+      window.playScene = (wanted) => {
+        scene = wanted;
+        if (scene.turn != null) kept["rollandtroll-solo-place"] = JSON.stringify({ id: scene.view.id, race: scene.view.race.number, turn: scene.turn, log: [] });
+        dispatchEvent(new Event("pointerdown"));   // the press was outside this page; the sound waits for one
+        choose();
+      };
       window.fetch = async (input, options) => {
         const url = new URL(typeof input === "string" ? input : input.url, base), at = url.pathname.indexOf("/api/");
         if (at < 0) return real(input, options);
@@ -25,6 +33,8 @@
         const reply = (body) => new Response(JSON.stringify(body), { headers: { "Content-Type": "application/json" } });
         if (path === "/api/cast") return real("cast.json");
         if (path === "/api/wildcards") return real("wildcards.json");
+        window.sceneReady = true;
+        await chosen;
         const since = Number(url.searchParams.get("since") ?? 0);
         if (since >= scene.view.frameCount) window.sceneOver = true;
         return reply({ ...scene.view, frames: scene.view.frames.filter((frame) => frame.seq >= since) });
@@ -37,6 +47,8 @@
     };
     const setup = `<base href="${base}"><script type="importmap">{"imports":{"${base}build.js":"data:text/javascript,export const BUILD='dev',CODE='dev'"}}<\/script>`;
     window.startScene = start;
+    // Opened by itself with ?scene=name, it plays that moment at once.
+    if (query.get("scene")) fetch(`${base}scenes.json`).then((r) => r.json()).then((data) => window.playScene(data.scenes[query.get("scene")]));
     document.open();
     start();
     document.write(page.replace("<head>", `<head>${setup}`));
