@@ -12,7 +12,7 @@ export const pointsOf = (count, bonus = "") => `${amount(count)} ${bonus}${Math.
 export const spaceName = (position, length = Infinity) => (position === 0 ? "Start" : position >= length ? "the finish" : `space ${position}`);
 export const listed = (names) => (names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0] ?? "");
 export const signedMove = (count) => `${count < 0 ? "−" : "+"}${Math.abs(count)}`;
-const many = (names, one, more) => (names.length > 1 ? more : one);
+export const many = (names, one, more) => (names.length > 1 ? more : one);
 
 /** "Pogo moves back two spaces." for one racer or several that did the same. */
 function movesText(moves) {

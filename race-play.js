@@ -10,7 +10,7 @@ import { cameo, flashPower, onStage } from "./stage.js";
 // It is handed the game's own state and the few things only app.js can do; it never works out a result itself.
 
 const has = (racer) => racer?.has ?? [];
-export function createPlay({ state, say, draw, addLog, cue, wait, seatOf, renderLineup, personalNote, closeTray, total, esc }) {
+export function createPlay({ state, say, tellLasting, draw, addLog, cue, wait, seatOf, renderLineup, personalNote, closeTray, total, esc }) {
   const board = () => document.querySelector("#app .board");
   const cardOf = (view, idx) => seatOf(view, idx)?.card;
   const nameOf = (view, idx) => seatOf(view, idx)?.name ?? "Someone";
@@ -209,7 +209,8 @@ export function createPlay({ state, say, draw, addLog, cue, wait, seatOf, render
     const main = roll?.kind === "roll" ? roll : null;
     const roller = spec.aim === "roller" ? main?.racer ?? state.turn : source === "ScoochStep" ? null : state.turn;
     const mod = spec.aim === "roller" && main ? (main.mods ?? []).filter((entry) => entry.by === actor).reduce((sum, entry) => sum + entry.delta, 0) : 0;
-    const gained = has(find(after, actor)).find((card) => !has(find(before, actor)).includes(card));
+    const gained = has(find(after, actor)).find((card) => !has(find(before, actor)).includes(card))
+      ?? (source === "MushGlobsterMash" ? has(find(after, actor)).at(-1) : undefined);   // the card can be there a frame early
     const scored = changes(before, after);
     const steed = [before, after].map((racers) => racers.find((racer) => racer.steed)?.idx);
     const pair = source && warped.length === 2 && warped[0].from === warped[1].to && warped[1].from === warped[0].to ? warped : null;
@@ -264,6 +265,7 @@ export function createPlay({ state, say, draw, addLog, cue, wait, seatOf, render
     state.lastPower.told = both;
     if (named) { addLog(both); personalNote(view, named); cue(view, "power"); }
     say(`<p class="status power">${esc(both)}</p>`);
+    tellLasting(view, after);
     // In the center
     const pay = family === "pay" && affected.length;
     const gains = c.scored.find(({ idx }) => idx === actor)?.by ?? 0;
@@ -386,11 +388,13 @@ export function createPlay({ state, say, draw, addLog, cue, wait, seatOf, render
     for (const racer of after) {
       const card = cardOf(view, racer.idx), source = known[card];
       const gained = source && has(racer).find((each) => !has(find(before, racer.idx)).includes(each));
-      if (!gained || racer.out || racer.place || racer.idx === except) continue;
+      // A power that was only switched off for a while is not copied again.
+      if (!gained || find(before, racer.idx)?.muted || racer.out || racer.place || racer.idx === except) continue;
       const name = nameOf(view, racer.idx), power = state.cast[card].power;
       const sentence = tell(source, { actor: name, gained: state.cast[gained], moves: [], warps: [], trips: [], outs: [], points: [] });
       addLog(sentence);
       say(`<p class="status power">${esc(`${seatOf(view, racer.idx).long} uses ${power}. ${sentence}`)}</p>`);
+      tellLasting(view, after);
       const shown = act({ upper: `${name} uses`, headline: power, detail: sentence, first: card });
       duet({ first: card, second: gained, kind: "copy" });
       pulse(racer.idx, "pulse");
