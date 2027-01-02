@@ -10,7 +10,7 @@ export const EFFECTS = {
   roll: [1, 2, 3], power: [1, 2, 3], trip: [1, 3], surprise: [1, 2, 3], finish: [1, 2, 3], winner: [2, 3], star: [1, 2], rainbow: [1, 2, 3],
 };
 
-/** Each file holds half a second of the loop's end, the loop, and half a second of its start. Times in seconds. */
+/** Each file holds half a second of the loop's end, the loop, and half a second of its start. In seconds. */
 export const SONGS = {
   "menu-1": { title: "Velvet Parking", loopStart: 0.5, loopEnd: 55.88404166666667 },
   "menu-2": { title: "Lemon Lounge", loopStart: 0.5, loopEnd: 54.83958333333333 },
