@@ -65,7 +65,7 @@ async function race(browser) {
     for (const frame of view?.frames ?? []) if (view.race.number === 1) frames.set(frame.seq, frame);
   });
   await page.waitForFunction(() => performance.getEntriesByType("resource").filter((each) => each.name.includes("/effects/")).length === 47);
-  await page.waitForTimeout(500);   // unpacked
+  await page.waitForTimeout(1500);   // unpacked, and the browser's sound is running
   await page.locator('[data-action="start"]').click();
   await page.locator("button.card.pick").first().click();
   const end = Date.now() + 240000;
@@ -177,9 +177,14 @@ async function music(browser) {
     };
   });
   await hears(old, "tune");
-  await old.waitForTimeout(500);
-  await old.locator('[data-action="help"]').click();
-  const both = await heard(old);
+  // A browser can take a moment to start its sound after the first click, and effects that would come late are left out.
+  let both = [];
+  for (let tries = 0; tries < 20 && !count(both, "tap"); tries += 1) {
+    await old.locator('[data-action="help"]').click();
+    await old.locator('[data-action="layer-back"]').first().click();
+    await old.waitForTimeout(250);
+    both = await heard(old);
+  }
   assert.ok(count(both, "tap") > 0, "effects play without the songs");
   assert.equal(old.asked.filter((file) => file.startsWith("music/")).length, 1);
   await old.close();
