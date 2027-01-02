@@ -1,7 +1,7 @@
 import { enablePortraits, portrait } from "./portraits.js";
 import { GAME_NAME, MIX_NAME, SECOND_SET_NAME, TAGLINE } from "./config.js";
-import { BEAST, boardSvg, chomp, clearMishaps, drawPieces, drawTiles, flipFace, getUp, grind, hopSteed, knockOut, markSpace, PLAYER_COLORS, setBoardShape, shout, squash, tumble } from "./board.js";
-import { setMusic, setMusicVolume, setSound, setSoundVolume, sounds, unlockAudio } from "./audio.js";
+import { BEAST, boardSvg, chomp, clearMishaps, drawPieces, drawTiles, flipFace, getUp, grind, hopSteed, knockOut, markSpace, PLAYER_COLORS, setBoardShape, shout, squash, stepMs, tumble } from "./board.js";
+import { hush, musicScene, play, setMusic, setMusicVolume, setSound, setSoundVolume, unlockAudio } from "./audio.js";
 import { dieHtml, diceFaces, repaintDice, setDie, setDiceFaces, throwDice } from "./dice.js";
 import { api } from "./backend.js";
 import { sillyName } from "./names.js";
@@ -64,7 +64,6 @@ const state = {
   thrown: null,
   acting: false,
   inspected: null,
-  chain: 0,
   error: "",
   // A code from an invite link (…?join=CODE): the join screen opens with it filled in.
   joinCode: cleanCode(new URLSearchParams(location.search).get("join")),
@@ -89,6 +88,10 @@ async function wait(ms) {
   await sleep(ms * pace());
   while (state.paused) await sleep(120);
 }
+/** A sound that belongs to a match: silent once that match has been left, whatever was still on its way. */
+const cue = (view, id) => { if (state.view?.id === view.id) play(id); };
+/** Where the music is, on every screen that is part of a match. */
+const matchMusic = (place, view) => musicScene({ place, match: view.id, race: view.race.number, races: view.race.of });
 const esc = (text) => String(text).replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch]));
 
 
@@ -174,7 +177,7 @@ function drawLayer() {
     wireManual(layer, state.cast);
   } else if (kind === "trophies") {
     layer.innerHTML = trophiesHtml(state.cast, back);
-    wireTrophies(layer, (id) => { sounds.click(); openLayer(`record:${id}`); });
+    wireTrophies(layer, (id) => { play("tap"); openLayer(`record:${id}`); });
   } else if (kind.startsWith("record:")) {
     const id = kind.slice(7);
     layer.innerHTML = racerRecordHtml(id, state.cast, cardHtml(id), back);
@@ -237,14 +240,14 @@ function inspectSpace(position, from = null) {
   const here = state.shown.filter((racer) => racer.pos === position && !racer.out);
   if (!here.length) return;
   state.inspected = from ?? here[0].idx;
-  sounds.click();
+  play("tap");
   openLayer(here.length === 1 ? `card:${here[0].idx}` : `space:${position}`);
 }
 
 function inspectRacer(idx) {
   if (!state.view || !state.screen.startsWith("race-") || layerStack.length) return;
   state.inspected = idx;
-  sounds.click();
+  play("tap");
   openLayer(`card:${idx}`);
 }
 
@@ -299,7 +302,7 @@ function onVolume(event) {
   store.set(`rollandtroll-${kind}-volume`, String(volume[kind]));
   for (const input of document.querySelectorAll(`[data-volume="${kind}"]`)) { input.value = volume[kind]; input.parentElement.style.setProperty("--v", volume[kind] / 100); input.parentElement.nextElementSibling.textContent = volume[kind]; }
   // Letting go of the effects slider plays a sample so the level can be judged.
-  if (event.type === "change" && kind === "sound") sounds.point();
+  if (event.type === "change" && kind === "sound") play("point");
 }
 document.addEventListener("input", onVolume);
 document.addEventListener("change", onVolume);
@@ -451,6 +454,7 @@ const pickSet = (value) => (SET_CHOICES.includes(value) ? value : "base");
 function setCount(set) { return Object.values(state.cast).filter((racer) => set === "both" || racer.set === set).length; }
 
 function renderMenu() {
+  musicScene({ place: "menu" });
   // Someone who came in by an invite link and now looks at the menu may play alone or host: get the engine ready.
   if (state.engineLater) { state.engineLater = false; startOffline(calm); api("/api/cast").catch(() => {}); }
   state.screen = "menu";
@@ -573,6 +577,7 @@ function renderDraft(view) {
   const draft = view.draft;
   const key = `draft-${draft.line}-${draft.pool.length}-${draft.picker}`;
   if (state.screen === key) return;
+  matchMusic("menu", view);
   state.screen = key;
   const mine = draft.picker === view.you;
   const picker = view.players.find((player) => player.id === draft.picker);
@@ -608,6 +613,7 @@ function renderSelect(view) {
   const late = view.friends && waitedLong(`select-${view.race.number}-${waiting.join()}`) && waiting.some((seat) => seat !== view.you);
   const key = `select-${view.race.number}-${picked ?? ""}-${waiting.join()}-${late}`;
   if (state.screen === key) return;
+  matchMusic("menu", view);
   state.screen = key;
   state.played = 0;
   state.shown = [];
@@ -664,7 +670,7 @@ async function showWildcard(frame) {
   fit();
   uprightPhone.addEventListener("change", fit);
   document.fonts.ready.then(fit);
-  sounds.power(4);
+  play("surprise");
   await wait(4200);
   show.remove();
   uprightPhone.removeEventListener("change", fit);
@@ -685,6 +691,7 @@ uprightPhone.addEventListener("change", () => {
 });
 
 function renderRace(view) {
+  matchMusic("race", view);
   state.screen = `race-${view.race.number}`;
   setBoardShape(uprightPhone.matches ? "tall" : "wide");
   app.innerHTML = `${topbar(view)}<main class="race" style="background-image:url('assets/boards/${BACKDROPS[view.race.track] ?? "standard"}.webp')">
@@ -867,11 +874,11 @@ function drawFinal(view, instant) {
     const delay = start + pace * n;
     row.animate([{ opacity: 0, transform: "translateY(8px)" }, { opacity: 1, transform: "none" }], { duration: 165, delay, easing: "ease-out", fill: "backwards" });
     row.querySelector(".total").animate([{ opacity: 0, transform: "scale(.55)" }, { opacity: 1, transform: "scale(1.15)", offset: 0.68 }, { opacity: 1, transform: "none" }], { duration: 180, delay: delay + 380, fill: "backwards", easing: "ease-out" });
-    timers.push(setTimeout(sounds.point, delay + 380));
+    timers.push(setTimeout(cue, delay + 380, view, "point"));
   });
   const popDelay = start + pace * (rows.length - 1);
   cup.animate([{ transform: "scale(0) rotate(-16deg)" }, { transform: "scale(1.1) rotate(4deg)", offset: 0.65 }, { transform: "scale(1) rotate(0)" }], { duration: 430, delay: popDelay, fill: "backwards", easing: "ease-out" });
-  timers.push(setTimeout(sounds.finish, popDelay));
+  timers.push(setTimeout(cue, popDelay, view, "winner"));
   const beat = popDelay + 430 + 350;
   const swing = sway(beat);
   const letters = Array.from(name.querySelectorAll("i"));
@@ -904,11 +911,14 @@ function renderFinal(view) {
   const fresh = state.screen !== "final";
   if (fresh) state.declared = false;
   state.screen = "final";
+  matchMusic("party", view);
+  if (fresh && reducedMotion.matches) play("winner");
   if (!fresh || reducedMotion.matches) return drawFinal(view, true);
   const cover = document.createElement("div");
   cover.className = "rainbow-wipe";
   cover.setAttribute("aria-hidden", "true");
   document.body.append(cover);
+  play("rainbow");
   const radius = Math.ceil(Math.hypot(innerWidth / 2, innerHeight * 1.18)) + 4;
   const colors = ["var(--pink)", "var(--orange)", "var(--yellow)", "var(--green)", "var(--blue)", "#a45cff"];
   let first;
@@ -920,7 +930,7 @@ function renderFinal(view) {
     if (n === 0) first = animation;
   });
   // A skip during the wipe drops the cover and shows the finished standings.
-  skipReveal = () => { cover.remove(); if (state.screen === "final") drawFinal(view, true); };
+  skipReveal = () => { hush("rainbow"); cover.remove(); if (state.screen === "final") drawFinal(view, true); };
   first.onfinish = () => {
     if (!cover.isConnected) return;
     if (state.screen !== "final") return cover.remove();
@@ -986,7 +996,13 @@ function say(html) {
 // --- dice ----------------------------------------------------------------------------------------
 // An ordinary roll uses the one die in the infield. A power that rolls several dice opens a tray in the
 // panel under the track: every die shows who rolled it, and the tray closes when the move starts.
-const rolling = () => ({ pace: pace(), paused: () => state.paused });
+// The sound goes with the throw: one however many dice, cut off when they stop, which has its own.
+const rolling = (view) => {
+  let tumbling = null;
+  return { pace: pace(), paused: () => state.paused,
+    started: () => { if (state.view?.id === view.id) tumbling = play("roll"); },
+    stopped: () => { tumbling?.stop(); cue(view, "dice-stop"); } };
+};
 const infieldDie = () => document.querySelector("#die canvas");
 function racerName(view, idx) {
   const seat = view.lineup.find((entry) => entry.idx === idx);
@@ -1034,17 +1050,24 @@ function yourCall(view, pending) {
   if (state.call?.key !== key) {
     state.call = { key, at: Date.now(), nudged: false };
     document.title = `Your call · ${GAME_NAME}`;
-    sounds.card();
+    play("your-turn");
     try { navigator.vibrate?.(180); } catch { /* not on this device */ }
   } else if (document.getElementById("notice-layer")) {
     state.call.at = Date.now();   // nobody is waiting for you while the game is paused
   } else if (!state.call.nudged && Date.now() - state.call.at > NUDGE_MS) {
     state.call.nudged = true;
-    sounds.card();
+    play("hurry");
     try { navigator.vibrate?.([120, 80, 120]); } catch { /* not on this device */ }
     toast("Everyone is waiting for you.");
     document.getElementById("prompt")?.classList.add("nudge");
   }
+}
+/** Alone, the same question makes its sound once, and nobody is waiting, so there is no reminder. */
+function askedAlone(view, pending) {
+  const key = `${view.id}-${view.race.number}-${pending.type}-${pending.power ?? ""}-${pending.racer}-${view.frameCount}`;
+  if (state.asked === key) return;
+  state.asked = key;
+  play("your-turn");
 }
 function callOver() {
   if (!state.call) return;
@@ -1124,6 +1147,7 @@ async function playDice(view, frame) {
   // by a power and is rolled again, so it never counts.
   const all = frame.dice;
   if (frame.discard) {
+    cue(view, "crossed-out");
     // A roll thrown away for a new one: nothing is thrown now, the dice on show are crossed out.
     if (state.tray && state.tray.kind !== "run" && state.tray.roller === all[0].racer) {
       state.tray.dice.forEach((die, index) => { die.void = true; state.tray.marks[index] = "void"; state.tray.tags[index] = "Rolled again"; });
@@ -1148,8 +1172,8 @@ async function playDice(view, frame) {
     const canvases = [...document.querySelectorAll("#prompt .tray canvas")];
     if (canvases.length > 1) {
       setDie(canvases[0], null);
-      sounds.roll(); stageRoll();
-      await throwDice(canvases.slice(1), [all[1].value], rolling());
+      stageRoll();
+      await throwDice(canvases.slice(1), [all[1].value], rolling(view));
       setDie(canvases[0], all[0].value);
     }
     state.tray.marks = frame.guess.caught ? { 0: "quiet", 1: "win" } : { 0: "win", 1: "quiet" };
@@ -1174,11 +1198,12 @@ async function playDice(view, frame) {
     closeTray();
     state.thrown = { racer: die.racer };
     say(`<p class="status">${esc(name)} rolls…</p>`);
-    sounds.roll(); stageRoll();
-    await throwDice([infieldDie()], [die.value], rolling());
+    stageRoll();
+    await throwDice([infieldDie()], [die.value], rolling(view));
     if (out) {
       // Thrown out: cross the die, say who did it, and let the new roll follow.
       document.getElementById("die")?.classList.add("void");
+      cue(view, "crossed-out");
       say(`<p class="status">${esc(frame.text)}</p>`);
       addLog(frame.text);
       await wait(900);
@@ -1202,6 +1227,7 @@ async function playDice(view, frame) {
     openTray("showdown", all);
     const [one, two] = [stageSeat(view, dice[0].racer), stageSeat(view, dice[1].racer)];
     if (one && two) duel(one, two);
+    cue(view, "showdown");
     opening = `${name} calls a showdown with ${other}!`;
     const winner = racerName(view, frame.showdown.winner);
     result = values[0] === values[1] ? `Tie! Ties go to ${winner}, who wins the showdown.` : `${winner} wins the showdown.`;
@@ -1227,18 +1253,19 @@ async function playDice(view, frame) {
   const prompt = document.getElementById("prompt");
   if (prompt) prompt.innerHTML = `<p class="status">${esc(opening)}</p>${trayHtml(view)}`;
   const canvases = [...document.querySelectorAll("#prompt .tray canvas")];
-  sounds.roll(); stageRoll();
+  stageRoll();
   if (state.tray.kind === "run") {
     canvases.slice(0, -1).forEach((canvas, index) => setDie(canvas, frame.run[index]));
-    await throwDice(canvases.slice(-1), values, rolling());
+    await throwDice(canvases.slice(-1), values, rolling(view));
   } else {
     canvases.slice(0, fresh).forEach((canvas, index) => setDie(canvas, all[index].value));
-    await throwDice(canvases.slice(fresh), all.slice(fresh).map((die) => die.value), rolling());
+    await throwDice(canvases.slice(fresh), all.slice(fresh).map((die) => die.value), rolling(view));
   }
   if (out) {
     // The throw is not over: cross the die out and wait for the one that replaces it.
     state.tray.marks[all.length - 1] = "void";
     state.tray.tags[all.length - 1] = "Rolled again";
+    cue(view, "crossed-out");
     say(`<p class="status">${esc(frame.text)}</p>${trayHtml(view)}`);
     addLog(frame.text);
     await wait(900);
@@ -1262,31 +1289,33 @@ async function playBeast(view, frame) {
   state.beastAt = frame.from;
   draw(view, state.shown, state.turn);
   say(`<p class="status beast">The Beast rolls…</p>`);
-  sounds.roll(); stageRoll();
-  await throwDice([infieldDie()], [frame.die], rolling());
+  stageRoll();
+  await throwDice([infieldDie()], [frame.die], rolling(view));
   say(`<p class="status beast">${esc(frame.text)}</p>`);
   addLog(frame.text);
   state.roll = { racer: BEAST, left: frame.die, text: String(frame.die) };
   draw(view, state.shown, state.turn);
   if (svg) markSpace(svg, frame.to);
   await wait(220);
+  svg?.style.setProperty("--beast-step", `${stepMs(BEAST, state.fast)}ms`);
   for (let pos = frame.from + 1; pos <= frame.to; pos += 1) {
     state.roll.left = Math.max(0, state.roll.left - 1); state.roll.text = String(state.roll.left);
     state.beastAt = pos;
-    if (pos === frame.to) { state.roll = null; sounds.land(); } else sounds.step();
+    if (pos === frame.to) state.roll = null;
+    cue(view, "beast-step");
     draw(view, state.shown, state.turn);
-    await wait(150);
+    await step(BEAST);
     // It stops on anyone in its way and grinds them flat: the same moment however many are under it.
     const under = state.shown.filter((racer) => racer.pos === pos && frame.caught?.includes(racer.idx) && !state.chomped.has(racer.idx));
     if (under.length && svg) {
       const speed = pace();
       const names = under.map((racer) => racerName(view, racer.idx));
       say(`<p class="status out">The Beast flattens ${esc(names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0])}!</p>`);
-      sounds.chomp();
+      cue(view, "beast-chomp");
       shout(svg, BEAST, "CHOMP!", speed);
       for (const racer of under) { state.chomped.add(racer.idx); squash(svg, racer.idx, speed); }
       await grind(svg, speed);
-      sounds.out();
+      cue(view, "knocked-out");
       await Promise.all(under.map((racer) => knockOut(svg, racer.idx, true, speed)));
     }
   }
@@ -1305,7 +1334,7 @@ async function playBeast(view, frame) {
 }
 
 /** The silly moments: a trip, a knock-out, a racer turning into a beast. They play before the board settles. */
-async function playMishap(view, frame, before) {
+async function playMishap(view, frame, before, arrived = false) {
   const svg = app.querySelector(".board");
   if (!svg || !before.length) return;
   const speed = pace();
@@ -1315,7 +1344,7 @@ async function playMishap(view, frame, before) {
     const was = before.find((entry) => entry.idx === racer.idx);
     if (!was || was.beast === racer.beast || racer.pos == null) continue;
     // The token flips over and comes up wearing its new face.
-    if (racer.beast) { sounds.chomp(); shout(svg, racer.idx, "RAWR!", speed); }
+    if (racer.beast) { cue(view, "beast-growl"); shout(svg, racer.idx, "RAWR!", speed); }
     await flipFace(svg, racer.idx, speed, () => draw(view, before.map((entry) => (entry.idx === racer.idx ? { ...entry, beast: racer.beast } : entry)), state.turn));
   }
   // The steed goes to whoever stopped on its rider: everyone settles, then the badge leaps across.
@@ -1324,8 +1353,8 @@ async function playMishap(view, frame, before) {
   if (rider && taker && rider.idx !== taker.idx && frame.racers.find((racer) => racer.idx === rider.idx)?.pos != null) {
     // Trips in the same frame wait their turn, so nobody falls over before the badge has landed.
     draw(view, frame.racers.map((racer) => ({ ...racer, steed: false, tripped: before.find((entry) => entry.idx === racer.idx)?.tripped ?? racer.tripped })), state.turn);
-    if (frame.kind === "move") await wait(150);
-    sounds.oink();
+    if (frame.kind === "move" && !arrived) await wait(150);
+    cue(view, "pig");
     await hopSteed(svg, rider.idx, taker.idx, speed);
     draw(view, frame.racers.map((racer) => ({ ...racer, tripped: before.find((entry) => entry.idx === racer.idx)?.tripped ?? racer.tripped })), state.turn);
   }
@@ -1334,8 +1363,8 @@ async function playMishap(view, frame, before) {
   if (fallen.length) {
     const upright = frame.racers.map((racer) => (fallen.includes(racer) ? { ...racer, tripped: false } : racer));
     draw(view, upright, state.turn);
-    if (frame.kind === "move") await wait(150);
-    sounds.trip();
+    if (frame.kind === "move" && !arrived) await wait(150);
+    cue(view, "trip");
     const falls = fallen.map((racer) => { shout(svg, racer.idx, "OOPS!", speed); return tumble(svg, racer.idx, speed); });
     // Each lands on its side: the turn onto it happens in mid-air.
     await sleep(reducedMotion.matches ? 0 : 280 * speed);
@@ -1348,15 +1377,18 @@ async function playMishap(view, frame, before) {
     say(`<p class="status out">${esc(frame.text)}</p>`);
     const biter = frame.by === "beast" ? BEAST : frame.by === "racer" ? frame.biter : null;
     if (biter != null) {
-      sounds.chomp();
+      cue(view, "beast-chomp");
       chomp(svg, biter, speed);
       shout(svg, frame.racer, "CHOMP!", speed);
       await sleep(reducedMotion.matches ? 0 : 170 * speed);
     } else shout(svg, frame.racer, "POOF!", speed);
-    sounds.out();
+    cue(view, "knocked-out");
     await knockOut(svg, frame.racer, biter != null, speed);
   }
 }
+
+/** One space further: as long as the piece takes to get there (see stepMs in board.js). */
+const step = (who) => wait(stepMs(who, state.fast) / pace());
 
 async function playFrame(view, frame) {
   const before = state.shown;
@@ -1386,7 +1418,7 @@ async function playFrame(view, frame) {
     return;
   }
   if (frame.kind === "turn") {
-    state.turn = frame.racer; state.roll = null; state.chain = 0; state.lastPower = null; state.thrown = null;
+    state.turn = frame.racer; state.roll = null; state.lastPower = null; state.thrown = null;
     // A new turn starts with a clean die, so a question never sits beside the previous racer's number.
     closeTray();
     setDie(infieldDie(), null);
@@ -1399,6 +1431,9 @@ async function playFrame(view, frame) {
     const key = `${frame.racer}:${frame.source}`;
     if (state.lastPower?.key === key) {
       state.lastPower.count += 1;
+      // Still a power going off, so it still sounds. These follow so closely that each takes over from the last.
+      hush("power");
+      cue(view, "power");
       if (onStage()?.kind === "racer" && onStage().idx === frame.racer) flashPower();
       state.shown = frame.racers;
       draw(view, frame.racers, state.turn);
@@ -1424,8 +1459,8 @@ async function playFrame(view, frame) {
       say(`<p class="status">${esc(frame.text)}</p>`);
       if (frame.die != null && state.thrown?.racer !== frame.racer) {
         // No throw was sent ahead of this roll, so tumble the die now.
-        sounds.roll(); stageRoll();
-        await throwDice([infieldDie()], [frame.die], rolling());
+        stageRoll();
+        await throwDice([infieldDie()], [frame.die], rolling(view));
       }
     }
     state.thrown = null;
@@ -1433,49 +1468,63 @@ async function playFrame(view, frame) {
     const bonus = frame.die == null ? 0 : frame.move - frame.die;
     state.roll = { racer: frame.racer, left: frame.move, text: bonus ? `${frame.die}${bonus > 0 ? "+" : "−"}${Math.abs(bonus)}` : String(frame.move) };
   }
+  const was = (racer) => before.find((entry) => entry.idx === racer.idx);
+  // Carried without walking: through a portal, by a power, or two racers changing places (one sound for both).
+  if (frame.kind === "warp" && frame.racers.some((racer) => racer.pos != null && was(racer)?.pos != null && racer.pos !== was(racer).pos)) cue(view, "portal");
+  // A point taken on the track. The prizes at the finish and points that change hands in a trade are not pickups.
+  const pickedUp = frame.kind !== "trade" && frame.racers.some((racer) => !racer.place && was(racer) && racer.points > was(racer).points);
+  let arrived = false;
   if (frame.kind === "move" && before.length) {
     const mover = frame.racers.find((racer) => racer.idx === frame.racer);
-    const was = before.find((racer) => racer.idx === frame.racer);
-    if (mover && was && mover.pos != null && was.pos != null && mover.pos !== was.pos) {
+    const from = before.find((racer) => racer.idx === frame.racer);
+    if (mover && from && mover.pos != null && from.pos != null && mover.pos !== from.pos) {
       // Show where the piece will land, then hop it there space by space.
       closeTray();
       if (svg) markSpace(svg, mover.pos);
       await wait(220);
-      const step = mover.pos > was.pos ? 1 : -1;
+      const way = mover.pos > from.pos ? 1 : -1;
+      if (way < 0) cue(view, "pushed-back");
       const counting = state.roll?.racer === frame.racer;
-      for (let pos = was.pos + step; ; pos += step) {
+      for (let pos = from.pos + way; ; pos += way) {
         if (counting) { state.roll.left = Math.max(0, state.roll.left - 1); state.roll.text = String(state.roll.left); }
-        if (pos === mover.pos) break;
+        if (counting && pos === mover.pos) state.roll = null;
         draw(view, before.map((racer) => (racer.idx === frame.racer ? { ...racer, pos } : racer)), frame.racer);
-        sounds.step();
-        await wait(150);
+        cue(view, "hop");
+        await step();
+        if (pos === mover.pos) break;
       }
-      sounds.land();
-      if (counting) state.roll = null;
+      cue(view, "land");
+      arrived = true;
       if (svg) markSpace(svg, null);
     }
   }
-  await playMishap(view, frame, before);
+  if (pickedUp) cue(view, "star");
+  await playMishap(view, frame, before, arrived);
   state.shown = frame.racers;
   draw(view, frame.racers, state.turn);
-  if (svg) for (const racer of frame.racers) if (!racer.tripped && racer.pos != null && before.find((entry) => entry.idx === racer.idx)?.tripped) getUp(svg, racer.idx, pace());
-  if (frame.kind === "move" || frame.kind === "state") { renderLineup(view); await wait(260); return; }
+  const risen = frame.racers.filter((racer) => !racer.tripped && racer.pos != null && was(racer)?.tripped);
+  if (risen.length) cue(view, "get-up");
+  if (svg) for (const racer of risen) getUp(svg, racer.idx, pace());
+  if (frame.kind === "move" || frame.kind === "state") { renderLineup(view); await wait(arrived ? 110 : 260); return; }
   addLog(frame.text);
   personalNote(view, frame);
   if (frame.kind === "race_over") { state.roll = null; return; }
   if (frame.kind !== "roll") say(`<p class="status ${frame.kind}">${esc(frame.text)}</p>`);
   renderLineup(view);
   if (frame.kind === "power") {
-    // Powers resolve one at a time; the card of the racer using one pulses, and the note climbs as they chain.
-    sounds.power(state.chain++);
+    // Powers resolve one at a time; the card of the racer using one pulses.
+    cue(view, "power");
     // On stage: the star's own power jumps; anyone else's pops in at the corner with its name.
     const user = stageSeat(view, frame.racer);
     if (onStage()?.kind === "racer" && onStage().idx === frame.racer) flashPower();
     else if (user) cameo(user, 2200 * pace());
     document.querySelector(`.seat[data-idx="${frame.racer}"]`)?.classList.add("pulse");
-  } else if (frame.kind === "countdown") {
+  } else if (frame.kind === "start") cue(view, "race-start");
+  else if (frame.kind === "recast") cue(view, "costume");
+  else if (frame.kind === "countdown") {
+    cue(view, "last-round");
     banner({ text: frame.left === 1 ? "Last round!" : `${frame.left} rounds left!`, kind: "countdown" }, 2400 * pace());
-  } else if (frame.kind === "finish") { sounds.finish();
+  } else if (frame.kind === "finish") { cue(view, "finish");
     const winner = stageSeat(view, frame.racer);
     if (winner) banner({ text: `${winner.name} finishes ${frame.place === 1 ? "1st" : "2nd"}!`, kind: "finish", card: winner.card, colour: winner.colour }, 1900 * pace()); document.querySelector(".board-wrap")?.classList.add("shake"); setTimeout(() => document.querySelector(".board-wrap")?.classList.remove("shake"), 500); }
   await wait(frame.kind === "power" || frame.kind === "finish" ? 850 : frame.kind === "trade" || frame.kind === "countdown" ? 1400 : frame.kind === "turn" ? 200 : 500);
@@ -1520,7 +1569,8 @@ function showPending(view) {
     const name = view.players[pending.player]?.name ?? "them";
     return say(`<p class="status waiting${line.aimed ? " aimed" : ""}" data-key="${key}">${esc(line.text)}</p>${late ? `<button class="chip-button" data-action="play-for" data-seat="${pending.player}">Play for ${esc(name)}</button>` : ""}`);
   }
-  if (view.friends && pending.type !== "continue") yourCall(view, pending); else callOver();
+  if (view.friends && pending.type !== "continue") yourCall(view, pending);
+  else { callOver(); if (pending.type !== "continue") askedAlone(view, pending); }
   if (pending.type === "roll") {
     // Roll is asked before the turn is announced: the racer takes the stage as the button appears.
     if (pending.racer != null && state.turn !== pending.racer) {
@@ -1628,44 +1678,45 @@ function showPodium(view) {
     <button class="big-button" data-action="continue" hidden${view.pending?.mine === false ? " disabled" : ""}>${view.pending?.mine === false ? `Waiting for ${esc(view.players[view.pending.player]?.name ?? "the host")}…` : view.race.number < view.race.of ? lettered("Next race") : lettered("Final scores")}</button></div>`;
   document.querySelector("main.race").appendChild(overlay);
   say("");
-  presentRace(overlay);
+  presentRace(overlay, view);
 }
 
 /** The per-race sequence: title, podium, 2nd then 1st popping up, the graveyard, everyone else, the button. */
-function presentRace(overlay) {
+function presentRace(overlay, view) {
   const card = overlay.querySelector(".podium-card"), list = card.querySelector(".podium-steps"), button = card.querySelector("button");
   if (reducedMotion.matches) { button.hidden = false; return; }
   const animations = [], timers = [];
-  const play = (element, frames, delay, duration) => {
+  const move = (element, frames, delay, duration) => {
     if (!element) return null;
     const animation = element.animate(frames, { duration, delay, fill: "backwards", easing: "ease-out" });
     animations.push(animation);
     return animation;
   };
   const score = (row, time, sound) => {
-    play(row, [{ opacity: 0, transform: "translateX(20px)" }, { opacity: 1, transform: "none" }], time, 310);
-    if (sound && row?.querySelector(".podium-points em:not(.none)")) timers.push(setTimeout(sounds.point, time));
+    move(row, [{ opacity: 0, transform: "translateX(20px)" }, { opacity: 1, transform: "none" }], time, 310);
+    if (sound && row?.querySelector(".podium-points em:not(.none)")) timers.push(setTimeout(cue, time, view, "point"));
   };
-  play(card.querySelector(".stage"), [{ opacity: 0, transform: "translateY(42px)" }, { opacity: 1, transform: "translateY(-4px)", offset: 0.8 }, { opacity: 1, transform: "none" }], 460, 430);
+  move(card.querySelector(".stage"), [{ opacity: 0, transform: "translateY(42px)" }, { opacity: 1, transform: "translateY(-4px)", offset: 0.8 }, { opacity: 1, transform: "none" }], 460, 430);
   let time = 1020;
   for (const [side, place] of [["second", 2], ["first", 1]]) {
     const actor = card.querySelector(`.stage .${side} svg`);
     if (!actor) continue; // an empty step adds no pause
-    play(actor, [{ translate: "0 115%" }, { translate: "0 -9%", offset: 0.63 }, { translate: "0 2%", offset: 0.84 }, { translate: "0 0" }], time, 500);
-    play(card.querySelector(`.stage .${side} b`), [{ opacity: 0 }, { opacity: 1 }], time + 200, 200);
+    move(actor, [{ translate: "0 115%" }, { translate: "0 -9%", offset: 0.63 }, { translate: "0 2%", offset: 0.84 }, { translate: "0 0" }], time, 500);
+    timers.push(setTimeout(cue, time, view, "podium"));
+    move(card.querySelector(`.stage .${side} b`), [{ opacity: 0 }, { opacity: 1 }], time + 200, 200);
     score(list.querySelector(`.place-${place}`), time + 85, true);
     time += 640;
   }
   const grave = card.querySelector(".grave");
   if (grave) {
-    play(grave, [{ clipPath: "inset(0 0 100% 0)", translate: "0 100%" }, { clipPath: "inset(0)", translate: "0 -3%", offset: 0.82 }, { clipPath: "inset(0)", translate: "0 0" }], time, 470);
+    move(grave, [{ clipPath: "inset(0 0 100% 0)", translate: "0 100%" }, { clipPath: "inset(0)", translate: "0 -3%", offset: 0.82 }, { clipPath: "inset(0)", translate: "0 0" }], time, 470);
     for (const row of list.querySelectorAll(".eliminated")) score(row, time + 70, false);
-    timers.push(setTimeout(sounds.trip, time));
+    timers.push(setTimeout(cue, time, view, "grave"));
     time += 560;
   }
   for (const row of list.querySelectorAll(".unplaced:not(.eliminated)")) { score(row, time, false); time += 120; }
-  play(card.querySelector(".artwork p"), [{ opacity: 0 }, { opacity: 1 }], time - 220, 240);
-  const last = play(list, [{ opacity: 1 }, { opacity: 1 }], time + 200, 1);
+  move(card.querySelector(".artwork p"), [{ opacity: 0 }, { opacity: 1 }], time - 220, 240);
+  const last = move(list, [{ opacity: 1 }, { opacity: 1 }], time + 200, 1);
   const skip = () => { timers.forEach(clearTimeout); for (const animation of animations) animation.finish(); };
   last.onfinish = () => {
     if (!card.isConnected) return;
@@ -1805,7 +1856,7 @@ function idleLimit() {
 function idleWatch() {
   if (!room.role || !state.call || state.idleOut || !idleLimit() || room.pause || room.link === "lost") { if (state.still && !state.idleOut) { state.still = null; renderNotice(); } return; }
   const now = Date.now();
-  if (!state.still && now - state.call.at > idleLimit()) { state.still = { until: now + STILL_MS }; sounds.card(); renderNotice(); }
+  if (!state.still && now - state.call.at > idleLimit()) { state.still = { until: now + STILL_MS }; renderNotice(); }
   else if (state.still && now > state.still.until) { state.still = null; state.idleOut = true; setIdle(true); renderNotice(); }
 }
 setInterval(idleWatch, 1000);
@@ -1836,6 +1887,7 @@ function toast(text) {
 
 /** Stop showing a match without touching the room. */
 function dropMatch() {
+  hush();
   skipReveal = null;
   document.querySelector(".rainbow-wipe")?.remove();
   closeLayer(true);
@@ -1905,6 +1957,7 @@ async function drawQr() {
 const addressHtml = (address) => `<b class="address">${address.match(/[^/]+\/?/g).map((part) => `<span>${esc(part)}</span>`).join("<wbr>")}</b>`;
 
 function renderLobby() {
+  musicScene({ place: "menu" });
   state.screen = "lobby";
   const hosting = room.role === "host";
   const people = room.players;
@@ -1926,7 +1979,7 @@ function renderLobby() {
   // Someone new in the list pops in, with a sound if effects are on.
   const seen = state.lobbyNames;
   const arrivedNow = (player, seat) => Boolean(seen) && seat !== room.you && seat >= seen.length;
-  if (people.some(arrivedNow)) sounds.card();
+  if (people.some(arrivedNow)) play("joined");
   state.lobbyNames = people.map((player) => player.name);
   // Your own name is a button: it turns into a box to type in, with the dice beside it. What is typed
   // survives a redraw (someone joining, a setting changing), and so does the place of the cursor.
@@ -2256,7 +2309,7 @@ function renderNotice() {
     layer.id = "notice-layer";
     layer.innerHTML = `<section class="notice" role="alertdialog" aria-modal="true" aria-labelledby="notice-title"></section>`;
     document.body.append(layer);
-    sounds.card();
+    play("notice");
   }
   app.inert = true;
   if (layer.dataset.key !== made.key) {
@@ -2272,6 +2325,7 @@ function renderNotice() {
 }
 
 function renderJoin() {
+  musicScene({ place: "menu" });
   state.screen = "join";
   if (state.who) {
     app.innerHTML = `<main class="menu join">
@@ -2476,6 +2530,7 @@ async function hostLeaves() {
   state.busy = "";
   if (!passedOn && !room.moved) { drawLayer(); return toast("The game could not be moved right now. Try again in a moment."); }
   if (!passedOn) leaveRoom(true);   // a guest host with nobody to take over: the game waits on this device
+  hush();
   skipReveal = null;
   document.querySelector(".rainbow-wipe")?.remove();
   closeLayer(true);
@@ -2499,6 +2554,7 @@ function setAudio(music, sound) {
 }
 
 function quit() {
+  hush();
   skipReveal = null;
   document.querySelector(".rainbow-wipe")?.remove();
   closeLayer(true);
@@ -2552,7 +2608,7 @@ document.addEventListener("click", (event) => {
     note.hidden = !prizes || !note.hidden;
     app.querySelector(".prizes")?.setAttribute("aria-expanded", String(!note.hidden));
     if (!note.hidden) note.timer = setTimeout(() => { note.hidden = true; app.querySelector(".prizes")?.setAttribute("aria-expanded", "false"); }, 5000);
-    if (prizes) return sounds.click();
+    if (prizes) return play("tap");
   }
   // The racer on stage opens its card too.
   const starred = event.target.closest("[data-stage-card]");
@@ -2567,6 +2623,7 @@ document.addEventListener("click", (event) => {
   // Background clicks: anywhere off the buttons on the title screen, and the bare rainbow on the main menu.
   if (!target && (state.screen === "title" || (state.screen === "menu" && event.target.matches("main.menu")))) return climbRainbow();
   if (!target) return;
+  if (target.dataset.opponents || target.dataset.rounds || target.dataset.bots || target.dataset.draft || target.dataset.inspect) play("tap");
   if (target.dataset.opponents || target.dataset.rounds || target.dataset.bots) {
     const input = document.getElementById("name");
     if (input) state.name = input.value;
@@ -2581,7 +2638,7 @@ document.addEventListener("click", (event) => {
     const key = target.dataset.racers ? "racers" : "tracks";
     state[key] = pickSet(target.dataset[key]);
     store.set(`rollandtroll-${key}`, state[key]);
-    sounds.click();
+    play("tap");
     redrawSetup();
     return app.querySelector(`[data-${key}="${state[key]}"]`)?.focus();
   }
@@ -2590,7 +2647,7 @@ document.addEventListener("click", (event) => {
     if (input) state.name = input.value;
     state.shuffled = target.dataset.boards === "shuffled";
     store.set("rollandtroll-boards", target.dataset.boards);
-    sounds.click();
+    play("tap");
     redrawSetup();
     return app.querySelector(`[data-boards="${target.dataset.boards}"]`)?.focus();
   }
@@ -2606,14 +2663,14 @@ document.addEventListener("click", (event) => {
     // Changes how every die is drawn, here and now. Nothing is rolled again and no question is touched.
     setDiceFaces(diceFaces() === "pips" ? "numbers" : "pips");
     store.set("rollandtroll-dice", diceFaces());
-    sounds.click();
+    play("tap");
     target.textContent = `Dice faces: ${diceFaces()}`;
     target.setAttribute("aria-label", target.textContent);
     return;
   }
   if (target.dataset.action === "title") return shuffleTitle(); // silent: sound waits for Start
   if (target.dataset.action === "enter") unlockAudio();
-  if (target.classList.contains("draft-pick") || target.classList.contains("pick")) sounds.card(); else sounds.click();
+  play(target.matches(".draft-pick, .pick, .wild-pick") ? "card" : "tap");
   if (target.classList.contains("draft-pick")) return act("draft", target.dataset.card);
   if (target.dataset.decision) return act("decision", target.dataset.decision);
   if (target.classList.contains("pick")) return act("select", target.dataset.card);
@@ -2690,7 +2747,7 @@ document.addEventListener("click", (event) => {
   else if (action === "gallery") renderGallery();
   else if (action === "menu") { if (room.role === "host" && othersInRoom().length) openLayer("close"); else quit(); }
   else if (action === "quit") quit();
-  else if (action === "sound") setAudio(state.music, !state.sound);
+  else if (action === "sound") { setAudio(state.music, !state.sound); if (state.sound) play("tap"); }
   else if (action === "music") setAudio(!state.music, state.sound);
   else if (action === "mute") {
     // One press for quiet. The next press brings back what was on before, or both if nothing was.

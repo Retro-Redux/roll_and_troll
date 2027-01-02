@@ -80,7 +80,13 @@ let browser;
   await look("picking a racer");
   await page.locator("button.card.pick").first().click();
   for (let tries = 0; tries < 20; tries += 1) {
-    await page.waitForFunction(() => document.querySelector("#prompt button:not([disabled])"), null, { timeout: 60000 });
+    // Now and then the computer players finish a race before the person's first turn: then the next race is looked at.
+    await page.waitForFunction(() => document.querySelector('#prompt button:not([disabled]), .podium [data-action="continue"]:not([hidden])'), null, { timeout: 60000 });
+    if (await page.locator(".podium").count()) {
+      await page.locator('.podium [data-action="continue"]').click();
+      await page.locator("button.card.pick").first().click();
+      continue;
+    }
     if (await page.locator(".board .piece").count()) break;
     await page.locator("#prompt button:not([disabled])").first().click().catch(() => {});
     await page.waitForTimeout(300);

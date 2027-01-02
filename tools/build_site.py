@@ -82,10 +82,11 @@ def stamp(out: Path) -> None:
     build = name({**files, "sw.js": re.sub(r"/\*(BUILD|FILES|LATER)\*/.*?/\*\1\*/", "", (out / "sw.js").read_text())})
     (out / "build.js").write_text(f'export const BUILD = "{build}";\nexport const CODE = "{name(code)}";\n')
     files["build.js"] = digest("build.js")
-    # What a first visit fetches last: the manual's paintings and the moving pictures, original racers first.
+    # What a first visit fetches last: the sounds and songs, the manual's paintings and the moving pictures,
+    # original racers first. Nobody waits for the songs: a page with music on asks for the one it plays itself.
     # A racer whose moving picture is not there yet is shown standing still (racers/<name>-idle.webp).
     cast = json.loads((out / "cast.json").read_text())
-    later = [path for path in files if path.startswith("assets/manual/")]
+    later = [path for folder in ("audio/effects", "audio/music", "manual") for path in files if path.startswith(f"assets/{folder}/")]
     for which in ("base", "second"):
         later += [path for racer, entry in cast.items() if entry["set"] == which and (path := f"assets/racers/{racer}.webp") in files]
     worker = (out / "sw.js").read_text()
