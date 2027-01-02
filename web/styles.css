@@ -102,7 +102,8 @@ button.card:hover, button.card:focus-visible { transform: translateY(-10px) rota
 .tile-mark.finish { stroke: none; fill: var(--yellow); font-size: 17px; }
 .tile-star { fill: var(--yellow); stroke: var(--ink); stroke-width: 4; }
 .tile-num { fill: var(--ink); text-anchor: middle; font: 900 20px var(--body); }
-.piece, .beast-piece { transition: transform .15s linear; }
+.piece { transition: transform .15s linear; }
+.beast-piece { transition: transform var(--beast-step, .3s) linear; }
 .piece.gone { display: none; }
 .piece-ring { stroke: var(--ink); stroke-width: 5; }
 .piece.active .piece-ring { stroke: #fff; stroke-width: 8; }

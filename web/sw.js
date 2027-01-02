@@ -5,9 +5,10 @@
 // - The game itself is all or nothing. Every file it needs to play is fetched beside the old copy and checked
 //   against the build's list before the new copy counts. Scripts, rules, styles and everything a race shows
 //   always come from one build.
-// - On a first visit the big extras (LATER: the racers' moving pictures and the manual's paintings) follow
-//   while the page is open, so solo play works offline much sooner. Until they are there a racer stands still,
-//   which the game does for a slow line too. A build that replaces a full copy is fetched in full first.
+// - On a first visit the big extras (LATER: the sounds and songs, the racers' moving pictures and the manual's
+//   paintings) follow while the page is open, so solo play works offline much sooner. Until they are there a
+//   racer stands still and a simple tune plays, which the game does for a slow line too. A build that replaces
+//   a full copy is fetched in full first.
 // - A new build never takes over a page that is open. The page decides when (see offline.js): on the title
 //   screen, or before hosting or joining a game with friends, and then it reloads at once.
 // - Files that did not change are copied from the old build on the device, not downloaded again.

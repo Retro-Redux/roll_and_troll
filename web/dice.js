@@ -251,10 +251,11 @@ export function setDiceFaces(kind) {
 
 /**
  * Roll one throw: every die in `canvases` tumbles in the same randomly picked style and lands on its value.
+ * `started` and `stopped` are called as the dice begin to tumble and as they come to rest (for the sounds).
  * `pace` scales the time (smaller is faster) and `paused()` holds the animation still while it is true.
  * Resolves when the dice have settled, at once for anyone who asked for reduced motion.
  */
-export async function throwDice(canvases, values, { pace = 1, paused = () => false } = {}) {
+export async function throwDice(canvases, values, { pace = 1, paused = () => false, started = () => {}, stopped = () => {} } = {}) {
   await diceReady;
   // A throw never starts while the game is held still, so the dice on show stay as they are until play resumes.
   while (paused()) await new Promise((resolve) => setTimeout(resolve, 120));
@@ -278,7 +279,9 @@ export async function throwDice(canvases, values, { pace = 1, paused = () => fal
       drawDie(die.canvas, style, 1, die.value, 1);
     }
   };
-  if (reducedMotion.matches || !shells.length) { settle(); return; }
+  if (!dice.length) return;
+  if (reducedMotion.matches || !shells.length) { settle(); stopped(); return; }
+  started();
   await new Promise((resolve) => {
     let elapsed = 0, last = performance.now(), queued = false;
     const next = () => { if (!queued) { queued = true; requestAnimationFrame((now) => { queued = false; step(now); }); } };
@@ -292,6 +295,7 @@ export async function throwDice(canvases, values, { pace = 1, paused = () => fal
       if (elapsed < TUMBLE_MS + LAND_MS && live.length) { next(); return; }
       clearInterval(backstop);
       settle();
+      stopped();
       resolve();
     }
     next();
