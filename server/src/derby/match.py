@@ -736,7 +736,15 @@ class Match:
             "card": card_id(racer.name),
             "steed": any(modifier.name == "HogKnightHog" for modifier in racer.modifiers),
             "beast": "WeremouthRampage" in racer.abilities,
+            "has": Match._borrowed(racer),
         }
+
+    @staticmethod
+    def _borrowed(racer: Any) -> list[str]:
+        """The cards whose powers this racer has now besides its own: copied, stolen, drawn or picked ones."""
+        own = card_id(racer.name)
+        cards = (ABILITY_CARDS.get(ability.name) for ability in racer.active_abilities)
+        return list(dict.fromkeys(card for card in cards if card and card != own))
 
     @staticmethod
     def _tiles(board: Any) -> dict[int, dict[str, Any]]:
@@ -918,6 +926,13 @@ class Match:
             self._frame("wildcard", text=f"Surprise card: {title}. {rule}", force=True, title=title, rule=rule,
                         art=wildcard_art(name))
 
+    @staticmethod
+    def _cause(event: Any) -> dict[str, Any]:
+        """What moved or tripped a racer: the racer whose power it was (none for the racer's own roll, or a marked
+        space) and the power, so the screen shows it as one moment without reading the caption."""
+        source = str(event.source)
+        return {"by": event.responsible_racer_idx, "source": source, "card": ability_card(source)}
+
     def _on_event(self, engine: GameEngine, event: Any) -> None:
         if engine is not self.engine:
             return
@@ -940,14 +955,17 @@ class Match:
             text = f"{self._name(target)} rolls {die}." if die is not None else f"{self._name(target)} moves {final}."
             if die is not None and final != die:
                 text += f" Moves {final}."
+            # Who changed the number of spaces, and by how many, so the screen can show it on the racers involved.
+            mods = [{"by": mod.rolling_racer_idx, "delta": mod.delta} for mod in event.modifier_breakdown]
             self._frame("roll", text=text, force=True, racer=target, die=die, move=final,
-                        dice=list(event.dice_values))
+                        dice=list(event.dice_values), base=event.base_value, mods=mods)
         elif (kind in ("AbilityTriggeredEvent", "MainMoveSkippedEvent")
               and str(event.source) in ("PartyPooperNoiseComplaint", "DuelistDuel", "CheatahSleightOfPaw")):
             pass  # already told with the dice: the die thrown out, the two dice of the showdown
         elif kind == "AbilityTriggeredEvent":
             owner = event.responsible_racer_idx
-            power = CAST.get(card_id(engine.state.racers[owner].name), {}).get("power", "a power")
+            # A borrowed power goes by the name on the card it came from.
+            power = CAST.get(ability_card(str(event.source)) or card_id(engine.state.racers[owner].name), {}).get("power", "a power")
             text = f"{self._name(owner)} uses {power}."
             # A prediction is made out loud, so everyone at the table hears what it was.
             called = next((ability.prediction for ability in engine.state.racers[owner].active_abilities
@@ -958,14 +976,17 @@ class Match:
                 text = (f"{self._name(owner)} predicts it will win itself." if called.idx == owner
                         else f"{self._name(owner)} predicts {self._name(called.idx)} will win.")
             self._frame("power", text=text, force=True, racer=owner,
-                        target=event.target_racer_idx, source=str(event.source))
+                        target=event.target_racer_idx, source=str(event.source),
+                        card=ability_card(str(event.source)))
         elif kind in ("PostMoveEvent", "PostWarpEvent"):
-            self._frame("warp" if kind == "PostWarpEvent" else "move", racer=target,
+            self._frame("warp" if kind == "PostWarpEvent" else "move", racer=target, **self._cause(event),
+                        **{"from": event.start_tile, "to": event.end_tile},
                         text=f"{self._name(target)} {'warps' if kind == 'PostWarpEvent' else 'moves'}.")
         elif kind == "PostTripEvent":
             owner = str(self._control[target].id)
             self._trips[owner] = self._trips.get(owner, 0) + 1
-            self._frame("trip", text=f"{self._name(target)} trips!", force=True, racer=target)
+            self._frame("trip", text=f"{self._name(target)} trips!", force=True, racer=target,
+                        **self._cause(event))
         elif kind == "TripRecoveryEvent":
             self._frame("recover", text=f"{self._name(target)} gets back up{' and skips the move' if event.lost_main_move else ''}.", force=True, racer=target)
         elif kind == "MainMoveSkippedEvent":
