@@ -105,7 +105,10 @@ async function race(browser) {
   const shown = [...frames.values()].sort((a, b) => a.seq - b.seq);
   const sounds = await heard(page), want = expected(shown, await page.evaluate(groupsOf, shown));
   assert.deepEqual(page.errors, []);
-  for (const [id, times] of Object.entries(want)) assert.equal(count(sounds, id), times, `${id}: once for each time it happens`);
+  // For a mismatch: every frame that changed a racer's points, so the moment can be found.
+  const paid = () => shown.flatMap((frame, at) => (frame.racers ?? []).filter((racer) => { const old = shown.slice(0, at).findLast((each) => each.racers)?.racers.find((each) => each.idx === racer.idx); return old && old.points !== racer.points; })
+    .map((racer) => `${frame.seq} ${frame.kind} ${frame.source ?? ""} by ${frame.racer}: racer ${racer.idx} at ${racer.pos} (place ${racer.place}) now has ${racer.points}; next ${shown[at + 1]?.kind} ${shown[at + 1]?.source ?? ""} by ${shown[at + 1]?.racer}`)).join("\n");
+  for (const [id, times] of Object.entries(want)) assert.equal(count(sounds, id), times, `${id}: once for each time it happens (${count(sounds, id)} heard, ${times} expected)\n${paid()}`);
   assert.ok(want.hop > 10 && want.power > 0, "the race had something to hear");
   assert.equal(count(sounds, "roll"), count(sounds, "dice-stop"), "every throw starts and stops");
   assert.equal(count(sounds, "podium"), await page.locator(".podium .stage svg").count(), "one pop for each racer on the podium");

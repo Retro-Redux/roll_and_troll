@@ -165,7 +165,16 @@ if __name__ == "__main__":
                     best[name] = (score, scene)
     cards = {name: scene for name, (_, scene) in sorted(best.items())}
     # Each power is listed under the racer whose card it is.
-    titles = {name: f"{CAST[ability_card(name[6:])]['name'] if ability_card(name[6:]) else 'Shared'} · {name[6:]}" if name.startswith("power ") else f"~ {name}" for name in cards}
+    def title(name):
+        if not name.startswith("power "):
+            lead, _, card = name.partition("race: ")  # the racers that copy before the race are kept by card
+            return f"~ {lead}race: {CAST[card]['name']}" if card in CAST else f"~ {name}"
+        card = ability_card(name[6:])
+        if not card:
+            return "Shared · a power several racers use"
+        same = [other for other in cards if other.startswith("power ") and ability_card(other[6:]) == card]
+        return f"{CAST[card]['name']} · {CAST[card]['power']}{f' ({same.index(name) + 1})' if len(same) > 1 else ''}"
+    titles = {name: title(name) for name in cards}
     out = Path(sys.argv[1])
     out.write_text(json.dumps({"titles": titles, "scenes": cards}, separators=(",", ":")))
     keys = ("name", "power", "summary", "details", "set")

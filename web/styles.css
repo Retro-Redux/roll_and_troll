@@ -1373,8 +1373,11 @@ body:has(#notice-layer .notice) .chat-home { z-index: 185; }
 .board-wrap.pointer-top .act-center { top: 30%; }
 .board-wrap.tall.pointer-top .act-center { top: 16.4%; }
 
-/* The power a racer runs with because it copied, drew or took it. */
-.seat .borrowed { display: block; font-weight: 800; }
+/* The power a racer runs with because it copied, drew or took it. It shares the name's line, so every row in the
+   list keeps the same height. */
+.seat summary .seat-name { display: flex; align-items: baseline; gap: 5px; overflow: hidden; }
+.seat summary .seat-name strong { flex: none; max-width: 100%; }
+.seat summary .borrowed { display: block; flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 800; }
 .seat.touched { box-shadow: 0 0 0 3px var(--yellow), 0 3px 0 var(--ink); }
 
 /* --- Picking a racer: the cards first, then what helps to choose ------------------------------------ */

@@ -905,18 +905,18 @@ function renderLineup(view) {
     if (row.dataset.racer !== `${seat.card}:${seat.player}`) {
       row.dataset.racer = `${seat.card}:${seat.player}`;
       row.innerHTML = `<summary><i style="background:${PLAYER_COLORS[seat.player]}"></i>${portrait(seat.card, { face: true })}
-      <span><strong>${esc(racer.name)}</strong><small></small></span><span class="seat-side"><em></em></span></summary>
+      <span><span class="seat-name"><strong>${esc(racer.name)}</strong></span><small></small></span><span class="seat-side"><em></em></span></summary>
       <p><b>${esc(racer.power)}.</b> ${esc(racer.summary)} ${esc(racer.details)}</p>`;
     }
     row.querySelector("em").textContent = status;
-    row.querySelector("small").innerHTML = `<bdi>${esc(player.name)}</bdi><b>${isMe(player) ? " (you)" : ""} · <span class="pts">${livePoints(view, player)} pts</span></b>`;
+    row.querySelector("summary > span > small").innerHTML = `<bdi>${esc(player.name)}</bdi><b>${isMe(player) ? " (you)" : ""} · <span class="pts">${livePoints(view, player)} pts</span></b>`;
     // Whose power this racer runs with, for as long as it holds it.
     const held = borrowedPowers(live).map((racer) => racer.power).join(", ");
     let line = row.querySelector(".borrowed");
     if (!held) line?.remove();
     else {
-      if (!line) { line = document.createElement("small"); line.className = "borrowed"; row.querySelector("summary > span").append(line); }
-      if (line.textContent !== `↳ ${held}`) line.textContent = `↳ ${held}`;
+      if (!line) { line = document.createElement("small"); line.className = "borrowed"; row.querySelector(".seat-name").append(line); }
+      if (line.textContent !== `↳ ${held}`) { line.textContent = `↳ ${held}`; line.title = held; }
     }
   });
 }
