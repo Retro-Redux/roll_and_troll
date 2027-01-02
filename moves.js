@@ -1,4 +1,4 @@
-import { boardSize, centre, cellOf, layoutPieces, placePointers, spotOf } from "./board.js";
+import { boardSize, centre, cellOf, layoutPieces, spotOf } from "./board.js";
 import { ARCADE, CARTOON, HYBRID, corona, field, movement, pointStar, powerCard, ropeArt, scatter, syrup, vortex } from "./effects.js";
 import { animate, clamp, mix, reduced, timeline, wave } from "./motion.js";
 import { actSpots } from "./center.js";
@@ -46,7 +46,6 @@ export function hop(svg, before, after, length, who, { lift = 18, ms = 190, beas
       const size = mix(was.radius, next.radius, x) / 50, lean = mover ? side : 0;
       place(piece, mix(was.x, next.x, x) + lean * up, mix(was.y, next.y, x) - (lean ? 0 : up), size * (1 + (lean ? -1 : 1) * squash), size * (1 - (lean ? -1 : 1) * squash));
     }
-    placePointers(svg);
   }));
 }
 
@@ -81,7 +80,6 @@ function paths(svg, before, after, length, straight = [], beast = null) {
       place(piece, x, y, mix(was.radius, next.radius, share) / 50);
       spots.set(idx, [x, y]);
     }
-    placePointers(svg);
     return spots;
   };
 }
@@ -102,7 +100,6 @@ export function warp(svg, before, after, length, who, { ms = 600, beast = null }
     const dizzy = share > 0.82 ? Math.sin(((share - 0.82) / 0.18) * Math.PI * 2) * 11 * (1 - share) * 5 : 0;
     place(piece, at.x, at.y, Math.max(0.001, size), Math.max(0.001, size), ` rotate(${720 * share + dizzy}deg)`);
     layer.innerHTML = share === 1 ? "" : vortex(at.x, at.y, share);
-    placePointers(svg);
     if (share === 1) { layer.remove(); place(piece, next.x, next.y, next.radius / 50); }
   })).finally(() => layer.remove());
 }
@@ -124,7 +121,6 @@ export function swap(svg, before, after, length, one, two, { ms = 600, beast = n
       // Each keeps to its own right, so the two never run through each other.
       place(piece, mix(was.x, next.x, share) + ((next.y - was.y) / reach) * -offset, mix(was.y, next.y, share) + ((was.x - next.x) / reach) * -offset, size);
     });
-    placePointers(svg);
   }));
 }
 

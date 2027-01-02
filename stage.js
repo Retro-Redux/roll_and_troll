@@ -50,6 +50,11 @@ function tick() {
   }
 }
 
+// The Beast has only its round token so far. Shown from just inside the token's black ring, on the token's own cream,
+// it stands in the box like the racers do.
+const beastPicture = `<svg class="portrait" viewBox="64 68 152 152" aria-hidden="true"><clipPath id="beast-face"><circle cx="140" cy="144" r="73.8"/></clipPath>
+  <image href="assets/tiles/beast.webp" width="256" height="256" clip-path="url(#beast-face)"/></svg>`;
+
 function starHtml() {
   if (!star) return "";
   if (star.kind === "grid") {
@@ -58,7 +63,7 @@ function starHtml() {
   }
   if (star.kind === "beast") {
     return `<div class="onstage-star beast" style="--seat:#ff8a1f"><div class="onstage-glow"><i class="onstage-rays"></i></div>
-      <span class="onstage-art"><img src="assets/tiles/beast.webp" alt="" /></span>
+      <span class="onstage-art">${beastPicture}</span>
       <div class="onstage-info"><span class="onstage-turn">After every turn</span><strong class="onstage-name">The Beast</strong>
         <p class="onstage-power"><b>Nobody owns it.</b> <span>It moves a die roll after every turn. Racers it passes are out of the race.</span></p></div></div>`;
   }
