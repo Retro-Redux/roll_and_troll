@@ -1428,3 +1428,5 @@ body:has(#notice-layer .notice) .chat-home { z-index: 185; }
 .lobby .leave-bank { max-height: min(52vh, 420px); overflow-y: auto; overscroll-behavior: contain; padding: 2px; }
 /* The little arrow before a borrowed power. Drawn, because no shipped font has that sign and a device's own would show. */
 .borrowed::before, .inspect-borrowed b::before { content: ""; display: inline-block; width: .8em; height: .8em; margin-right: .25em; background: currentColor; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3 1v9h10M9 6l4 4-4 4' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat; }
+/* A landing ring or a bump at the board's edge reaches past the screen; it is cut off there and never makes the page wider. */
+main.race { overflow-x: clip; }

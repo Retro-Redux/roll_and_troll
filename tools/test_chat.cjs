@@ -200,6 +200,16 @@ async function write(page, words) {
   await phone.waitForFunction(() => !document.querySelector("#chat-layer.open"));
   await shot(phone, "chat-race-phone");
   assert.equal(await phone.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, "the race with chat fits a phone");
+  // Also while a token lands on a space at the board's right edge, whose ring reaches past the screen.
+  assert.equal(await phone.evaluate(() => {
+    const ring = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    ring.setAttribute("class", "contact land");
+    ring.style.cssText = "left:98%;top:50%;width:25%";
+    document.querySelector(".board-wrap").append(ring);
+    const wide = document.documentElement.scrollWidth - innerWidth;
+    ring.remove();
+    return wide;
+  }), 0, "a landing at the board's edge does not make the page wider");
 
   // The laptop's page reloads and comes back with the code: the earlier messages are there again.
   await laptop.goto(`${base}/?join=${code}`);
