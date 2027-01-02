@@ -1609,7 +1609,12 @@ function withoutPrizes(view, frame, next) {
   else if (frame.kind === "race_over" || frame.kind === "start") prizes.clear();
   else for (const racer of frame.racers) {
     const was = state.shown.find((entry) => entry.idx === racer.idx), prize = view.race.rewards[racer.place - 1];
-    if (racer.place && was && !was.place && racer.points - was.points >= prize) prizes.set(racer.idx, prize);
+    if (!racer.place || !was || was.place || racer.points - was.points < prize) continue;
+    // After the Encore card the winner takes both prizes, and the runner-up arrives with nothing.
+    const both = view.race.rewards[0] + view.race.rewards[1];
+    const empty = racer.place === 1 && frame.racers.some((other) => other.place === 2 && other.points === state.shown.find((entry) => entry.idx === other.idx)?.points);
+    state.bothPrizes = empty && racer.points - was.points >= both;
+    prizes.set(racer.idx, state.bothPrizes ? both : prize);
   }
   return prizes.size ? { ...frame, racers: frame.racers.map((racer) => (prizes.has(racer.idx) ? { ...racer, points: racer.points - prizes.get(racer.idx) } : racer)) } : frame;
 }

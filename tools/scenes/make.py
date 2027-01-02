@@ -116,6 +116,9 @@ def moments(view):
                     if racer["has"]:
                         yield f"copied before the race: {racer['card']}", short, start, end
             elif frame["kind"] == "finish":
+                if any(each.get("title") == "Encore" for each in frames):
+                    second = sum(each["kind"] == "finish" for each in frames[: start + at]) > 1
+                    yield f"encore {'final' if second else 'first finish'} {frame['place']}", short, start, end
                 yield f"finish {frame['place']}", short + 3 * (len(part) < 9), start, end
                 thrown = next((each for each in part if each["kind"] == "dice"), None)
                 if thrown and len(thrown["dice"]) == 1 and part[0]["kind"] == "turn" and part[0]["racer"] == frame["racer"]:
