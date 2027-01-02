@@ -1264,3 +1264,110 @@ body:has(#notice-layer .notice) .chat-home { z-index: 185; }
 /* Six buttons in the main menu's lower row: one line where they fit, two even lines of three where they do not. */
 @media (min-width: 761px) { .main-menu .menu-row .chip-button { padding: 0 14px; } }
 @media (min-width: 761px) and (max-width: 939px) { .main-menu .menu-row .chip-button { flex: 1 1 30%; } }
+
+/* --- The animated center ----------------------------------------------------------------------------
+   While something happens the whole infield shows it: the racers involved beside three lines, the headline largest,
+   the name above it a little smaller and the description smallest. --q is one hundredth of the width the approved
+   sizes were drawn for, in shares of the board's width. */
+.act { --q: 1.324cqw; position: absolute; inset: 0; z-index: 2; container-type: inline-size; pointer-events: none; }
+.board-wrap.tall .act { --q: 1.033cqw; }
+.board-wrap.acting .infield-ui { visibility: hidden; }
+.act-center { --name: calc(var(--q) * 2.88); --action: calc(var(--q) * 3.4); --description: calc(var(--q) * 2.2); --space: calc(var(--q) * .84);
+  position: absolute; inset: 22.6% 9.3%; display: flex; align-items: center; justify-content: center; gap: 3%; text-align: center; color: var(--ink); }
+.board-wrap.tall .act-center { --name: calc(var(--q) * 7.2); --action: calc(var(--q) * 8.6); --description: calc(var(--q) * 5.65); --space: calc(var(--q) * 1.8); inset: 12.4% 14.4%; flex-direction: column; }
+.act-text { position: relative; z-index: 5; flex: none; width: 51%; text-wrap: balance; text-shadow: 0 0 .3em var(--cream), 0 0 .16em var(--cream); }
+.board-wrap.tall .act-text { width: 100%; }
+.act-text > span, .act-text > b, .act-text > em { display: block; overflow-wrap: break-word; }
+.act-text > span { color: #85234e; font: 400 calc(var(--type, 1) * var(--name))/1.04 var(--display); }
+.act-text > b { margin: calc(var(--type, 1) * var(--space)) 0; font: 400 calc(var(--type, 1) * var(--action))/1.04 var(--display); }
+.act-text > em { font: 900 calc(var(--type, 1) * var(--body-size, var(--description)))/1.1 var(--body); }
+.act-text > em:empty { display: none; }
+.act-text.later > em { visibility: hidden; }
+.larger-text .act-center { --description: calc(var(--q) * 2.55); }
+.larger-text .board-wrap.tall .act-center { --description: calc(var(--q) * 6.3); }
+
+.act-center .duet { position: relative; z-index: 5; flex: none; width: 46%; display: flex; align-items: center; justify-content: center; }
+.board-wrap.tall .act-center .duet { width: 100%; }
+.act-pic { width: 37%; aspect-ratio: 1; position: relative; border: calc(var(--q) * .35) solid var(--ink); border-radius: 12%; box-shadow: 0 calc(var(--q) * .4) var(--ink); transform: rotate(-3deg); background: var(--ink); }
+.board-wrap.tall .act-pic { border-width: max(calc(var(--q) * .75), 2.5px); }
+.act-pic[src*="/dice/"] { border: 0; box-shadow: none; background: none; }
+.duet > i { flex: none; width: 26%; z-index: 1; display: grid; place-items: center; font-style: normal; }
+.duet > i > svg { display: block; width: 98%; overflow: visible; }
+.duet.solo > i, .duet.stumble > i, .duet.win > i { display: none; }
+.duet > i svg g, .duet > i svg .outerFire { transform-box: fill-box; transform-origin: center; }
+.duet.trip > i > svg { width: 72%; } .duet.shove > i > svg { width: 86%; } .duet.pull > i { width: 23%; } .duet.pull > i > svg { width: 92%; }
+.duet.swap > i { z-index: 2; }
+.duet.warp > i { position: absolute; z-index: 0; width: 52%; } .duet.warp > img { z-index: 1; }
+.duet.cut > i svg g { transform-box: view-box; transform-origin: 0 0; } .duet.cut > i > svg { width: 78%; }
+.duet.copy > i > svg, .duet.dice > i > svg, .duet.slow > i > svg { width: 84%; }
+.duet.boost > i > svg, .duet.shadow > i > svg { width: 85%; }
+.duet > i svg .glob { transform-origin: center top; } .duet > i svg .pool { transform-origin: center bottom; }
+.duet.dice > i svg g[transform] { transform-origin: 0 0; transform-box: view-box; }
+.duet.dice > i svg .reel { transform-origin: 50px 50px; transform-box: view-box; }
+.duet.contactMove > i { visibility: hidden; }
+.duet .moveAmount text, .rising-move text { font: 400 36px var(--display); }
+.duet .affected { display: flex; flex-wrap: wrap; justify-content: center; gap: 4%; width: 38%; }
+.duet .affected figure { width: 46%; margin: 1% 0; }
+.duet .affected.many-5 figure { width: 30%; }
+.duet .affected .act-pic { display: block; width: 100%; transform: none; box-shadow: none; }
+.duet .packet { position: absolute; z-index: 3; width: 22%; opacity: 0; line-height: 0; }
+.duet .packet svg { width: 100%; overflow: visible; }
+.pulseBand { animation: pulse-band .43s linear 2; }
+@keyframes pulse-band { 50% { stroke: #6946d7; } }
+.act .chip { width: 100%; line-height: 1; }
+.act .chip-bonus b { -webkit-text-stroke: 5cqw var(--ink); }
+.podium-cue { gap: 8%; } .act .podium-cue .chip { width: 37%; flex: none; }
+
+/* Points: a signed number with the gold star over the racer, clear of its face, and the chip on its way. */
+.act-center .transaction { z-index: 4; }
+.board-wrap.tall .act-center .transaction { padding-top: calc(var(--q) * 10); }
+.transaction:not(.pay) > i { position: absolute; left: 34%; top: 50%; width: 32%; translate: 0 -50%; }
+.board-wrap.tall .transaction:not(.pay) > i { left: 32.5%; width: 35%; translate: 0 -30%; }
+.transaction.pay > i { z-index: 2; }
+.transfer { position: absolute; left: 0; bottom: 93%; width: 100%; height: calc(var(--q) * 3.45); display: flex; align-items: center; justify-content: space-between; }
+.transaction:not(.pay) .transfer { justify-content: center; }
+.transfer span { width: 37%; display: inline-flex; align-items: center; justify-content: center; gap: .03em; white-space: nowrap; letter-spacing: .045em; color: var(--yellow);
+  font: 400 calc(var(--q) * 2.8)/1 var(--display); -webkit-text-stroke: calc(var(--q) * .45) var(--ink); paint-order: stroke fill; text-shadow: 0 calc(var(--q) * .21) var(--ink); }
+.transfer span:first-child:not(:last-child), .loss .transfer span { color: #ff5488; }
+.transfer span svg, .score-pop svg { flex: none; width: 1em; height: 1em; -webkit-text-stroke: 0; overflow: visible; }
+.board-wrap.tall .transfer { top: 0; bottom: auto; height: calc(var(--q) * 9); }
+.board-wrap.tall .transfer span { font-size: calc(var(--q) * 9); -webkit-text-stroke-width: calc(var(--q) * 1.5); text-shadow: 0 calc(var(--q) * .65) var(--ink); }
+.toll-arrow { position: absolute; left: 40.5%; z-index: 0; width: 19%; line-height: 0; }
+.toll-arrow svg { width: 100%; overflow: visible; }
+
+/* Contacts, rising numbers, the chip in flight and the confetti. None of them ever takes a click. */
+.board-wrap > svg.contact { position: absolute; z-index: 6; height: auto; aspect-ratio: 1; overflow: visible; pointer-events: none; transform: translate(-50%, -50%); }
+.board .effects, .board .under-effects { pointer-events: none; }
+.rising-point text { fill: var(--yellow); stroke: var(--ink); stroke-width: 9; paint-order: stroke fill; stroke-linejoin: round; text-anchor: middle; font: 400 39px var(--display); letter-spacing: .045em; }
+.rising-point.less text { fill: #ff5488; }
+.seat summary { position: relative; }
+.seat .pts { display: inline-block; }
+.score-pop { position: absolute; right: 3%; top: 5%; z-index: 6; display: inline-flex; align-items: center; gap: .03em; color: var(--yellow); font: 400 23px var(--display); letter-spacing: .045em; white-space: nowrap; -webkit-text-stroke: 4px var(--ink); paint-order: stroke fill; pointer-events: none; }
+.score-pop.less { color: #ff5488; }
+.flying-point { position: fixed; left: 0; top: 0; z-index: 40; width: clamp(32px, 4vw, 52px); pointer-events: none; }
+.flying-point .chip { width: 100%; }
+.race-confetti { position: fixed; inset: 0; z-index: 30; overflow: hidden; pointer-events: none; }
+.race-confetti i { position: absolute; top: -20px; width: clamp(5px, .72vw, 9px); height: clamp(9px, 1.25vw, 14px); border: 1.5px solid var(--ink); }
+
+/* A piece the game is walking, warping or swapping right now is moved frame by frame. */
+.board .pieces.driven .piece { transition: none; }
+.beast-piece.driven { transition: none; }
+.piece .piece-art { transform: scale(.85); }
+.piece.tripped .piece-art { transform: rotate(90deg) scale(.85); }
+
+/* Your own racer: an arrow in your colour, bobbing, with the roll at its tail. */
+.pointer { transition: transform .15s linear; }
+.board .pieces.driven ~ .effects .pointer { transition: none; }
+.pointer path { stroke: var(--ink); stroke-width: 6; stroke-linejoin: round; }
+.pointer.inside .pointer-turn { transform: scaleY(-1); }
+.pointer .bob { animation: bob .78s ease-in-out infinite; }
+@keyframes bob { 0%, 100% { transform: translateY(-7px); } 50% { transform: translateY(0); } }
+.pointer-roll { fill: var(--yellow); stroke: var(--ink); stroke-width: 8; paint-order: stroke fill; text-anchor: middle; font: 400 46px var(--display); }
+@media (prefers-reduced-motion: reduce) { .pointer { transition: none; } .pointer .bob { animation: none; } }
+/* An arrow standing along the top of the infield gets its own strip: the words start below it. */
+.board-wrap.pointer-top .act-center { top: 30%; }
+.board-wrap.tall.pointer-top .act-center { top: 16.4%; }
+
+/* The power a racer runs with because it copied, drew or took it. */
+.seat .borrowed { display: block; font-weight: 800; }
+.seat.touched { box-shadow: 0 0 0 3px var(--yellow), 0 3px 0 var(--ink); }

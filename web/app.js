@@ -1,11 +1,15 @@
 import { enablePortraits, portrait } from "./portraits.js";
 import { GAME_NAME, MIX_NAME, SECOND_SET_NAME, TAGLINE } from "./config.js";
-import { BEAST, boardSvg, chomp, clearMishaps, drawPieces, drawTiles, flipFace, getUp, grind, hopSteed, knockOut, markSpace, PLAYER_COLORS, setBoardShape, shout, squash, stepMs, tumble } from "./board.js";
+import { BEAST, boardSvg, chomp, clearMishaps, drawPieces, drawTiles, flipFace, getUp, grind, hopSteed, knockOut, markSpace, PLAYER_COLORS, setBoardShape, setMine, shout, squash, stepMs, tumble } from "./board.js";
 import { hush, musicScene, play, setMusic, setMusicVolume, setSound, setSoundVolume, unlockAudio } from "./audio.js";
 import { dieHtml, diceFaces, repaintDice, setDie, setDiceFaces, throwDice } from "./dice.js";
 import { api } from "./backend.js";
 import { sillyName } from "./names.js";
 import { banner, cameo, clearOver, clearStage, duel, duelWinner, flashPower, mountStage, onStage, showBeast, showGrid, showRacer, stageHtml, stagePaused, stageRoll, stageTap } from "./stage.js";
+import { act as showMoment, centerAnimated, clearAct, setCenter } from "./center.js";
+import { cueEnd, POINT_POWERS } from "./cues.js";
+import { setClock } from "./motion.js";
+import { createPlay } from "./race-play.js";
 import { creditsHtml, reportLink } from "./help.js";
 import { chatSync, initChat } from "./chat.js";
 import { DRAFT_PICKS, HAND_SIZE, manualHtml, wireManual } from "./manual.js";
@@ -88,6 +92,8 @@ async function wait(ms) {
   await sleep(ms * pace());
   while (state.paused) await sleep(120);
 }
+setClock(pace, () => state.paused);
+setCenter(store.get("rollandtroll-center", "animated") !== "classic");
 /** A sound that belongs to a match: silent once that match has been left, whatever was still on its way. */
 const cue = (view, id) => { if (state.view?.id === view.id) play(id); };
 /** Where the music is, on every screen that is part of a match. */
@@ -122,7 +128,7 @@ function drawLayer() {
   const back = `<button class="chip-button" data-action="layer-back">${layerStack.length > 1 ? "Back" : "Close"}</button>`;
   if (kind === "pause") {
     layer.innerHTML = `<div class="sheet small" role="dialog" aria-modal="true" aria-label="Game menu">${room.role ? `<p class="sheet-code">Game code <b>${esc(room.code)}</b></p>` : ""}<h2>${room.role ? "Menu" : "Paused"}</h2>${room.role ? `<p class="field-note">The game goes on for everyone else while this is open.</p>` : ""}
-      <div class="sheet-buttons">${speedButton()}<button class="chip-button" data-action="faces" aria-label="Dice faces: ${diceFaces()}">Dice faces: ${diceFaces()}</button>${textButton()}</div>${volumeSliders()}
+      <div class="sheet-buttons">${speedButton()}${centerButton()}<button class="chip-button" data-action="faces" aria-label="Dice faces: ${diceFaces()}">Dice faces: ${diceFaces()}</button>${textButton()}</div>${volumeSliders()}
       <button class="big-button" data-action="layer-back">Resume</button>
       <div class="sheet-buttons"><button class="chip-button" data-action="help">How to play</button><button class="chip-button" data-action="credits">Credits</button>${room.role === "host" && room.players.length > 1 ? `<button class="chip-button" data-action="players">Players</button><button class="chip-button" data-action="idle-limit">Time to answer: ${idleWords(idleChoice())}</button>` : ""}${room.role === "host" && (room.moved || room.canPass) && inMatch ? `<button class="chip-button" data-action="host-leave-ask">Leave game</button>` : ""}${room.role === "host" && room.moved && inMatch ? "" : `<button class="chip-button" data-action="${room.role === "guest" ? "leave-ask" : room.role === "host" ? "end-ask" : "quit"}">${room.role === "host" ? "End game" : room.role ? "Leave game" : "Quit to main menu"}</button>`}</div>
       <p class="field-note report-line">${reportLink("Something broke? Tell us")}</p></div>`;
@@ -231,7 +237,8 @@ function inspectHtml(kind, back) {
     <div class="inspect-body"><div class="inspect-card">${cardHtml(seat.card)}</div>
       <div class="inspect-text"><h2>${esc(racer.name)}</h2>
         <p class="inspect-owner"><i style="background:${PLAYER_COLORS[seat.player]}"></i>${esc(player.name)}${isMe(player) ? " (you)" : ""} · ${livePoints(view, player)} pts${live ? ` · ${esc(seatStatus(live))}` : ""}</p>
-        <p><b>${esc(racer.power)}.</b> ${esc(racer.summary)}</p><p>${esc(racer.details)}</p></div></div></div>`;
+        <p><b>${esc(racer.power)}.</b> ${esc(racer.summary)}</p><p>${esc(racer.details)}</p>
+        ${borrowedPowers(live).map((other) => `<p class="inspect-borrowed"><b>↳ ${esc(other.power)}</b>, from ${esc(other.name)}. ${esc(other.summary)}</p>`).join("")}</div></div></div>`;
 }
 
 /** Open the card of the racer on a space; with several racers there, ask which one first. */
@@ -309,6 +316,11 @@ document.addEventListener("change", onVolume);
 
 function speedButton() {
   return `<button class="chip-button" data-action="speed" aria-pressed="${state.fast}">Speed: ${state.fast ? "fast" : "normal"}</button>`;
+}
+
+/** The infield while racers act: the animated center shows each moment whole, the classic one keeps the stage. */
+function centerButton() {
+  return `<button class="chip-button" data-action="center" aria-pressed="${centerAnimated()}">${centerAnimated() ? "Animated" : "Classic"} center</button>`;
 }
 
 // --- larger text ---------------------------------------------------------------------------------
@@ -740,13 +752,16 @@ function markAuto() {
 
 /** A player's points as the race on screen stands. The view can already hold the points after the race while its last
     turns are still playing, so during a race they are counted from the races before it and what its racers hold now. */
-function livePoints(view, player) {
+function livePoints(view, player, racers = state.shown) {
   const start = view.history.filter((race) => race.race < view.race.number).flatMap((race) => race.results)
     .reduce((sum, result) => sum + (result.player === player.id ? result.points : 0), 0);
   const gained = view.lineup.filter((seat) => seat.player === player.id)
-    .reduce((sum, seat) => sum + (state.shown.find((racer) => racer.idx === seat.idx)?.points ?? start) - start, 0);
+    .reduce((sum, seat) => sum + (racers.find((racer) => racer.idx === seat.idx)?.points ?? start) - start, 0);
   return Math.max(0, start + gained);
 }
+
+/** The racers whose powers this one has copied, drawn or stolen. */
+const borrowedPowers = (live) => (live && !live.out ? live.has ?? [] : []).map((card) => state.cast[card]).filter(Boolean);
 
 function renderLineup(view) {
   const lineup = document.getElementById("lineup");
@@ -774,7 +789,15 @@ function renderLineup(view) {
       <p><b>${esc(racer.power)}.</b> ${esc(racer.summary)} ${esc(racer.details)}</p>`;
     }
     row.querySelector("em").textContent = status;
-    row.querySelector("small").innerHTML = `<bdi>${esc(player.name)}</bdi><b>${isMe(player) ? " (you)" : ""} · ${livePoints(view, player)} pts</b>`;
+    row.querySelector("small").innerHTML = `<bdi>${esc(player.name)}</bdi><b>${isMe(player) ? " (you)" : ""} · <span class="pts">${livePoints(view, player)} pts</span></b>`;
+    // Whose power this racer runs with, for as long as it holds it.
+    const held = borrowedPowers(live).map((racer) => racer.power).join(", ");
+    let line = row.querySelector(".borrowed");
+    if (!held) line?.remove();
+    else {
+      if (!line) { line = document.createElement("small"); line.className = "borrowed"; row.querySelector("summary > span").append(line); }
+      if (line.textContent !== `↳ ${held}`) line.textContent = `↳ ${held}`;
+    }
   });
 }
 
@@ -964,6 +987,7 @@ function starTurn(view, idx) {
 function draw(view, racers, highlight) {
   const svg = app.querySelector(".board");
   if (!svg) return;
+  setMine(view.lineup.filter((seat) => isMe({ id: seat.player })).map((seat) => seat.idx));
   drawPieces(svg, racers, view.lineup, view.race.length, highlight, state.roll, state.beastAt);
   // Each piece is a button that opens its racer's card, so it needs a spoken name.
   for (const piece of svg.querySelectorAll(".piece:not([aria-label])")) {
@@ -1146,6 +1170,12 @@ async function playDice(view, frame) {
   // `all` is the whole throw so far. Dice before `fresh` were shown already; a die marked void was thrown out
   // by a power and is rolled again, so it never counts.
   const all = frame.dice;
+  clearAct();   // the die is thrown where the moment was shown
+  if (frame.discard || frame.more) state.reroll = { racer: all.at(-1).racer, old: all.at(-1).value, now: null };
+  else {
+    if (state.reroll && state.reroll.now == null) state.reroll.now = all.at(-1).value;
+    state.rolled = { die: all.at(-1).value };
+  }
   if (frame.discard) {
     cue(view, "crossed-out");
     // A roll thrown away for a new one: nothing is thrown now, the dice on show are crossed out.
@@ -1284,6 +1314,7 @@ async function playDice(view, frame) {
 async function playBeast(view, frame) {
   const svg = app.querySelector(".board");
   closeTray();
+  clearAct();
   state.lastPower = null; state.thrown = null;
   showBeast();
   state.beastAt = frame.from;
@@ -1390,8 +1421,37 @@ async function playMishap(view, frame, before, arrived = false) {
 /** One space further: as long as the piece takes to get there (see stepMs in board.js). */
 const step = (who) => wait(stepMs(who, state.fast) / pace());
 
-async function playFrame(view, frame) {
-  const before = state.shown;
+const acts = createPlay({ state, say, draw, addLog, cue: (view, id, over = false) => { if (over) hush(id); cue(view, id); }, wait, esc, closeTray, personalNote, renderLineup,
+  total: (view, idx, racers) => livePoints(view, view.players[view.lineup.find((seat) => seat.idx === idx).player], racers),
+  seatOf: (view, idx) => {
+    const seat = view.lineup.find((entry) => entry.idx === idx);
+    return seat && { ...stageSeat(view, idx), player: view.players[seat.player]?.name ?? "Someone", long: racerName(view, idx) };
+  } });
+
+// The prize of a finish arrives in the racers' points a moment before the finish itself is called. It is held back until then.
+const prizes = new Map();
+function withoutPrizes(view, frame, next) {
+  if (!frame.racers) return frame;
+  // In the same way, what a power pays or copies can be there before the line that names the power: it waits for it.
+  if (next?.kind === "power" && state.shown.length && (POINT_POWERS[next.source] || next.source === "MushGlobsterMash")) {
+    frame = { ...frame, racers: frame.racers.map((racer) => {
+      const was = state.shown.find((entry) => entry.idx === racer.idx);
+      if (!was) return racer;
+      const own = frame.kind === "finish" && frame.racer === racer.idx;
+      return { ...racer, points: POINT_POWERS[next.source] && !own ? was.points : racer.points, has: racer.idx === next.racer ? was.has : racer.has };
+    }) };
+  }
+  if (frame.kind === "finish") prizes.delete(frame.racer);
+  else if (frame.kind === "race_over" || frame.kind === "start") prizes.clear();
+  else for (const racer of frame.racers) {
+    const was = state.shown.find((entry) => entry.idx === racer.idx), prize = view.race.rewards[racer.place - 1];
+    if (racer.place && was && !was.place && racer.points - was.points >= prize) prizes.set(racer.idx, prize);
+  }
+  return prizes.size ? { ...frame, racers: frame.racers.map((racer) => (prizes.has(racer.idx) ? { ...racer, points: racer.points - prizes.get(racer.idx) } : racer)) } : frame;
+}
+
+/** What a frame changes about the track and the table before anything moves. */
+function arrange(view, frame) {
   const svg = app.querySelector(".board");
   if (frame.kind === "wildcard") state.wildcardWaiting = false;
   if (frame.board || frame.kind === "wildcard") {
@@ -1405,20 +1465,55 @@ async function playFrame(view, frame) {
     // A swapped or traded racer on stage is shown as it is now.
     if (onStage()?.kind === "racer") starTurn(view, onStage().idx);
   }
+}
+
+/** Everyone as the frame leaves them: settled on the board, back on their feet, and in the list of racers. */
+function settle(view, frame, before) {
+  const svg = app.querySelector(".board");
+  state.shown = frame.racers;
+  draw(view, frame.racers, state.turn);
+  const risen = frame.racers.filter((racer) => !racer.tripped && racer.pos != null && before.find((entry) => entry.idx === racer.idx)?.tripped);
+  if (risen.length) cue(view, "get-up");
+  if (svg) for (const racer of risen) getUp(svg, racer.idx, pace());
+  renderLineup(view);
+}
+
+/** One power with everything it did: the frames that name it, move, trip and pay belong to the same moment. */
+async function playPower(view, frames, rest) {
+  const before = state.shown;
+  for (const frame of frames) {
+    arrange(view, frame);
+    if (frame.board) state.beastAt = frame.board.beast ?? null;
+    if (frame.kind === "out" || frame.kind === "skip") { addLog(frame.text); personalNote(view, frame); }
+  }
+  await acts.playCue(view, frames, rest);
+  // What needs the board to itself comes after: a racer leaving the race, a fall, a new face, the steed changing hands.
+  for (const frame of frames.filter((each) => each.kind === "out")) await playMishap(view, frame, state.shown);
+  const last = frames.at(-1), stood = state.shown;
+  await playMishap(view, { ...last, kind: "power" }, stood);
+  settle(view, last, before);
+  await acts.playCopies(view, before, last.racers, last.racer);
+}
+
+async function playFrame(view, frame, rest = []) {
+  const before = state.shown;
+  arrange(view, frame);
   if (frame.kind === "beast") return playBeast(view, frame);
   // The loose beast stands where the board last put it (its card appearing, the track being mirrored).
   if (frame.board) state.beastAt = frame.board.beast ?? null;
   if (frame.kind === "dice") return playDice(view, frame);
   if (frame.kind === "wildcard") {
     // A surprise card stops the race for a moment so there is time to read it.
+    clearAct();
     state.shown = frame.racers;
     draw(view, frame.racers, state.turn);
     addLog(frame.text);
     await showWildcard(frame);
     return;
   }
+  if (["turn", "start", "race_over", "trade", "recast", "countdown"].includes(frame.kind)) clearAct();
   if (frame.kind === "turn") {
-    state.turn = frame.racer; state.roll = null; state.lastPower = null; state.thrown = null;
+    state.turn = frame.racer; state.roll = null; state.thrown = null; state.reroll = null; state.rolled = null; state.lastMover = null; state.lastUse = null;
     // A new turn starts with a clean die, so a question never sits beside the previous racer's number.
     closeTray();
     setDie(infieldDie(), null);
@@ -1426,25 +1521,7 @@ async function playFrame(view, frame) {
     clearOver("cameo");
     starTurn(view, frame.racer);
   }
-  if (frame.kind === "power") {
-    // The same power firing again straight away is folded into the caption already showing.
-    const key = `${frame.racer}:${frame.source}`;
-    if (state.lastPower?.key === key) {
-      state.lastPower.count += 1;
-      // Still a power going off, so it still sounds. These follow so closely that each takes over from the last.
-      hush("power");
-      cue(view, "power");
-      if (onStage()?.kind === "racer" && onStage().idx === frame.racer) flashPower();
-      state.shown = frame.racers;
-      draw(view, frame.racers, state.turn);
-      say(`<p class="status power">${esc(frame.text.replace(/\.$/, ""))} ×${state.lastPower.count}.</p>`);
-      const latest = document.querySelector("#log p.latest:not(.note)");
-      if (latest) { state.log[0] = `${frame.text.replace(/\.$/, "")} ×${state.lastPower.count}.`; latest.textContent = state.log[0]; }
-      await wait(160);
-      return;
-    }
-    state.lastPower = { key, count: 1 };
-  } else if (!["move", "state", "warp"].includes(frame.kind)) state.lastPower = null;
+  if (!["move", "state", "warp"].includes(frame.kind)) state.lastPower = null;
   if (frame.kind === "roll") {
     const tray = state.tray?.roller === frame.racer ? state.tray : null;
     if (tray?.kind === "six" && frame.die != null && frame.move !== 0) {
@@ -1459,75 +1536,67 @@ async function playFrame(view, frame) {
       say(`<p class="status">${esc(frame.text)}</p>`);
       if (frame.die != null && state.thrown?.racer !== frame.racer) {
         // No throw was sent ahead of this roll, so tumble the die now.
+        clearAct();
         stageRoll();
         await throwDice([infieldDie()], [frame.die], rolling(view));
       }
     }
     state.thrown = null;
+    state.rolled = { die: frame.die, move: frame.move };
     // The number rides above the racer and counts down as it moves.
     const bonus = frame.die == null ? 0 : frame.move - frame.die;
     state.roll = { racer: frame.racer, left: frame.move, text: bonus ? `${frame.die}${bonus > 0 ? "+" : "−"}${Math.abs(bonus)}` : String(frame.move) };
   }
   const was = (racer) => before.find((entry) => entry.idx === racer.idx);
-  // Carried without walking: through a portal, by a power, or two racers changing places (one sound for both).
-  if (frame.kind === "warp" && frame.racers.some((racer) => racer.pos != null && was(racer)?.pos != null && racer.pos !== was(racer).pos)) cue(view, "portal");
-  // A point taken on the track. The prizes at the finish and points that change hands in a trade are not pickups.
-  const pickedUp = frame.kind !== "trade" && frame.racers.some((racer) => !racer.place && was(racer) && racer.points > was(racer).points);
-  let arrived = false;
-  if (frame.kind === "move" && before.length) {
-    const mover = frame.racers.find((racer) => racer.idx === frame.racer);
-    const from = before.find((racer) => racer.idx === frame.racer);
-    if (mover && from && mover.pos != null && from.pos != null && mover.pos !== from.pos) {
-      // Show where the piece will land, then hop it there space by space.
-      closeTray();
-      if (svg) markSpace(svg, mover.pos);
-      await wait(220);
-      const way = mover.pos > from.pos ? 1 : -1;
-      if (way < 0) cue(view, "pushed-back");
-      const counting = state.roll?.racer === frame.racer;
-      for (let pos = from.pos + way; ; pos += way) {
-        if (counting) { state.roll.left = Math.max(0, state.roll.left - 1); state.roll.text = String(state.roll.left); }
-        if (counting && pos === mover.pos) state.roll = null;
-        draw(view, before.map((racer) => (racer.idx === frame.racer ? { ...racer, pos } : racer)), frame.racer);
-        cue(view, "hop");
-        await step();
-        if (pos === mover.pos) break;
-      }
-      cue(view, "land");
-      arrived = true;
-      if (svg) markSpace(svg, null);
-    }
+  const went = frame.racers.find((racer) => racer.idx === frame.racer), from = went && was(went);
+  const travels = before.length && from && went.pos != null && from.pos != null && went.pos !== from.pos;
+  const arrived = Boolean(travels && frame.kind === "move");
+  if (arrived) { await acts.playMove(view, frame, before); state.lastMover = frame.racer; }
+  else if (frame.kind === "warp" && before.length) { await acts.playWarp(view, frame, before); if (travels) state.lastMover = frame.racer; }
+  // Points wait for their own moment: until then everyone shows the score they had.
+  const scored = frame.kind === "finish" ? [] : acts.changes(before, frame.racers);
+  const trades = frame.kind === "trade" || !before.length;
+  const standing = { ...frame, racers: scored.length && !trades ? acts.unscored(frame.racers, before) : frame.racers };
+  if (frame.kind === "trip") showMoment({ upper: acts.who(view, frame.racer), headline: "Tripped!", detail: `${acts.nameOf(view, frame.racer)} trips and gets back up next turn.`, first: acts.cardOf(view, frame.racer) });
+  else if (frame.kind === "out" && !state.chomped.has(frame.racer)) showMoment({ upper: acts.who(view, frame.racer), headline: "Out!", detail: `${acts.nameOf(view, frame.racer)} is out of the race.`, first: acts.cardOf(view, frame.racer) });
+  await playMishap(view, standing, before, arrived);
+  if (frame.kind === "finish") {
+    const winner = stageSeat(view, frame.racer);
+    addLog(frame.text);
+    say(`<p class="status finish">${esc(frame.text)}</p>`);
+    if (winner && !centerAnimated()) banner({ text: `${winner.name} finishes ${frame.place === 1 ? "1st" : "2nd"}!`, kind: "finish", card: winner.card, colour: winner.colour }, 1900 * pace());
+    await acts.playFinish(view, frame, before);
+    settle(view, frame, before);
+    return;
   }
-  if (pickedUp) cue(view, "star");
-  await playMishap(view, frame, before, arrived);
-  state.shown = frame.racers;
-  draw(view, frame.racers, state.turn);
-  const risen = frame.racers.filter((racer) => !racer.tripped && racer.pos != null && was(racer)?.tripped);
-  if (risen.length) cue(view, "get-up");
-  if (svg) for (const racer of risen) getUp(svg, racer.idx, pace());
-  if (frame.kind === "move" || frame.kind === "state") { renderLineup(view); await wait(arrived ? 110 : 260); return; }
+  settle(view, standing, before);
+  if (scored.length && !trades) { await acts.playPoints(view, before, frame.racers, onStar(view, scored, frame.racers)); settle(view, frame, frame.racers); }
+  if (frame.kind === "move" || frame.kind === "state") {
+    await acts.playCopies(view, before, frame.racers);
+    if (!scored.length) await wait(arrived ? 60 : 200);
+    return;
+  }
   addLog(frame.text);
   personalNote(view, frame);
   if (frame.kind === "race_over") { state.roll = null; return; }
   if (frame.kind !== "roll") say(`<p class="status ${frame.kind}">${esc(frame.text)}</p>`);
-  renderLineup(view);
-  if (frame.kind === "power") {
-    // Powers resolve one at a time; the card of the racer using one pulses.
-    cue(view, "power");
-    // On stage: the star's own power jumps; anyone else's pops in at the corner with its name.
-    const user = stageSeat(view, frame.racer);
-    if (onStage()?.kind === "racer" && onStage().idx === frame.racer) flashPower();
-    else if (user) cameo(user, 2200 * pace());
-    document.querySelector(`.seat[data-idx="${frame.racer}"]`)?.classList.add("pulse");
-  } else if (frame.kind === "start") cue(view, "race-start");
-  else if (frame.kind === "recast") cue(view, "costume");
+  if (frame.kind === "start") { cue(view, "race-start"); await acts.playCopies(view, before, frame.racers); }
+  else if (frame.kind === "recast") {
+    cue(view, "costume");
+    showMoment({ upper: acts.who(view, frame.racer), headline: "Costume Change", detail: frame.text, first: acts.cardOf(view, frame.racer) });
+  }
   else if (frame.kind === "countdown") {
     cue(view, "last-round");
     banner({ text: frame.left === 1 ? "Last round!" : `${frame.left} rounds left!`, kind: "countdown" }, 2400 * pace());
-  } else if (frame.kind === "finish") { cue(view, "finish");
-    const winner = stageSeat(view, frame.racer);
-    if (winner) banner({ text: `${winner.name} finishes ${frame.place === 1 ? "1st" : "2nd"}!`, kind: "finish", card: winner.card, colour: winner.colour }, 1900 * pace()); document.querySelector(".board-wrap")?.classList.add("shake"); setTimeout(() => document.querySelector(".board-wrap")?.classList.remove("shake"), 500); }
-  await wait(frame.kind === "power" || frame.kind === "finish" ? 850 : frame.kind === "trade" || frame.kind === "countdown" ? 1400 : frame.kind === "turn" ? 200 : 500);
+  }
+  await wait(["trade", "countdown"].includes(frame.kind) ? 1400 : frame.kind === "recast" ? 1000 : frame.kind === "turn" ? 200 : frame.kind === "warp" ? 120
+    // Everyone else skipping for the same reason is one pause, not one for each.
+    : frame.kind === "skip" && rest[0]?.kind === "skip" ? 110 : 500);
+}
+/** Points picked up where a star lies, told apart from points a power gives. */
+function onStar(view, scored, racers) {
+  const tiles = state.board?.tiles ?? view.race.tiles;
+  return scored.every(({ idx, by }) => by > 0 && tiles[racers.find((racer) => racer.idx === idx)?.pos]?.kind === "star");
 }
 
 /** A surprise card that asks a question keeps its card on screen, with the racers to choose between as full cards. */
@@ -1558,6 +1627,7 @@ function showWildcardChoice(pending, seat) {
 function showPending(view) {
   const pending = view.pending;
   if (!pending) return callOver();
+  clearAct();   // the stage shows whose turn or question it is
   if (pending.mine === false && pending.type !== "continue") {
     // Someone else's turn or question. Its details are theirs alone; this says who is deciding what, about whom.
     callOver();
@@ -1771,13 +1841,21 @@ async function sync() {
       if (state.turn != null) starTurn(view, state.turn);
     } else if (state.screen !== `race-${view.race.number}`) renderRace(view);
     state.playing = true;
-    for (const frame of view.frames) {
+    for (let at = 0; at < view.frames.length;) {
       if (state.view !== view) break;
-      if (frame.seq < state.played) continue;
+      const frame = view.frames[at];
+      if (frame.seq < state.played) { at += 1; continue; }
       if (frame.kind === "turn" && !room.role) keepPlace(view, frame);
+      // A power and everything it did play as one moment; anything else plays by itself.
+      const end = cueEnd(view.frames, at), group = view.frames.slice(at, end);
+      const power = group.some((each) => each.kind === "power") || (["move", "warp", "trip"].includes(frame.kind) && frame.by != null);
       // A move that cannot be shown must not stop the game: it is skipped, and the next one goes on from there.
-      try { await playFrame(view, frame); } catch (error) { console.error("This move could not be shown:", error); }
-      state.played = frame.seq + 1;
+      try {
+        const shown = group.map((each) => withoutPrizes(view, each, power ? null : view.frames[end]));
+        if (power && state.shown.length) await playPower(view, shown, view.frames.slice(end)); else await playFrame(view, shown[0], view.frames.slice(end));
+      } catch (error) { console.error("This move could not be shown:", error); if (group.at(-1).racers && state.view === view) { state.shown = group.at(-1).racers; draw(view, state.shown, state.turn); renderLineup(view); } }
+      at = end;
+      state.played = group.at(-1).seq + 1;
     }
     state.playing = false;
     if (state.view !== view) return;
@@ -2760,6 +2838,14 @@ document.addEventListener("click", (event) => {
       setAudio(music || !sound, sound || !music);
     }
   } else if (action === "text") setLargerText(!largerText());
+  else if (action === "center") {
+    setCenter(!centerAnimated());
+    store.set("rollandtroll-center", centerAnimated() ? "animated" : "classic");
+    for (const button of document.querySelectorAll('[data-action="center"]')) {
+      button.setAttribute("aria-pressed", String(centerAnimated()));
+      button.textContent = `${centerAnimated() ? "Animated" : "Classic"} center`;
+    }
+  }
   else if (action === "speed") {
     state.fast = !state.fast;
     store.set("rollandtroll-speed", state.fast ? "fast" : "normal");

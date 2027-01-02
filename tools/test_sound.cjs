@@ -10,11 +10,40 @@ const path = require("node:path");
 const [address, browserName = "chromium", scene = ""] = process.argv.slice(2);
 const count = (list, id) => list.filter((each) => each.effect === id).length;
 
+/** Which frames the game plays as one moment (the same rule it uses itself). Runs in the page. */
+async function groupsOf(frames) {
+  const { cueEnd } = await import("/cues.js");
+  const groups = {};
+  for (let at = 0; at < frames.length;) {
+    const end = cueEnd(frames, at), part = frames.slice(at, end);
+    groups[at] = { end, power: part.some((frame) => frame.kind === "power") || (["move", "warp", "trip"].includes(frames[at].kind) && frames[at].by != null) };
+    at = end;
+  }
+  return groups;
+}
 /** What a race's frames say should be heard, worked out apart from the game's own code. */
-function expected(frames) {
+function expected(frames, groups) {
   const sum = { hop: 0, land: 0, "pushed-back": 0, power: 0, portal: 0, "beast-step": 0, finish: 0, "last-round": 0, costume: 0, "race-start": 0, "crossed-out": 0, showdown: 0, star: 0, surprise: 0, "get-up": 0 };
   let before = [];
-  for (const frame of frames) {
+  for (let at = 0; at < frames.length; at += 1) {
+    const frame = frames[at];
+    // A power and everything it did are one moment on screen: one power sound, one set of steps however many move.
+    const { end, power } = groups[at] ?? { end: at + 1 };
+    if (power) {
+      const after = frames[end - 1].racers, part = frames.slice(at, end);
+      const moves = after.map((racer) => { const old = before.find((each) => each.idx === racer.idx); return { racer, by: old && racer.pos != null && old.pos != null ? racer.pos - old.pos : 0 }; }).filter(({ by }) => by);
+      const warped = moves.filter(({ racer }) => part.some((each) => each.kind === "warp" && each.racer === racer.idx && each.source !== "HugeBabyPush"));
+      const walked = moves.filter((move) => !warped.includes(move));
+      if (part.some((each) => each.kind === "power")) sum.power += 1;
+      if (warped.length) sum.portal += 1;
+      if (walked.length) { sum.hop += Math.max(...walked.map(({ by }) => Math.abs(by))); sum.land += 1; }
+      if (walked.some(({ by }) => by < 0)) sum["pushed-back"] += 1;
+      if (after.some((racer) => { const old = before.find((each) => each.idx === racer.idx); return old && !racer.place && racer.points > old.points; })) sum.star += 1;
+      if (after.some((racer) => racer.pos != null && !racer.tripped && before.find((each) => each.idx === racer.idx)?.tripped)) sum["get-up"] += 1;
+      before = after;
+      at = end - 1;
+      continue;
+    }
     const was = (racer) => before.find((each) => each.idx === racer.idx);
     const moved = (racer) => was(racer) && racer.pos != null && was(racer).pos != null && racer.pos !== was(racer).pos;
     const mover = frame.racers.find((racer) => racer.idx === frame.racer);
@@ -73,7 +102,8 @@ async function race(browser) {
     await page.locator("#prompt button:enabled, .wild-choice .big-button").first().click({ timeout: 300 }).catch(() => {});
   }
   await page.waitForSelector('.podium [data-action="continue"]:visible', { timeout: 30000 });
-  const sounds = await heard(page), want = expected([...frames.values()].sort((a, b) => a.seq - b.seq));
+  const shown = [...frames.values()].sort((a, b) => a.seq - b.seq);
+  const sounds = await heard(page), want = expected(shown, await page.evaluate(groupsOf, shown));
   assert.deepEqual(page.errors, []);
   for (const [id, times] of Object.entries(want)) assert.equal(count(sounds, id), times, `${id}: once for each time it happens`);
   assert.ok(want.hop > 10 && want.power > 0, "the race had something to hear");
