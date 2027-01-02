@@ -26,7 +26,8 @@ async function drawnFonts(page, client, where) {
   const { root } = await client.send("DOM.getDocument", { depth: 0 });
   const { nodeIds } = await client.send("DOM.querySelectorAll", { nodeId: root.nodeId, selector: "[data-font-check]" });
   for (const nodeId of nodeIds) {
-    const { fonts } = await client.send("CSS.getPlatformFontsForNode", { nodeId });
+    // A number or a caption can finish its animation and leave the page between being listed and being looked at.
+    const { fonts } = await client.send("CSS.getPlatformFontsForNode", { nodeId }).catch((error) => { if (/Could not find node/.test(error.message)) return { fonts: [] }; throw error; });
     for (const font of fonts) {
       if (font.isCustomFont) { glyphs += font.glyphCount; continue; }
       const { outerHTML } = await client.send("DOM.getOuterHTML", { nodeId });

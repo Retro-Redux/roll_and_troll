@@ -258,8 +258,12 @@ export function createPlay({ state, say, draw, addLog, cue, wait, seatOf, render
     if (quiet && state.lastPower?.key === key) { if (state.lastPower.source === source) await repeat(view, frames, text); else cue(view, "power"); return; }
     state.lastPower = { key, source, count: 1 };
     if (c.moved.length || c.warped.length) closeTray();
-    if (named) { addLog(sentence === text ? text : `${text} ${sentence}`); personalNote(view, named); cue(view, "power"); }
-    say(`<p class="status power">${esc(text)}${sentence === text ? "" : ` ${esc(sentence)}`}</p>`);
+    // The rules' own line and the sentence, unless one of them already says all of it.
+    const same = text.replace(/ ([1-6])\.$/, (_, face) => ` ${amount(Number(face))}.`) === sentence;
+    const both = same ? text : sentence.startsWith(`${text.replace(/\.$/, "")},`) ? sentence : `${text} ${sentence}`;
+    state.lastPower.told = both;
+    if (named) { addLog(both); personalNote(view, named); cue(view, "power"); }
+    say(`<p class="status power">${esc(both)}</p>`);
     // In the center
     const pay = family === "pay" && affected.length;
     const gains = c.scored.find(({ idx }) => idx === actor)?.by ?? 0;
@@ -307,7 +311,8 @@ export function createPlay({ state, say, draw, addLog, cue, wait, seatOf, render
     state.lastPower.count += 1;
     cue(view, "power", true);
     if (onStage()?.kind === "racer" && onStage().idx === frames[0].racer) flashPower();
-    const line = `${text.replace(/\.$/, "")} ×${state.lastPower.count}.`;
+    // A line that said what happened keeps saying it: a count in its place would lose that.
+    const told = state.lastPower.told, line = told && told !== text ? told : `${text.replace(/\.$/, "")} ×${state.lastPower.count}.`;
     say(`<p class="status power">${esc(line)}</p>`);
     const latest = document.querySelector("#log p.latest:not(.note)");
     if (latest) { state.log[0] = line; latest.textContent = line; }
