@@ -121,7 +121,10 @@ async function check(browser, screen) {
   // Mirror copying Shadow can walk both of them to the finish one space at a time, asking Mirror at each step, before
   // anyone else has a turn. Such a race is played out and the next one begun.
   const next = page.locator(".podium-card button:not([hidden]), button.card.pick, #prompt button:not([disabled])");
-  for (let look = 0; look < (stars.size < 2 ? 600 : 200) && stars.size < 3; look += 1) {
+  // A racer with Steady Pace, its own or borrowed, is asked whether to move 5 and may not roll all race: play on until it was your roll once.
+  let rolled = false;
+  for (let look = 0; look < (stars.size < 2 || !rolled ? 600 : 200) && (stars.size < 3 || !rolled); look += 1) {
+    rolled ||= await page.evaluate(() => window.arrow.rolls > 0);
     stars.add(await page.locator(".onstage-name").first().textContent({ timeout: 300 }).catch(() => ""));
     stars.delete("");
     if (look % 4 === 0 || look >= 200) await next.first().click({ timeout: 300 }).catch(() => {});
