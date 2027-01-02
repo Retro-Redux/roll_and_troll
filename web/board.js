@@ -219,7 +219,7 @@ export function drawPieces(svg, racers, lineup, length, highlight, roll = null, 
       // A racer running as a beast wears the beast's face and a spiky ring in its own player colour.
       // Whoever has the steed rides it: the pig sits under the token, which moves up onto its back.
       // A tripped racer goes grey under a big cross.
-      piece.innerHTML = `<g class="piece-body">${steedArt}<g class="piece-rider"><polygon class="piece-jag" points="${JAGGED}" fill="${colour}"/><circle class="piece-ring" r="50" fill="${colour}"/><g class="piece-art" clip-path="url(#token-circle)">${portrait(racer.card, { token: true })}${beastArt(44)}</g><g class="piece-x"><path d="M-27,-27 L27,27 M27,-27 L-27,27"/><path d="M-27,-27 L27,27 M27,-27 L-27,27"/></g><text class="piece-flag" y="-34"></text></g></g><text class="piece-roll" y="-64"></text>`;
+      piece.innerHTML = `<g class="piece-body">${steedArt}<g class="piece-rider"><circle class="piece-halo" r="60"/><polygon class="piece-jag" points="${JAGGED}" fill="${colour}"/><circle class="piece-ring" r="50" fill="${colour}"/><g class="piece-art" clip-path="url(#token-circle)">${portrait(racer.card, { token: true })}${beastArt(44)}</g><g class="piece-x"><path d="M-27,-27 L27,27 M27,-27 L-27,27"/><path d="M-27,-27 L27,27 M27,-27 L-27,27"/></g><text class="piece-flag" y="-34"></text></g></g><text class="piece-roll" y="-64"></text>`;
       layer.appendChild(piece);
     }
     // A trade hands the piece to another player, so its ring takes that player's colour.
@@ -230,6 +230,8 @@ export function drawPieces(svg, racers, lineup, length, highlight, roll = null, 
     piece.classList.toggle("tripped", !!racer.tripped);
     piece.classList.toggle("beast", !!racer.beast);
     piece.classList.toggle("steed", !!racer.steed);
+    // A halo: what this racer does now is not what its card says. Its row in the list and its card tell what changed.
+    piece.classList.toggle("changed", !racer.place && !racer.out && Boolean(racer.has?.length || racer.muted || racer.stuck != null));
     piece.classList.toggle("active", racer.idx === highlight);
     piece.querySelector(".piece-flag").textContent = racer.place ? (racer.place === 1 ? "1st" : "2nd") : "";
     piece.querySelector(".piece-roll").textContent = roll && roll.racer === racer.idx ? roll.text : "";

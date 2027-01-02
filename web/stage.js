@@ -69,7 +69,19 @@ function starHtml() {
   return `<div class="onstage-star" style="--seat:${star.colour}"><div class="onstage-glow"><i class="onstage-rays"></i></div>
     <button class="onstage-art"${ground(star.card)} data-stage-card="${star.idx}" aria-label="${esc(star.name)}. Open card.">${art(star.card)}</button>
     <div class="onstage-info"><span class="onstage-turn">${esc(star.turn)}</span><strong class="onstage-name">${esc(star.name)}</strong>
-      <p class="onstage-power${star.summary.length > 135 ? " long" : ""}"><b>${esc(star.power)}.</b> <span>${esc(star.summary)}</span></p></div></div>`;
+      ${powerHtml()}</div></div>`;
+}
+/** The power the racer on stage has now: its own, or the one it copied, drew or stole, with the racer that one is from. */
+function powerHtml() {
+  const { power, summary, from, card } = star.now ?? star, borrowed = star.now && from;
+  return `<p class="onstage-power${summary.length > (borrowed ? 110 : 135) ? " long" : ""}${star.now ? " changed" : ""}">${borrowed ? `<i class="onstage-from">${portrait(card, { face: true })}</i>` : ""}<b>${esc(power)}${borrowed ? ` <small>from ${esc(from)}</small>` : ""}.</b> <span>${esc(summary)}</span></p>`;
+}
+/** The racer on stage got another power, or lost the one it had: only that line changes, the picture goes on. */
+export function showNow(now) {
+  if (star?.kind !== "racer" || JSON.stringify(star.now ?? null) === JSON.stringify(now)) return;
+  star.now = now;
+  const line = host()?.querySelector(".onstage-star .onstage-power");
+  if (line) line.outerHTML = powerHtml();
 }
 
 function drawStar() {
@@ -90,7 +102,7 @@ export const onStage = () => star;
 /** The racer whose turn it is: { idx, card, name, power, summary, turn, colour }. */
 export function showRacer(racer) {
   // The same racer again (a second question in its turn) stays as it is, mid-animation.
-  if (star?.kind === "racer" && star.idx === racer.idx && star.card === racer.card && star.colour === racer.colour && host()?.querySelector(".onstage-star")) return;
+  if (star?.kind === "racer" && star.idx === racer.idx && star.card === racer.card && star.colour === racer.colour && host()?.querySelector(".onstage-star")) return showNow(racer.now ?? null);
   star = { kind: "racer", ...racer };
   drawStar();
 }

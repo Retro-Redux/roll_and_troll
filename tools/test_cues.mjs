@@ -12,6 +12,7 @@ const [python = existsSync(join(server, ".venv/bin/python")) ? ".venv/bin/python
 globalThis.matchMedia = () => ({ matches: false, addEventListener() {} });
 globalThis.addEventListener = () => {};
 const { COVERED, cueEnd, tell } = await import("../web/cues.js");
+const { createNews, gathered, lastingOf } = await import("../web/lasting.js");
 const { cast, owners, races } = JSON.parse(execFileSync(python, ["../tools/scenes/frames.py", matches], { cwd: server, maxBuffer: 2 ** 30 }));
 
 // Racers whose power is not reported as a power, because something else on screen already shows it.
@@ -49,6 +50,32 @@ for (const { frames } of races) {
   assert.equal(covered, frames.length, "every frame is in exactly one moment");
 }
 assert.ok(named > 1000, "there was something to check");
+
+// What lasts is always told: who has whose power, in the card's own words and until when; who lost one; who tripped.
+let told = 0, silent = 0;
+for (const { frames } of races) {
+  const news = createNews();
+  let before = null;
+  for (const frame of frames) {
+    if (!frame.racers) continue;
+    const { racers } = frame, ctx = { cast, name: (idx) => cast[racers.find((racer) => racer.idx === idx).card].name };
+    const lines = news.tell(racers, ctx);
+    for (const racer of racers) {
+      const was = before?.find((each) => each.idx === racer.idx), held = lastingOf(racers, racer, ctx), name = ctx.name(racer.idx);
+      for (const { title, text, until } of [...held, ...gathered(lines)]) assert.ok(!/undefined|null|NaN/.test(`${title}${text}${until}`), `${title} ${text} ${until}`);
+      if (racer.out || racer.place) { assert.equal(held.length, 0); continue; }
+      if (racer.muted) { silent += 1; assert.equal(racer.has.length, 0, "a racer without its power has no other one either"); assert.equal(held[0].key, "muted"); }
+      for (const card of racer.has) {
+        const line = held.find((each) => each.key === `has:${card}`);
+        assert.ok(line.title.includes(cast[card].power) && line.text.includes(cast[card].summary) && line.until, `${name} has ${card}`);
+        if (was?.card === racer.card && !was.has.includes(card) && !was.muted) { told += 1; assert.ok(lines.some((each) => each.key === `has:${card}`), `${name} getting ${card} is news`); }
+      }
+      if (racer.tripped && !was?.tripped) assert.ok(lines.some((each) => each.key === "trip" && each.title.includes(name)), `${name}'s trip is news`);
+    }
+    before = racers;
+  }
+}
+assert.ok(told > 20 && silent > 20, `there was something to tell: ${told} powers, ${silent} times none`);
 // A power that changed nothing still says something.
 const nothing = { actor: "Somebody", power: "Something", moves: [], warps: [], trips: [], outs: [], points: [], affected: [], rivals: 3, length: 30 };
 assert.match(tell("NoSuchPower", nothing), /Somebody uses Something/);

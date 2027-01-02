@@ -115,6 +115,8 @@ def moments(view):
                 for racer in frame["racers"]:
                     if racer["has"] and racer["has"] != was[racer["idx"]]["has"] and racer["card"] == ability_card("CopyLead"):
                         yield "copying the leader", short, start, end, here
+                    if was[racer["idx"]]["has"] and not racer["has"] and not racer.get("muted") and not racer["out"] and not racer["place"]:
+                        yield "nobody to reflect", short, start, end, here
             elif frame["kind"] == "start":
                 for racer in frame["racers"]:
                     if racer["has"]:

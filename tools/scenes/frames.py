@@ -19,5 +19,5 @@ if __name__ == "__main__":
     with Pool(4) as pool:
         races = [race for kept in pool.imap(play, range(int(sys.argv[1]) if len(sys.argv) > 1 else 60)) for race in kept]
     sources = {frame["source"] for race in races for frame in race["frames"] if frame.get("source")}
-    json.dump({"cast": {card: {"name": entry["name"], "power": entry["power"]} for card, entry in CAST.items()},
+    json.dump({"cast": {card: {"name": entry["name"], "power": entry["power"], "summary": entry["summary"]} for card, entry in CAST.items()},
                "owners": {source: ability_card(source) for source in sorted(sources)}, "races": races}, sys.stdout, separators=(",", ":"))
