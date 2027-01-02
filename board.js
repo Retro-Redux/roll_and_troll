@@ -29,21 +29,29 @@ function centre(position) {
 const icon = (name, x, y, size) => `<image class="tile-icon" href="assets/tiles/${name}.webp" x="${x - size / 2}" y="${y - size / 2}" width="${size}" height="${size}"/>`;
 
 // How far the middle of each drawing is from the middle of its picture, as a share of the picture: [right, down].
-const OFF_CENTER = { forward: [0, .045], back: [0, .045], portal: [.023, 0], star: [0, .025], trip: [.047, .072], wildcard: [.031, .076] };
+const OFF_CENTER = { forward: [0, .045], back: [0, .045], star: [0, .025], trip: [.047, .072] };
 /** A tile drawing whose middle sits exactly on (x, y). */
 const centered = (name, x, y, size) => icon(name, x - OFF_CENTER[name][0] * size, y - OFF_CENTER[name][1] * size, size);
 /** Lettering centered on (x, y): a line's y is its foot, and capitals and digits are about .7 of their size tall. */
 const lettering = (text, x, y, size, kind = "") => `<text class="tile-num${kind}" x="${x}" y="${y + size * .35}">${text}</text>`;
 
+/** A space that is its picture from edge to edge (portals, the surprise), with its number on top in white. */
+const filled = (name, x, y) => `<g transform="translate(${x - 45} ${y - 45})" clip-path="url(#space-art)" pointer-events="none"><image href="assets/tiles/${name}-space.webp" width="90" height="90"/></g>`;
+const spaceNumber = (position, x, y, kind = "") => `<text class="space-num${kind}" x="${x + 14}" y="${y + 26}">${position}</text>`;
+
 function tileMark(tile, x, y) {
   if (!tile) return "";
-  if (tile.kind === "warp") return `${centered("portal", x, y - 1, 92)}${lettering(tile.pair, x, y - 1, 28, " portal")}<text class="tile-sub" x="${x}" y="${y + 41}">to ${tile.to}</text>`;
+  if (tile.kind === "surprise") return filled("surprise", x, y);
+  if (tile.kind === "warp") return filled("portal", x, y) + lettering(tile.pair, x, y, 38, " portal");
   if (tile.kind === "trip") return centered("trip", x, y + 2, 98);
-  if (tile.kind === "star") return `${centered("star", x, y, 94)}${lettering(tile.amount, x, y + 4, 26)}`;
+  if (tile.kind === "star") return `${centered("star", x, y, 105)}${lettering(tile.amount, x, y + 4, 26)}`;
   const forward = tile.amount > 0;
   // The speed lines belong to the drawing, so the arrow itself, and its number with it, sits a little ahead.
   return `${centered(forward ? "forward" : "back", x, y, 106)}${lettering(`${forward ? "+" : "−"}${Math.abs(tile.amount)}`, x + (forward ? 8 : -8), y, 26)}`;
 }
+
+/** One space as the manual shows it: the same drawing and lettering as on the board, without a number. */
+export const tileFace = (tile) => `<svg viewBox="5 5 90 90" aria-hidden="true">${tileMark(tile, 50, 50)}</svg>`;
 
 export function boardSvg(race) {
   let spaces = "";
@@ -80,14 +88,11 @@ function tileLayer(race, tiles, wildcardWaiting) {
       if (!pairs.has(key)) pairs.set(key, String.fromCharCode(65 + pairs.size));
       tile = { ...tile, pair: pairs.get(key) };
     }
-    marks += `<text class="space-num" x="${x + 14}" y="${y + 26}">${position}</text>`;
-    if (tile) marks += tileMark(tile, x + 50, y + 50);
-  }
-  if (wildcardWaiting && race.wildcardAfter != null) {
-    // The first racer to move past this space turns over the surprise card.
-    const [cx, cy] = centre(race.wildcardAfter);
-    const free = !tiles[race.wildcardAfter];
-    marks += `${free ? centered("wildcard", cx, cy + 3, 82) : icon("wildcard", cx + 26, cy - 24, 44)}<g class="wildcard-mark" transform="translate(${cx} ${cy + 50})"><rect x="-46" y="-13" width="92" height="26" rx="13"/><text y="6">SURPRISE</text></g>`;
+    // The first racer to move past the surprise space turns over the surprise card. Its track has no other special spaces.
+    if (!tile && wildcardWaiting && position === race.wildcardAfter) tile = { kind: "surprise" };
+    const full = ["warp", "surprise"].includes(tile?.kind);
+    const number = spaceNumber(position, x, y, full ? " light" : "");
+    marks += full ? tileMark(tile, x + 50, y + 50) + number : number + tileMark(tile, x + 50, y + 50);
   }
   return marks;
 }
