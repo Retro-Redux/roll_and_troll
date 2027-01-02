@@ -52,3 +52,11 @@ def test_every_named_family_is_shipped():
     for family in re.findall(r'"([^",]+)"', looks):
         assert family in shipped, f"title look {family} is not shipped"
     assert {"Troll Display", "Troll Text", "Shrikhand"} <= shipped
+
+
+def test_only_signs_the_text_font_has_are_written():
+    # Any other sign would come from the device. Draw it instead, or check that Nunito has it and add it here.
+    for path in SOURCES:
+        text = re.sub(r"/\*.*?\*/|(?<!:)//[^\n]*", "", path.read_text(), flags=re.S)
+        strange = {sign for sign in text if ord(sign) > 126} - set("·»×’•…−")
+        assert not strange, f"{path.name} writes {strange}"

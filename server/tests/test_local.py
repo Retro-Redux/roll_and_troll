@@ -374,3 +374,53 @@ def test_a_pass_while_the_race_is_being_set_up_does_not_stop_the_match() -> None
                 break
         else:
             raise AssertionError("the match did not finish")
+
+
+def _mirror_match(seed: int, asks: bool = False):
+    """One race with Mirror in the person's hands against Shadow. Returns the match, the options Mirror was asked
+    about each time, and where everyone stood at each move."""
+    match = LocalMatch("Ann", 3, seed)
+    match.asks_lone_leader = asks
+    match.players[0].hand[0], match.players[1].hand = "copycat", ["scoocher"]
+    match._save()  # noqa: SLF001
+    asked = []
+    match.act("select", "copycat")
+    while match.stage == "race":
+        assert match.status != "error", match.error
+        pending = match.pending
+        value = pending["options"][0]["id"] if pending["type"] == "decision" else None
+        if pending.get("power") == "CopyLead":
+            asked.append(len(pending["options"]))
+        match.act(pending["type"], value)
+    assert match.status != "error", match.error
+    return match, asked, [[racer["pos"] for racer in frame["racers"]] for frame in match.frames]
+
+
+def test_mirror_is_only_asked_when_there_is_a_choice_and_the_race_is_the_same():
+    before = after = 0
+    for seed in range(12):
+        _, old, old_race = _mirror_match(seed, asks=True)
+        _, new, race = _mirror_match(seed)
+        assert race == old_race
+        assert all(options > 1 for options in new) and len(new) == sum(options > 1 for options in old)
+        before, after = before + len(old), after + len(new)
+    assert after < before
+
+
+def test_a_match_saved_while_mirror_was_still_asked_every_time_can_be_opened():
+    for seed in range(200):
+        match = LocalMatch("Ann", 3, seed)
+        if "copycat" in match.players[0].hand:
+            break
+    match.asks_lone_leader = True
+    match.act("select", "copycat")
+    lone = 0
+    while match.stage == "race" and lone < 3:
+        kind, value = answer_for(match.view())
+        lone += match.pending.get("power") == "CopyLead" and len(match.pending["options"]) == 1
+        match.act(kind, value)
+    assert lone == 3
+    saved = match.save()
+    del saved["asksLoneLeader"]
+    copy = LocalMatch.restore(saved)
+    assert copy.view() == match.view() and copy.save()["asksLoneLeader"] is True
