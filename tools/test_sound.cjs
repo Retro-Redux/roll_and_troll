@@ -10,13 +10,15 @@ const path = require("node:path");
 const [address, browserName = "chromium", scene = ""] = process.argv.slice(2);
 const count = (list, id) => list.filter((each) => each.effect === id).length;
 
-/** Which frames the game plays as one moment (the same rule it uses itself). Runs in the page. */
-async function groupsOf(frames) {
+/** Which frames the game plays as one moment (the same rule it uses itself). A question in the middle of one splits it:
+    `asked` holds how many frames there were each time the game stopped to ask. Runs in the page. */
+async function groupsOf([frames, asked]) {
   const { cueEnd } = await import("/cues.js");
   const groups = {};
   for (let at = 0; at < frames.length;) {
-    const end = cueEnd(frames, at), part = frames.slice(at, end);
-    groups[at] = { end, power: part.some((frame) => frame.kind === "power") || (["move", "warp", "trip"].includes(frames[at].kind) && frames[at].by != null) };
+    const stop = Math.min(...asked.filter((count) => count > frames[at].seq), Infinity);
+    const end = cueEnd(frames.filter((frame) => frame.seq < stop), at), part = frames.slice(at, end);
+    groups[at] = { end, power: part.some((frame) => frame.kind === "power") || part.some((frame) => ["move", "warp", "trip"].includes(frame.kind) && frame.by != null) };
     at = end;
   }
   return groups;
@@ -87,10 +89,11 @@ const hears = (page, song) => page.waitForFunction((name) => window.rollandtroll
 /** Plays one race and compares every sound with what the race's frames ask for. */
 async function race(browser) {
   const page = await open(browser, { sound: "on", music: "off" });
-  const frames = new Map();
+  const frames = new Map(), asked = new Set();
   page.on("response", async (reply) => {
     if (!/\/api\/match/.test(reply.url())) return;
     const view = await reply.json().catch(() => null);
+    if (view?.pending && view.race?.number === 1) asked.add(view.frameCount);
     for (const frame of view?.frames ?? []) if (view.race.number === 1) frames.set(frame.seq, frame);
   });
   await page.waitForFunction(() => performance.getEntriesByType("resource").filter((each) => each.name.includes("/effects/")).length === 47);
@@ -103,7 +106,7 @@ async function race(browser) {
   }
   await page.waitForSelector('.podium [data-action="continue"]:visible', { timeout: 30000 });
   const shown = [...frames.values()].sort((a, b) => a.seq - b.seq);
-  const sounds = await heard(page), want = expected(shown, await page.evaluate(groupsOf, shown));
+  const sounds = await heard(page), want = expected(shown, await page.evaluate(groupsOf, [shown, [...asked]]));
   assert.deepEqual(page.errors, []);
   // For a mismatch: every frame that changed a racer's points, so the moment can be found.
   const paid = () => shown.flatMap((frame, at) => (frame.racers ?? []).filter((racer) => { const old = shown.slice(0, at).findLast((each) => each.racers)?.racers.find((each) => each.idx === racer.idx); return old && old.points !== racer.points; })
