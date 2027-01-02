@@ -232,7 +232,7 @@ export function drawPieces(svg, racers, lineup, length, highlight, roll = null, 
     piece.classList.toggle("steed", !!racer.steed);
     piece.classList.toggle("active", racer.idx === highlight);
     piece.querySelector(".piece-flag").textContent = racer.place ? (racer.place === 1 ? "1st" : "2nd") : "";
-    piece.querySelector(".piece-roll").textContent = roll && roll.racer === racer.idx && !mine.has(racer.idx) ? roll.text : "";
+    piece.querySelector(".piece-roll").textContent = roll && roll.racer === racer.idx ? roll.text : "";
     if (spot) piece.style.transform = `translate(${spot.x}px, ${spot.y}px) scale(${spot.radius / 50})`;
   }
   // The loose beast: on the board from the moment its card is turned over until it runs off the end.
@@ -252,7 +252,7 @@ export function drawPieces(svg, racers, lineup, length, highlight, roll = null, 
     monster.querySelector(".piece-roll").textContent = roll && roll.racer === BEAST ? roll.text : "";
     monster.style.transform = `translate(${lair.x}px, ${lair.y}px) scale(${lair.radius / 50})`;
   }
-  drawPointers(svg, racers, roll);
+  drawPointer(svg);
   // Draw order: pieces sitting on top of a full space go above the others, and the moving piece above all.
   const order = (piece) => (piece.dataset.idx === BEAST ? 3 : roll && String(roll.racer) === piece.dataset.idx ? 2 : placed.get(piece.dataset.idx === BEAST ? BEAST : Number(piece.dataset.idx))?.top ? 1 : 0);
   const pieces = [...layer.children].filter((piece) => piece.dataset.idx != null);
@@ -269,50 +269,35 @@ export function spotOf(piece) {
   return x == null ? null : { x: Number(x), y: Number(y), radius: Number(size ?? 1) * 50 };
 }
 
-/** Called when the strip for an arrow along the top of the infield opens or closes, so the words there fit again. */
-let pointerTurned = () => {};
-export function onPointerStrip(run) { pointerTurned = run; }
-/** The bobbing arrow at each of your own racers, with the roll at its tail. Along the top edge it stands inside the
-    board and points up, so neither it nor the number ever leaves the board. */
-function drawPointers(svg, racers, roll) {
+// The racer you are about to roll for, if it is your roll now.
+let aimed = null;
+/** Put the bobbing arrow at your racer while it waits for your roll; null takes it away. */
+export function pointAt(svg, racer) {
+  aimed = racer;
+  if (svg) drawPointer(svg);
+}
+/** Along the top edge the arrow stands inside the board and points up, so it never leaves the board. */
+function drawPointer(svg) {
   const layer = svg.querySelector(".pointers");
   if (!layer) return;
-  for (const racer of racers) {
-    let pointer = layer.querySelector(`[data-for="${racer.idx}"]`);
-    const piece = svg.querySelector(`.pieces .piece[data-idx="${racer.idx}"]`);
-    if (!mine.has(racer.idx) || racer.pos == null || racer.place || !piece || piece.classList.contains("gone")) { pointer?.remove(); continue; }
-    if (!pointer) {
-      pointer = document.createElementNS("http://www.w3.org/2000/svg", "g");
-      pointer.setAttribute("class", "pointer");
-      pointer.dataset.for = racer.idx;
-      pointer.innerHTML = `<g class="pointer-turn"><g class="bob"><path d="M-26 -5H-12V-26H12V-5H26L0 21Z"/></g></g><text class="pointer-roll"></text>`;
-      layer.append(pointer);
-    }
-    pointer.querySelector("path").setAttribute("fill", piece.querySelector(".piece-ring").getAttribute("fill"));
-    pointer.querySelector(".pointer-roll").textContent = roll?.racer === racer.idx ? roll.text : "";
+  const piece = aimed == null ? null : svg.querySelector(`.pieces .piece[data-idx="${aimed}"]`);
+  let pointer = layer.firstElementChild;
+  if (!piece || piece.classList.contains("gone")) { pointer?.remove(); return; }
+  if (!pointer) {
+    layer.innerHTML = `<g class="pointer"><g class="pointer-turn"><g class="bob"><path d="M-26 -5H-12V-26H12V-5H26L0 21Z"/></g></g></g>`;
+    pointer = layer.firstElementChild;
   }
-  placePointers(svg);
-}
-/** Keep the arrows with their pieces. Called for every picture while a piece is moving. */
-export function placePointers(svg) {
-  let top = false;
-  for (const pointer of svg.querySelectorAll(".pointers .pointer")) {
-    const at = spotOf(svg.querySelector(`.pieces .piece[data-idx="${pointer.dataset.for}"]`));
-    if (!at) continue;
-    const inside = at.y < CELL;
-    top ||= inside;
-    // Under Start are the prizes, so there the arrow stands in the corner of the infield and leans towards its racer.
-    const corner = inside && at.x < CELL;
-    const x = corner ? CELL + 34 : at.x, y = corner ? CELL + 34 : inside ? 134 : at.y - Math.max(15, at.radius) - 29;
-    pointer.style.transform = `translate(${x}px, ${y}px)`;
-    pointer.querySelector(".pointer-turn").style.transform = corner ? `rotate(${(Math.atan2(at.y - y, at.x - x) * 180) / Math.PI - 90}deg)` : "";
-    pointer.classList.toggle("inside", inside);
-    const number = pointer.querySelector(".pointer-roll");
-    number.setAttribute("y", inside ? 73 : -41);
-    number.setAttribute("x", corner ? 30 : 0);
-  }
-  const wrap = svg.closest(".board-wrap");
-  if (wrap && wrap.classList.contains("pointer-top") !== top) { wrap.classList.toggle("pointer-top", top); pointerTurned(); }
+  pointer.dataset.for = aimed;
+  pointer.querySelector("path").setAttribute("fill", piece.querySelector(".piece-ring").getAttribute("fill"));
+  const at = spotOf(piece);
+  if (!at) return;
+  const inside = at.y < CELL;
+  // Under Start are the prizes, so there the arrow stands in the corner of the infield and leans towards its racer.
+  const corner = inside && at.x < CELL;
+  const x = corner ? CELL + 34 : at.x, y = corner ? CELL + 34 : inside ? 134 : at.y - Math.max(15, at.radius) - 29;
+  pointer.style.transform = `translate(${x}px, ${y}px)`;
+  pointer.querySelector(".pointer-turn").style.transform = corner ? `rotate(${(Math.atan2(at.y - y, at.x - x) * 180) / Math.PI - 90}deg)` : "";
+  pointer.classList.toggle("inside", inside);
 }
 
 // --- mishaps -------------------------------------------------------------------------------------

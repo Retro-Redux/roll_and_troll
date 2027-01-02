@@ -1,6 +1,6 @@
 import { enablePortraits, portrait } from "./portraits.js";
 import { GAME_NAME, MIX_NAME, SECOND_SET_NAME, TAGLINE } from "./config.js";
-import { BEAST, boardSvg, chomp, clearMishaps, drawPieces, drawTiles, flipFace, getUp, grind, hopSteed, knockOut, markSpace, PLAYER_COLORS, setBoardShape, setMine, shout, squash, stepMs, tumble } from "./board.js";
+import { BEAST, boardSvg, chomp, clearMishaps, drawPieces, drawTiles, flipFace, getUp, grind, hopSteed, knockOut, markSpace, PLAYER_COLORS, pointAt, setBoardShape, setMine, shout, squash, stepMs, tumble } from "./board.js";
 import { hush, musicScene, play, setMusic, setMusicVolume, setSound, setSoundVolume, unlockAudio } from "./audio.js";
 import { dieHtml, diceFaces, repaintDice, setDie, setDiceFaces, throwDice } from "./dice.js";
 import { api } from "./backend.js";
@@ -1716,6 +1716,7 @@ async function playPower(view, frames, rest) {
 
 async function playFrame(view, frame, rest = []) {
   const before = state.shown;
+  pointAt(app.querySelector(".board"), null);   // the turn goes on, also when it was played for you
   arrange(view, frame);
   if (frame.kind === "beast") return playBeast(view, frame);
   // The loose beast stands where the board last put it (its card appearing, the track being mirrored).
@@ -1849,6 +1850,9 @@ function showWildcardChoice(pending, seat) {
 
 function showPending(view) {
   const pending = view.pending;
+  // The arrow shows which racer is yours only while the game waits for your roll (or for the question that replaces it).
+  const yourRoll = pending && pending.mine !== false && !state.acting && (pending.type === "roll" || (pending.type === "decision" && pending.opens_turn));
+  pointAt(app.querySelector(".board"), yourRoll ? pending.racer : null);
   if (!pending) return callOver();
   clearAct();   // the stage shows whose turn or question it is
   if (pending.mine === false && pending.type !== "continue") {
@@ -2116,6 +2120,7 @@ async function act(type, value) {
   // One answer at a time: a second press before the first has landed must not answer the next question.
   if (!state.view || state.acting || document.getElementById("notice-layer")) return;   // a paused game takes no answers
   state.acting = true;
+  pointAt(app.querySelector(".board"), null);
   if (type === "decision") document.querySelector(".wild-choice")?.remove();
   const buttons = [...app.querySelectorAll("#prompt button")];
   for (const button of buttons) button.disabled = true;

@@ -1360,18 +1360,12 @@ body:has(#notice-layer .notice) .chat-home { z-index: 185; }
 .piece .piece-art { transform: scale(.85); }
 .piece.tripped .piece-art { transform: rotate(90deg) scale(.85); }
 
-/* Your own racer: an arrow in your colour, bobbing, with the roll at its tail. */
-.pointer { transition: transform .15s linear; }
-.board .pieces.driven ~ .effects .pointer { transition: none; }
+/* Your roll: an arrow in your colour, bobbing at the racer you roll for. */
 .pointer path { stroke: var(--ink); stroke-width: 6; stroke-linejoin: round; }
 .pointer.inside .pointer-turn { transform: scaleY(-1); }
 .pointer .bob { animation: bob .78s ease-in-out infinite; }
 @keyframes bob { 0%, 100% { transform: translateY(-7px); } 50% { transform: translateY(0); } }
-.pointer-roll { fill: var(--yellow); stroke: var(--ink); stroke-width: 8; paint-order: stroke fill; text-anchor: middle; font: 400 46px var(--display); }
-@media (prefers-reduced-motion: reduce) { .pointer { transition: none; } .pointer .bob { animation: none; } }
-/* An arrow standing along the top of the infield gets its own strip: the words start below it. */
-.board-wrap.pointer-top .act-center { top: 30%; }
-.board-wrap.tall.pointer-top .act-center { top: 16.4%; }
+@media (prefers-reduced-motion: reduce) { .pointer .bob { animation: none; } }
 
 /* The power a racer runs with because it copied, drew or took it. It shares the name's line, so every row in the
    list keeps the same height. */
