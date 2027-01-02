@@ -42,7 +42,16 @@ $('nav a'+(isMusic?':last-child':':first-child')).setAttribute('aria-current','p
 const report=s=>$('[role=status]').textContent=s;
 const load=(k,f)=>{try{return JSON.parse(localStorage.getItem('rt-sound-'+k))??f}catch{return f}};
 function save(k,v){try{localStorage.setItem('rt-sound-'+k,JSON.stringify(v))}catch{report('Storage blocked. Copy picks before leaving.')}}
-const picks=load('picks',{}), levels=load('levels',{music:70,effects:80});
+const approved={
+ tap:2,card:2,'your-turn':1,hurry:1,notice:2,joined:1,roll:[1,2,3],hop:2,land:2,
+ power:[1,2,3],trip:[1,3],'beast-chomp':1,'beast-growl':2,'knocked-out':2,pig:2,
+ surprise:[1,2,3],finish:[1,2,3],point:1,grave:1,winner:[2,3],
+ 'dice-stop':3,'race-start':3,portal:1,'pushed-back':3,star:[1,2],showdown:2,
+ 'crossed-out':2,'get-up':3,costume:1,'last-round':3,podium:3,rainbow:[1,2,3],chat:3
+};
+const previous=load('picks',{});
+const defaults=Object.fromEntries(Object.entries(approved).map(([id,v])=>[id,Array.isArray(v)?'random':v]));
+const picks=load('picks-v2',{...Object.fromEntries(Object.entries(previous).filter(([id])=>['menu','race','party'].includes(id))),...defaults}), levels=load('levels',{music:70,effects:80});
 const legacy={tap:'click',card:'card','your-turn':'card',hurry:'card',notice:'card',joined:'card',hop:'step','beast-step':'step',land:'land',roll:'roll',power:'power',surprise:'power',trip:'trip',grave:'trip','beast-chomp':'chomp','beast-growl':'chomp','knocked-out':'out',pig:'oink',finish:'finish',winner:'finish',point:'point'};
 const names={menu:'Menu & lobby',race:'Race',party:'Final scores'};
 const title=id=>id.replaceAll('-',' ').replace(/^./,x=>x.toUpperCase());
@@ -75,7 +84,11 @@ function stopFx(){
  run++;timers.forEach(clearTimeout);timers=[];
  nodes.forEach(n=>n.stop());nodes=[];
 }
-function selected(id){return picks[id]??1}
+function draw(id){
+ const pool=approved[id];
+ return pool[Math.floor(Math.random()*pool.length)];
+}
+function selected(id){return picks[id]==='random'?draw(id):picks[id]??1}
 async function play(id,opt=selected(id)){
  unlock();stopFx();const token=run,fast=$('#fast').checked,step=fast ? .06 : .15,roll=fast ? .3 : .7;
  const queue=[];
@@ -88,8 +101,8 @@ async function play(id,opt=selected(id)){
   add('your-turn',0);add('roll',.65);add('dice-stop',.65+roll);
   const start=.87+roll;hops('hop',selected('hop'),5,start);
   add('land',start+5*step);add('power',start+5*step+.32);add('trip',start+5*step+.93);
- }else if(['hop','beast-step'].includes(id))hops(id,opt,6,0);
- else if(id==='power'){for(let i=0;i<4;i++)add(id,i*.45,opt,i)}
+ }else if(id==='hop'||(id==='beast-step'&&$('#six')?.checked))hops(id,opt,6,0);
+
  else {
   add(id,0,opt);
   if(id==='roll')add('dice-stop',roll);
@@ -97,7 +110,7 @@ async function play(id,opt=selected(id)){
  }
  await Promise.all(queue.map(async q=>{if(q.n!=='Now')q.buf=await buffer('effects/'+q.which+'-'+q.n+'.mp3')}));
  if(token!==run)return;
- report(id==='turn'?'Practice turn':title(id)+' · '+(files(id).find(a=>a.option==opt)?.description??opt));
+ report(id==='turn'?'Practice turn':title(id)+' · '+(typeof opt==='number'?opt+' · ':'')+(files(id).find(a=>a.option==opt)?.description??opt));
  const t=ctx.currentTime+.015;
  for(const q of queue){
   if(q.n==='Now'){timers.push(setTimeout(()=>sounds[legacy[q.which]](q.which==='surprise'?4:q.pitch),q.at*1000));continue}
@@ -149,33 +162,46 @@ function btn(parent,txt,fn,cls=''){
 }
 function mark(id,value){
  if(value==null)delete picks[id];else picks[id]=value;
- save('picks',picks);$('textarea').hidden=true;
+ save('picks-v2',picks);$('textarea').hidden=true;
 }
 function choices(parent,id,opts){
  const s=el(parent,'select');s.setAttribute('aria-label','Pick for '+id);
- for(const v of ['',...opts,'none of these','no sound needed'])s.add(new Option(!v?'Pick…':typeof v==='number'?'Pick '+v:title(v),v));
+ for(const v of ['',...opts,'none of these','no sound needed'])s.add(new Option(!v?'Pick…':v==='random'?'Random':typeof v==='number'?'Pick '+v:title(v),v));
  s.value=picks[id]??'';s.classList.toggle('chosen',!!s.value);
  s.onchange=()=>{mark(id,+s.value||s.value||null);s.classList.toggle('chosen',!!s.value)};
 }
 $('#copy').onclick=async()=>{
  const box=$('textarea');box.hidden=false;
- box.value=Object.entries(picks).map(([k,v])=>k+': '+v).join('\n')||'No picks yet';
+ box.value=Object.entries(picks).map(([k,v])=>k+': '+(v==='random'?'random '+approved[k].join(', '):v)).join('\n')||'No picks yet';
  box.select();try{await navigator.clipboard.writeText(box.value);report('Picks copied')}catch{report('Select and copy the text below')}
 };
 const list=$('#list'),ids=Object.keys(moments);
 if(!isMusic){
+ const jump=el(list,'a','jump','Review Beast step ↓');jump.href='#beast-step';
  for(const [i,id] of ids.entries()){
   if(i===0||i===20)el(list,'h2','',i?'B · New cues & Beast steps':'A · Current cues');
   const row=el(list,'div','line'),info=el(row,'div');
   el(info,'h3','',title(id));el(info,'small','',moments[id]);
+  row.id=id;
+  const pool=approved[id],random=Array.isArray(pool);
+  if(pool)el(info,'strong','approval','✓ Approved · '+(random?'Random '+pool.join(', '):pool)+(id==='hop'?' · 6 steps':id==='power'?' · Single play':''));
+  else{
+   el(info,'strong','review','New options · Awaiting approval');
+   const label=el(info,'label','six');
+   const toggle=el(label,'input');toggle.type='checkbox';toggle.id='six';
+   label.append('Preview six steps');
+  }
   const bar=el(row,'div','choices');
   if(legacy[id])btn(bar,'Now',()=>play(id,'Now'),'now');
   for(const a of files(id)){
    const b=btn(bar,a.option,()=>play(id,a.option));b.title=a.description;
+   if(random?pool.includes(a.option):pool===a.option)b.classList.add('approved');
    b.setAttribute('aria-label',id+' '+a.option+' · '+a.description);
   }
-  choices(row,id,[...(legacy[id]?['Now']:[]),1,2,3]);
+  if(random)btn(bar,'Random',()=>play(id,draw(id)),'shuffle');
+  choices(row,id,[...(random?['random']:[]),...(legacy[id]?['Now']:[]),1,2,3]);
  }
+ if(location.hash==='#beast-step')requestAnimationFrame(()=>$('#beast-step').scrollIntoView({block:'center'}));
 }else{
  const panel=$('#panel'),s=el(panel,'select');s.setAttribute('aria-label','Effect over music');
  for(const id of ids)s.add(new Option(title(id),id));

@@ -506,20 +506,20 @@
   {
     "id": "beast-step",
     "option": 1,
-    "description": "big hollow log stomp",
-    "length": 0.10417
+    "description": "Hollow wooden stomp",
+    "length": 0.144
   },
   {
     "id": "beast-step",
     "option": 2,
-    "description": "heavy rubber boot splat",
-    "length": 0.14
+    "description": "Rubbery foot slap",
+    "length": 0.144
   },
   {
     "id": "beast-step",
     "option": 3,
-    "description": "low muted floor tom thump",
-    "length": 0.14
+    "description": "Crunchy gravel stomp",
+    "length": 0.144
   },
   {
     "id": "costume",
