@@ -133,9 +133,9 @@ def test_the_race_is_run_on_the_board_that_is_shown():
 def test_boards_are_original_unless_shuffled_is_asked_for():
     asked = {"name": "Ann", "opponents": 1, "seed": 4, "tracks": "second"}
     plain = json.loads(handle("POST", "/api/match", json.dumps(asked)))["body"]
-    assert plain["sets"]["shuffled"] is False and plain["race"]["wildcardAfter"] == 13
+    assert plain["shuffled"] is False and plain["race"]["wildcardAfter"] == 13
     mixed = json.loads(handle("POST", "/api/match", json.dumps({**asked, "shuffled": True})))["body"]
-    assert mixed["sets"]["shuffled"] is True and mixed["hand"] == plain["hand"]
+    assert mixed["shuffled"] is True and mixed["hand"] == plain["hand"]
     # A match saved before boards could be shuffled.
     saved = LocalMatch("Ann", 1, 4).save()
     del saved["shuffled"]
