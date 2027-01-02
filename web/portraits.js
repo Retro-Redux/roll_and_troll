@@ -39,7 +39,7 @@ export function portrait(id, { label, token = false, face = token } = {}) {
   const access = label ? 'tabindex="0" role="img"' : 'aria-hidden="true"';
   return `<svg class="portrait" data-racer="${id}" viewBox="${face ? faceBox(id) : "0 0 512 512"}" ${position} ${access}>
     ${label ? `<title>${label}</title>` : ""}
-    <image href="assets/racers/${id}-idle.webp" width="512" height="512"/>
+    <image href="assets/racers/${id}-idle.webp" width="512" height="512" decoding="sync"/>
   </svg>`;
 }
 

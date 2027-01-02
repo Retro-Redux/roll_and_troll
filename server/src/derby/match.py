@@ -739,19 +739,19 @@ class Match:
     # --- recording what the engine does -------------------------------------
     def _snapshot(self) -> list[dict[str, Any]]:
         assert self.engine is not None
-        length = self.engine.state.board.length
+        length, muted = self.engine.state.board.length, self._muted()
         # A racer knocked out stays where it stood until its own "out" frame, so the board can show it
         # leaving; the engine takes it off the track a few events earlier.
         waiting = {racer.idx for racer in self.engine.state.racers
                    if racer.eliminated and racer.idx not in self._out_shown}
         if waiting and self._last_snapshot:
             held = {entry["idx"]: entry for entry in self._last_snapshot}
-            return [held[racer.idx] if racer.idx in waiting and racer.idx in held else self._racer_view(racer, length)
+            return [held[racer.idx] if racer.idx in waiting and racer.idx in held else self._racer_view(racer, length, muted)
                     for racer in self.engine.state.racers]
-        return [self._racer_view(racer, length) for racer in self.engine.state.racers]
+        return [self._racer_view(racer, length, muted) for racer in self.engine.state.racers]
 
     @staticmethod
-    def _racer_view(racer: Any, length: int) -> dict[str, Any]:
+    def _racer_view(racer: Any, length: int, muted: frozenset[int] = frozenset()) -> dict[str, Any]:
         return {
             "idx": racer.idx,
             "pos": None if racer.position is None else max(0, min(racer.position, length)),
@@ -763,7 +763,36 @@ class Match:
             "steed": any(modifier.name == "HogKnightHog" for modifier in racer.modifiers),
             "beast": "WeremouthRampage" in racer.abilities,
             "has": Match._borrowed(racer),
+            **Match._lasting(racer, muted),
         }
+
+    @staticmethod
+    def _lasting(racer: Any, muted: frozenset[int]) -> dict[str, Any]:
+        """What else holds for this racer until further notice, sent only while it does: its powers are switched off,
+        whom it picked for a power that goes by that racer, and the number its die is stuck on."""
+        told: dict[str, Any] = {}
+        if racer.idx in muted:
+            told["muted"] = True
+        picks = {}
+        for ability in racer.active_abilities:
+            # Duckling keeps the number of the racer it picked, Seer the racer itself.
+            picked = getattr(ability, "soulmate_idx", None)
+            if picked is None:
+                picked = getattr(getattr(ability, "prediction", None), "idx", None)
+            if picked is not None and (card := ABILITY_CARDS.get(ability.name)):
+                picks[card] = picked
+        if picks:
+            told["picks"] = picks
+        stuck = next((modifier.value for modifier in racer.modifiers if modifier.name == "FixedDie"), None)
+        if stuck is not None:
+            told["stuck"] = stuck
+        return told
+
+    def _muted(self) -> frozenset[int]:
+        """The racers whose powers Static has switched off just now."""
+        assert self.engine is not None
+        return frozenset(idx for racer in self.engine.state.racers for ability in racer.active_abilities
+                         for idx in getattr(ability, "stash", ()))
 
     @staticmethod
     def _borrowed(racer: Any) -> list[str]:
@@ -791,6 +820,10 @@ class Match:
                 break
         return tiles
 
+    @staticmethod
+    def _plainly(snapshot: list[dict[str, Any]] | None) -> list[dict[str, Any]] | None:
+        return snapshot and [{key: value for key, value in racer.items() if key not in ("muted", "picks", "stuck")} for racer in snapshot]
+
     def _board_view(self) -> dict[str, Any]:
         assert self.engine is not None
         state = self.engine.state
@@ -802,7 +835,8 @@ class Match:
 
     def _frame(self, kind: str, *, text: str = "", force: bool = False, **extra: Any) -> None:
         snapshot = self._snapshot()
-        if not force and snapshot == self._last_snapshot and self._board_view() == self._board_shown:
+        # What only explains a racer travels with the next frame; it never makes one of its own.
+        if not force and self._plainly(snapshot) == self._plainly(self._last_snapshot) and self._board_view() == self._board_shown:
             return
         self._last_snapshot = snapshot
         board = self._board_view()

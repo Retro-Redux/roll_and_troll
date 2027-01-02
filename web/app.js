@@ -5,11 +5,13 @@ import { hush, musicScene, play, setMusic, setMusicVolume, setSound, setSoundVol
 import { dieHtml, diceFaces, repaintDice, setDie, setDiceFaces, throwDice } from "./dice.js";
 import { api } from "./backend.js";
 import { sillyName } from "./names.js";
-import { banner, clearOver, clearStage, duel, duelWinner, mountStage, onStage, showBeast, showGrid, showRacer, stageHtml, stagePaused, stageRoll, stageTap } from "./stage.js";
+import { picturesOf, picturesReady } from "./pictures.js";
+import { banner, clearOver, clearStage, duel, duelWinner, mountStage, onStage, showBeast, showGrid, showNow, showRacer, stageHtml, stagePaused, stageRoll, stageTap } from "./stage.js";
 import { act as showMoment, actWords, centerAnimated, clearAct, duet, setCenter } from "./center.js";
 import { amount, cueEnd, POINT_POWERS, spaces } from "./cues.js";
 import { animate, setClock, timeline } from "./motion.js";
 import { createPlay } from "./race-play.js";
+import { createNews, gathered, lastingOf, recastLine, rulesInPlay, tradeLines } from "./lasting.js";
 import { creditsHtml, reportLink } from "./help.js";
 import { chatSync, initChat } from "./chat.js";
 import { DRAFT_PICKS, HAND_SIZE, manualHtml, wireManual } from "./manual.js";
@@ -244,8 +246,7 @@ function inspectHtml(kind, back) {
     <div class="inspect-body"><div class="inspect-card">${cardHtml(seat.card)}</div>
       <div class="inspect-text"><h2>${esc(racer.name)}</h2>
         <p class="inspect-owner"><i style="background:${PLAYER_COLORS[seat.player]}"></i>${esc(player.name)}${isMe(player) ? " (you)" : ""} · ${livePoints(view, player)} pts${live ? ` · ${esc(seatStatus(live))}` : ""}</p>
-        <p><b>${esc(racer.power)}.</b> ${esc(racer.summary)}</p><p>${esc(racer.details)}</p>
-        ${borrowedPowers(live).map((other) => `<p class="inspect-borrowed"><b>${esc(other.power)}</b>, from ${esc(other.name)}. ${esc(other.summary)}</p>`).join("")}</div></div></div>`;
+        ${nowBlock(view, seat.idx)}<p><b>${esc(racer.power)}.</b> ${esc(racer.summary)}</p><p>${esc(racer.details)}</p></div></div></div>`;
 }
 
 /** Open the card of the racer on a space; with several racers there, ask which one first. */
@@ -839,7 +840,7 @@ function renderRace(view) {
         </div>
       </div>
       <!-- Everything to read or answer sits under the track, where it has room and is never clipped. -->
-      <div class="console"><div class="prompt" id="prompt" aria-live="polite"></div></div>
+      <div class="console"><div class="prompt" id="prompt" aria-live="polite"></div><div class="now-box" id="now" aria-live="polite"></div></div>
     </section>
     <aside class="side">
       <div class="lineup" id="lineup"></div>
@@ -880,8 +881,61 @@ function livePoints(view, player, racers = state.shown) {
   return Math.max(0, start + gained);
 }
 
-/** The racers whose powers this one has copied, drawn or stolen. */
-const borrowedPowers = (live) => (live && !live.out ? live.has ?? [] : []).map((card) => state.cast[card]).filter(Boolean);
+// --- what changed for a racer, for as long as it lasts (the lines themselves are in lasting.js) ---
+const news = createNews();
+const lastingWords = (view) => ({ cast: state.cast, name: (idx) => racerName(view, idx) });
+const lineHtml = ({ card, title, text, until }) => `<p class="now-line">${card ? `<i class="now-face">${portrait(card, { face: true })}</i>` : ""}<span><b>${esc(title)}</b> ${esc(text)}${until ? ` <em>${esc(until)}</em>` : ""}</span></p>`;
+/** For a racer's card and its row in the list: everything that differs from its own card right now. */
+function nowBlock(view, idx) {
+  const lines = lastingOf(state.shown, state.shown.find((racer) => racer.idx === idx), lastingWords(view));
+  return lines.length ? `<div class="now-block"><h3>Right now</h3>${lines.map(lineHtml).join("")}</div>` : "";
+}
+/** The short form, beside the racer's name in the list. */
+function changeTag(live) {
+  if (!live || live.out || live.place) return null;
+  if (live.muted) return { text: "No power" };
+  const held = (live.has ?? []).filter((card) => state.cast[card]);
+  if (held.length) return { card: held.at(-1), text: `${state.cast[held.at(-1)].power}${held.length > 1 ? ` +${held.length - 1}` : ""}` };
+  return live.stuck != null ? { text: `Stuck on ${live.stuck}` } : null;
+}
+
+// The notes under the message in the box below the board. News stays until the next turn begins, and long enough to be
+// read; after that the box keeps what holds for the racer whose turn it is.
+const READ_MS = 6500;
+function tellLasting(view, racers, extra = []) {
+  if (!racers?.length) return;
+  state.standing = racers;
+  const lines = [...extra, ...news.tell(racers, lastingWords(view))];
+  if (!lines.length || state.skipping) return paintNow(view);
+  const now = Date.now(), keys = new Set(lines.map(({ key, title }) => `${key}|${title}`));
+  state.news = [...(state.news ?? []).filter((old) => old.turn === state.turn && !keys.has(`${old.key}|${old.title}`)), ...lines.map((line) => ({ ...line, at: now, turn: state.turn }))].slice(-4);
+  // A power somebody gets for the first time in this race is held on screen a little, so there is time to read it.
+  state.told ??= new Set();
+  const first = lines.filter(({ key, title }) => key !== "trip" && !state.told.has(`${key}|${title}`));
+  for (const { key, title } of first) state.told.add(`${key}|${title}`);
+  if (first.length) state.holdUntil = now + Math.min(3200, 1400 + 700 * first.length) * pace();
+  paintNow(view);
+}
+/** The rest of the time a new power stays up before the race goes on. */
+async function holdNews() {
+  const left = (state.holdUntil ?? 0) - Date.now();
+  state.holdUntil = 0;
+  if (left > 0 && !state.skipping) await wait(left / pace());
+}
+function paintNow(view = state.view) {
+  const box = document.getElementById("now");
+  if (!box || !view?.lineup) return;
+  const racers = state.standing ?? [], words = lastingWords(view), id = ({ key, title }) => `${key}|${title}`;
+  // News that is no longer so, such as a reflected power lost again within the turn, goes at once.
+  const holding = new Set(racers.flatMap((racer) => lastingOf(racers, racer, words)).map(id));
+  state.news = (state.news ?? []).filter((line) => (line.turn === state.turn || Date.now() - line.at < READ_MS * pace()) && (!/^(has|muted|beast|steed)/.test(line.key) || holding.has(id(line))));
+  const own = state.turn == null ? [] : lastingOf(racers, racers.find((racer) => racer.idx === state.turn), words);
+  const rules = state.turn == null ? [] : rulesInPlay(state.cardsUp ?? []), told = new Set(own.map(id));
+  const html = racers.every((racer) => racer.out || racer.place) ? "" : gathered([...state.news.filter((line) => !told.has(id(line))), ...own, ...rules]).map(lineHtml).join("");
+  if (box.dataset.shown !== html) { box.dataset.shown = html; box.innerHTML = html; }
+}
+/** A new race, or one picked up in the middle: nothing said so far counts as news. */
+function startNews(racers = []) { news.forget(); if (racers.length) news.learn(racers); state.news = []; state.standing = racers; state.told = new Set(); state.holdUntil = 0; }
 
 function renderLineup(view) {
   const lineup = document.getElementById("lineup");
@@ -911,13 +965,20 @@ function renderLineup(view) {
     row.querySelector("em").textContent = status;
     row.querySelector("summary > span > small").innerHTML = `<bdi>${esc(player.name)}</bdi><b>${isMe(player) ? " (you)" : ""} · <span class="pts">${livePoints(view, player)} pts</span></b>`;
     // Whose power this racer runs with, for as long as it holds it.
-    const held = borrowedPowers(live).map((racer) => racer.power).join(", ");
+    const tag = changeTag(live);
     let line = row.querySelector(".borrowed");
-    if (!held) line?.remove();
+    if (!tag) line?.remove();
     else {
       if (!line) { line = document.createElement("small"); line.className = "borrowed"; row.querySelector(".seat-name").append(line); }
-      if (line.textContent !== held) line.textContent = line.title = held;
+      if (line.dataset.key !== `${tag.card ?? ""}:${tag.text}`) {
+        line.dataset.key = `${tag.card ?? ""}:${tag.text}`;
+        line.innerHTML = `${tag.card ? portrait(tag.card, { face: true }) : ""}<span>${esc(tag.text)}</span>`;
+        line.title = tag.text;
+      }
     }
+    // Opened, the row tells it in full below the racer's own power.
+    const block = live ? nowBlock(view, seat.idx) : "", old = row.querySelector(".now-block");
+    if (row.dataset.now !== block) { row.dataset.now = block; old?.remove(); row.insertAdjacentHTML("beforeend", block); }
   });
 }
 
@@ -1097,8 +1158,16 @@ function stageSeat(view, idx) {
   if (!seat) return null;
   const racer = state.cast[seat.card];
   const player = view.players.find((entry) => entry.id === seat.player);
-  return { idx, card: seat.card, name: racer.name, power: racer.power, summary: racer.summary, colour: PLAYER_COLORS[seat.player],
+  const live = state.shown.find((entry) => entry.idx === idx);
+  return { idx, card: seat.card, name: racer.name, power: racer.power, summary: racer.summary, now: nowOnStage(view, live), colour: PLAYER_COLORS[seat.player],
     turn: player && isMe(player) ? "Your turn" : `${player?.name ?? "Someone"}'s turn` };
+}
+/** The power a racer uses right now, when that is not the one on its card. */
+function nowOnStage(view, live) {
+  if (!live || live.out) return null;
+  if (live.muted) return { power: "No power right now", summary: lastingOf(state.shown, live, lastingWords(view))[0]?.text ?? "" };
+  const card = (live.has ?? []).filter((each) => state.cast[each]).at(-1);
+  return card ? { card, power: state.cast[card].power, from: state.cast[card].name, summary: state.cast[card].summary } : null;
 }
 /** The racer whose turn it is takes the stage. */
 function starTurn(view, idx) {
@@ -1137,6 +1206,7 @@ function say(html) {
   if (!prompt) return;
   prompt.innerHTML = html;
   repaintDice(prompt);
+  paintNow();
 }
 
 // --- dice ----------------------------------------------------------------------------------------
@@ -1585,7 +1655,7 @@ async function playMishap(view, frame, before, arrived = false) {
 /** One space further: as long as the piece takes to get there (see stepMs in board.js). */
 const step = (who) => wait(stepMs(who, state.fast) / pace());
 
-const acts = createPlay({ state, say, draw, addLog, cue: (view, id, over = false) => { if (over) hush(id); cue(view, id); }, wait, esc, closeTray, personalNote, renderLineup,
+const acts = createPlay({ state, say, tellLasting, draw, addLog, cue: (view, id, over = false) => { if (over) hush(id); cue(view, id); }, wait, esc, closeTray, personalNote, renderLineup,
   total: (view, idx, racers) => livePoints(view, view.players[view.lineup.find((seat) => seat.idx === idx).player], racers),
   seatOf: (view, idx) => {
     const seat = view.lineup.find((entry) => entry.idx === idx);
@@ -1695,6 +1765,8 @@ function settle(view, frame, before) {
   if (risen.length) cue(view, "get-up");
   if (svg) for (const racer of risen) getUp(svg, racer.idx, pace());
   renderLineup(view);
+  tellLasting(view, frame.racers);
+  if (onStage()?.kind === "racer") showNow(stageSeat(view, onStage().idx)?.now ?? null);
 }
 
 /** One power with everything it did: the frames that name it, move, trip and pay belong to the same moment. */
@@ -1712,11 +1784,14 @@ async function playPower(view, frames, rest) {
   await playMishap(view, { ...last, kind: "power" }, stood);
   settle(view, last, before);
   await acts.playCopies(view, before, last.racers, last.racer);
+  await holdNews();
 }
 
 async function playFrame(view, frame, rest = []) {
   const before = state.shown;
   pointAt(app.querySelector(".board"), null);   // the turn goes on, also when it was played for you
+  if (frame.kind === "start") { startNews(); state.cardsUp = []; }
+  else if (news.empty) startNews(before.length ? before : frame.racers);
   arrange(view, frame);
   if (frame.kind === "beast") return playBeast(view, frame);
   // The loose beast stands where the board last put it (its card appearing, the track being mirrored).
@@ -1728,6 +1803,7 @@ async function playFrame(view, frame, rest = []) {
     state.shown = frame.racers;
     draw(view, frame.racers, state.turn);
     addLog(frame.text);
+    state.cardsUp = [...(state.cardsUp ?? []), frame.title].filter(Boolean);
     await showWildcard(frame);
     return;
   }
@@ -1797,6 +1873,7 @@ async function playFrame(view, frame, rest = []) {
   if (scored.length && !trades) { await acts.playPoints(view, before, frame.racers, onStar(view, scored, frame.racers)); settle(view, frame, frame.racers); }
   if (frame.kind === "move" || frame.kind === "state") {
     await acts.playCopies(view, before, frame.racers);
+    await holdNews();
     if (!scored.length) await wait(arrived ? 60 : 200);
     return;
   }
@@ -1804,6 +1881,8 @@ async function playFrame(view, frame, rest = []) {
   personalNote(view, frame);
   if (frame.kind === "race_over") { state.roll = null; return; }
   if (frame.kind !== "roll") say(`<p class="status ${frame.kind}">${esc(frame.text)}</p>`);
+  if (frame.kind === "trade") tellLasting(view, frame.racers, tradeLines([frame.racer, frame.target].map((idx) => { const seat = view.lineup.find((entry) => entry.idx === idx), player = view.players[seat.player]; return { player: isMe(player) && !view.friends ? "You" : player.name, card: seat.card }; }), lastingWords(view)));
+  if (frame.kind === "recast") tellLasting(view, frame.racers, [recastLine(frame.racer, acts.cardOf(view, frame.racer), lastingWords(view))]);
   if (frame.kind === "start") { cue(view, "race-start"); await acts.playCopies(view, before, frame.racers); }
   else if (frame.kind === "recast") {
     cue(view, "costume");
@@ -1816,6 +1895,7 @@ async function playFrame(view, frame, rest = []) {
   await wait(["trade", "countdown"].includes(frame.kind) ? 1400 : frame.kind === "recast" ? 1000 : frame.kind === "turn" ? 200 : frame.kind === "warp" ? 120
     // Everyone else skipping for the same reason is one pause, not one for each.
     : frame.kind === "skip" && rest[0]?.kind === "skip" ? 110 : 500);
+  await holdNews();
 }
 /** Points picked up where a star lies, told apart from points a power gives. */
 function onStar(view, scored, racers) {
@@ -2059,6 +2139,11 @@ async function sync() {
   } else if (view.status === "select") {
     renderSelect(view);
   } else if (view.status === "racing" || view.status === "race_over") {
+    // Nothing of a race is shown before its racers' pictures are here.
+    state.playing = true;
+    await picturesReady(picturesOf(view));
+    state.playing = false;
+    if (state.view !== view) return state.view ? sync() : undefined;   // left meanwhile, or another match was opened
     if (state.place) {
       // A resumed match: the board, the racers and the log are drawn as they stood.
       catchUp(view);
@@ -2413,7 +2498,7 @@ async function resumeSolo() {
     state.board = null; state.beastAt = null; state.chomped = new Set(); state.lineup = null;
     state.wildcardWaiting = view.race.wildcardAfter != null;
     clearStage();
-    state.place = savedPlace(view);
+    state.place = savedPlace(view); state.cardsUp = [];
     soloKeeps = true;
     sync();
   } catch (error) {
@@ -2432,7 +2517,7 @@ function catchUp(view) {
   if (view.frames.find((frame) => frame.seq === turn)?.kind !== "turn") return;   // not this race after all: show it from its start
   for (const frame of view.frames) {
     if (frame.seq >= turn) break;
-    if (frame.kind === "wildcard") state.wildcardWaiting = false;
+    if (frame.kind === "wildcard") { state.wildcardWaiting = false; state.cardsUp = [...(state.cardsUp ?? []), frame.title].filter(Boolean); }
     if (frame.board) { state.board = frame.board; state.beastAt = frame.board.beast ?? null; }
     if (frame.kind === "beast") state.beastAt = frame.away ? null : frame.to;
     if (frame.lineup) { state.lineup = { race: view.race.number, seats: frame.lineup }; view.lineup = frame.lineup; }
@@ -2441,6 +2526,7 @@ function catchUp(view) {
   }
   state.log = log;
   state.played = turn;
+  startNews(state.shown);
 }
 
 /** This device was hosting a game when its page closed: the way to open it again, on the menu. */

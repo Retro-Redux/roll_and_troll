@@ -16,12 +16,36 @@
       "rollandtroll-speed": query.get("speed") ?? "normal", "rollandtroll-center": query.get("center") ?? "animated", "rollandtroll-text": query.get("text") ?? "normal",
       "rollandtroll-solo": JSON.stringify({ v: 1, match: { log: [], opponents: 3 }, races: 4, hand: 4, at: Date.now() }) };
     const storage = { getItem: (key) => kept[key] ?? null, setItem: (key, value) => { kept[key] = String(value); }, removeItem: (key) => { delete kept[key]; } };
+    // The lead-up (whose turn it is, the roll) is played out of sight, silently and many times faster, so the page opens
+    // on the action itself with everything standing as it would in the game.
+    let goLive = () => {};
+    const hurry = () => {
+      const RATE = 40, now = performance.now.bind(performance), today = Date.now, later = window.setTimeout.bind(window);
+      const frame = window.requestAnimationFrame.bind(window), animate = Element.prototype.animate, sound = AudioScheduledSourceNode.prototype.start;
+      const from = now(), dayFrom = today(), rushed = new Set();
+      let gained = 0, rate = RATE;
+      const extra = () => (rate === 1 ? gained : (now() - from) * (RATE - 1));
+      performance.now = () => now() + extra();
+      Date.now = () => Math.round(today() + extra());
+      window.setTimeout = (run, ms = 0, ...rest) => later(run, ms / rate, ...rest);
+      window.requestAnimationFrame = (run) => frame(() => run(performance.now()));
+      Element.prototype.animate = function (...args) { const made = animate.apply(this, args); if (rate > 1) { made.playbackRate = RATE; rushed.add(made); } return made; };
+      AudioScheduledSourceNode.prototype.start = function (...args) { return sound.apply(this, rate > 1 ? [args[0] ?? 0, 1e6] : args); };
+      goLive = () => {
+        if (window.sceneLive) return;
+        gained = extra(); rate = 1;
+        for (const made of rushed) if (made.playState === "running") made.playbackRate = 1;
+        window.sceneLive = true;
+      };
+    };
     const start = () => {
       Object.defineProperty(window, "localStorage", { value: storage });
       const real = window.fetch.bind(window);
       window.sceneOver = false;
+      window.sceneLive = false;
       window.playScene = (wanted) => {
         scene = wanted;
+        hurry();
         if (scene.turn != null) kept["rollandtroll-solo-place"] = JSON.stringify({ id: scene.view.id, race: scene.view.race.number, turn: scene.turn, log: [] });
         dispatchEvent(new Event("pointerdown"));   // the press was outside this page; the sound waits for one
         choose();
@@ -37,7 +61,11 @@
         await chosen;
         const since = Number(url.searchParams.get("since") ?? 0);
         if (since >= scene.view.frameCount) window.sceneOver = true;
-        return reply({ ...scene.view, frames: scene.view.frames.filter((frame) => frame.seq >= since) });
+        // What leads up to the action comes first and by itself: when the page asks for more, it has been played.
+        if (!window.sceneLive && (scene.from == null || since >= scene.from)) goLive();
+        // A race that is still on makes the page wait a little for the rest of a moment. Here there is no more to come.
+        const upTo = window.sceneLive ? Infinity : scene.from;
+        return reply({ ...scene.view, status: "race_over", ...(window.sceneLive ? {} : { pending: null }), frames: scene.view.frames.filter((frame) => frame.seq >= since && frame.seq < upTo) });
       };
       // Straight into the match, by the same buttons a player would press.
       const timer = setInterval(() => {
@@ -48,7 +76,7 @@
     const setup = `<base href="${base}"><script type="importmap">{"imports":{"${base}build.js":"data:text/javascript,export const BUILD='dev',CODE='dev'"}}<\/script>`;
     window.startScene = start;
     // Opened by itself with ?scene=name, it plays that moment at once.
-    if (query.get("scene")) fetch(`${base}scenes.json`).then((r) => r.json()).then((data) => window.playScene(data.scenes[query.get("scene")]));
+    if (query.get("scene")) fetch(`${base}scenes.json`).then((r) => r.json()).then((data) => { const one = data.scenes[query.get("scene")]; window.playScene({ ...one, from: one.about }); });
     document.open();
     start();
     document.write(page.replace("<head>", `<head>${setup}`));

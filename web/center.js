@@ -23,7 +23,8 @@ export function clearAct() {
   board.querySelector(".act")?.remove();
 }
 
-const pic = (source) => `<img class="act-pic" alt="" src="assets/${source.startsWith("/") ? source.slice(1) : `racers/${source}-idle`}.webp" />`;
+// Its own background colour stands in for a picture that is still on its way, and it is painted in one go with the box.
+const pic = (source) => `<img class="act-pic" alt="" decoding="sync"${PORTRAIT_COLOURS[source] ? ` style="background:${PORTRAIT_COLOURS[source]}"` : ""} src="assets/${source.startsWith("/") ? source.slice(1) : `racers/${source}-idle`}.webp" />`;
 
 /**
  * Show a moment: { upper, headline, detail, pics, later }. `pics` is a racer's card, or "/folder/picture" for other art.

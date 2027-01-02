@@ -8,9 +8,11 @@
   ul { list-style: none; margin: 10px 0 0; padding: 0; overflow: auto; flex: 1; }
   li button { width: 100%; text-align: left; font: inherit; padding: 6px 12px; border: 0; background: none; color: inherit; cursor: pointer; }
   li button:hover { background: #3a2e5c; } li button[aria-current] { background: #ffc914; color: #19162f; font-weight: 700; }
-  main { flex: 1; display: grid; place-items: center; overflow: auto; } main > * { grid-area: 1 / 1; }
+  main { flex: 1; display: grid; place-items: center; overflow: auto; position: relative; isolation: isolate; } main > * { grid-area: 1 / 1; }
   iframe { border: 0; width: 100%; height: 100%; background: #000; } iframe.phone { width: 390px; height: 844px; }
-  iframe.waiting { visibility: hidden; }
+  /* Spares lie under the page on show (and its surroundings), really painted, so their pictures are ready when they come on. */
+  iframe { position: relative; z-index: 2; box-shadow: 0 0 0 200vmax #221a38; } iframe.waiting { z-index: 0; pointer-events: none; box-shadow: none; }
+  main > p { z-index: 1; width: 100%; height: 100%; margin: 0; display: grid; place-items: center; background: #221a38; }
 </style></head>
 <body><nav><input id="find" placeholder="Find a racer, power or moment" aria-label="Find a scene" />
   <div class="tools"><button id="again">Replay</button><button id="next">Next</button>
@@ -18,38 +20,54 @@
     <label><input type="checkbox" id="classic" />Classic</label><label><input type="checkbox" id="larger" />Larger text</label><label><input type="checkbox" id="sound" />Sound</label></div>
   <ul id="list"></ul></nav><main id="stage"><p>Getting the game ready…</p></main>
 <script type="module">
+  import { cueEnd } from "./cues.js";
   const by = (id) => document.getElementById(id);
   const { scenes, titles } = await fetch("scenes.json").then((reply) => reply.json());
   const names = Object.keys(scenes).sort((one, two) => titles[one].localeCompare(titles[two]));
   let now = decodeURIComponent(location.hash.slice(1)) || names[0];
   const list = () => { const word = by("find").value.toLowerCase();
     by("list").innerHTML = names.filter((name) => titles[name].toLowerCase().includes(word)).map((name) => `<li><button data-name="${name}"${name === now ? " aria-current=true" : ""}>${titles[name]}</button></li>`).join(""); };
-  // Two game pages: the one on show, and a spare that has loaded out of sight and waits for the next moment. The one on
-  // show stays until the spare has drawn its race. The spare loads once the moment on show is over, so it never slows it.
+  // The game page on show stays until the next one has reached its action. Spares have loaded out of sight and wait for
+  // the next moments, so a few quick changes in a row come at once. They load while nothing is playing, so they never
+  // slow down what is on show.
   const settings = () => new URLSearchParams({ speed: by("fast").checked ? "fast" : "normal", center: by("classic").checked ? "classic" : "animated", text: by("larger").checked ? "larger" : "normal", sound: by("sound").checked ? "on" : "off" }).toString();
+  /** Where the action starts: the moment (as the game groups it) that the scene is about. */
+  const action = ({ about, turn, view: { frames } }) => {
+    let at = frames.findIndex((frame) => frame.seq === turn) + 1;
+    for (let end; (end = cueEnd(frames, at)) < frames.length && frames[end].seq <= about; at = end);
+    return frames[at].seq;
+  };
   const pause = (ms) => new Promise((done) => setTimeout(done, ms));
-  let shown = null, spare = null, order = 0;
-  const prepare = () => {
+  const SPARES = 3;
+  let shown = null, spares = [], order = 0;
+  const prepare = (count = 1) => {
     const wanted = `${settings()}&phone=${by("phone").checked}`;
-    if (spare?.dataset.settings === wanted) return spare;
-    spare?.remove();
-    spare = Object.assign(document.createElement("iframe"), { title: "The game", className: by("phone").checked ? "waiting phone" : "waiting", src: `scene.html?${settings()}` });
-    spare.dataset.settings = wanted;
-    by("stage").append(spare);
-    return spare;
+    for (const old of spares.filter((page) => page.dataset.settings !== wanted)) old.remove();
+    spares = spares.filter((page) => page.dataset.settings === wanted);
+    while (spares.length < count) {
+      const page = Object.assign(document.createElement("iframe"), { title: "The game", className: by("phone").checked ? "waiting phone" : "waiting", src: `scene.html?${settings()}` });
+      page.dataset.settings = wanted;
+      by("stage").append(page);
+      spares.push(page);
+    }
+    return spares[0];
   };
   const show = async (name) => {
     const mine = ++order;
     now = name; history.replaceState(null, "", `#${encodeURIComponent(name)}`); list();
     const page = prepare();
     while (!page.contentWindow?.sceneReady) { await pause(30); if (mine !== order) return; }
-    spare = null;
-    page.contentWindow.playScene(scenes[name]);
-    while (!page.contentDocument.querySelector(".race")) await pause(10);
-    if (shown) shown.remove(); else by("stage").querySelector("p")?.remove();
+    spares.shift();
+    page.contentWindow.playScene({ ...scenes[name], from: action(scenes[name]) });
+    // It comes on at the action. Before a race's first turn there is no lead-up: then it comes on with the first words.
+    const ready = () => { const inside = page.contentWindow; return inside.sceneLive && page.contentDocument.querySelector(scenes[name].turn == null ? ".race .act" : ".race"); };
+    for (const end = Date.now() + 4000; !ready() && Date.now() < end;) { await pause(10); if (mine !== order) { page.remove(); return; } }
+    const last = shown;
+    if (!last) by("stage").querySelector("p")?.remove();
     shown = page; page.className = page.className.replace("waiting", "").trim();
+    last?.remove();
     for (let waited = 0; waited < 15000 && !page.contentWindow?.sceneOver; waited += 100) { await pause(100); if (mine !== order) return; }
-    prepare();
+    for (let count = 1; count <= SPARES; count += 1) { await pause(150); if (mine !== order) return; while (!prepare(count) || !spares.every((each) => each.contentWindow?.sceneReady)) { await pause(50); if (mine !== order) return; } }
   };
   by("find").oninput = list;
   by("list").onclick = ({ target }) => target.dataset.name && show(target.dataset.name);
