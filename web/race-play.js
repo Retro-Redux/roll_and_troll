@@ -1,5 +1,5 @@
-import { boardSize, centre, markSpace, PLAYER_COLORS, shout, tumble } from "./board.js";
-import { act, actSpots, actWords, award, centerAnimated, clearAct, confetti, duet, flyPoint, meet, revealDetail, scorePop } from "./center.js";
+import { boardSize, centre, markSpace, onPointerStrip, PLAYER_COLORS, shout, tumble } from "./board.js";
+import { act, actSpots, actWords, award, centerAnimated, clearAct, confetti, duet, fitAct, flyPoint, meet, revealDetail, scorePop } from "./center.js";
 import { amount, ARCADE, CARTOON, cueOf, HYBRID, listed, movesText, outText, POINT_POWERS, pointsOf, signedMove, spaceName, spaces, tell } from "./cues.js";
 import { animate, pop, reduced, speed, timeline } from "./motion.js";
 import { burst, contact, hop, powerOnBoard, risePoint, spotsOf, swap, warp } from "./moves.js";
@@ -9,6 +9,7 @@ import { cameo, flashPower, onStage } from "./stage.js";
 // Plays what the rules already decided: steps, warps, powers and points, on the board, in the center and at the scores.
 // It is handed the game's own state and the few things only app.js can do; it never works out a result itself.
 
+onPointerStrip(fitAct);
 const has = (racer) => racer?.has ?? [];
 export function createPlay({ state, say, draw, addLog, cue, wait, seatOf, renderLineup, personalNote, closeTray, total, esc }) {
   const board = () => document.querySelector("#app .board");

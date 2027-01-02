@@ -269,6 +269,9 @@ export function spotOf(piece) {
   return x == null ? null : { x: Number(x), y: Number(y), radius: Number(size ?? 1) * 50 };
 }
 
+/** Called when the strip for an arrow along the top of the infield opens or closes, so the words there fit again. */
+let pointerTurned = () => {};
+export function onPointerStrip(run) { pointerTurned = run; }
 /** The bobbing arrow at each of your own racers, with the roll at its tail. Along the top edge it stands inside the
     board and points up, so neither it nor the number ever leaves the board. */
 function drawPointers(svg, racers, roll) {
@@ -308,7 +311,8 @@ export function placePointers(svg) {
     number.setAttribute("y", inside ? 73 : -41);
     number.setAttribute("x", corner ? 30 : 0);
   }
-  svg.closest(".board-wrap")?.classList.toggle("pointer-top", top);
+  const wrap = svg.closest(".board-wrap");
+  if (wrap && wrap.classList.contains("pointer-top") !== top) { wrap.classList.toggle("pointer-top", top); pointerTurned(); }
 }
 
 // --- mishaps -------------------------------------------------------------------------------------
