@@ -343,6 +343,7 @@ export function createPlay({ state, say, draw, addLog, cue, wait, seatOf, render
       at(190, () => contact(svg, "trip", field(c.tripped), { style: CARTOON }));
       return;
     }
+    if (family === "swap" && !c.pair) return;   // the swap was called off or changed nothing
     if (family === "swap") { const tones = c.pair.map(({ idx }) => PORTRAIT_COLOURS[cardOf(view, idx)]); at(590, () => contact(svg, "swap", c.pair.map(({ to }) => centre(to)), { style: ARCADE, tones })); return; }
     const landed = { pull: 425, slow: spec.look === "static" ? 0 : 290, boost: 270, follow: 350, shadow: 350, copy: 605 }[family];
     if (!landed) return;
