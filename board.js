@@ -28,13 +28,21 @@ function centre(position) {
 // Icons are drawn art (web/assets/tiles); the numbers and letters on them are written by the game.
 const icon = (name, x, y, size) => `<image class="tile-icon" href="assets/tiles/${name}.webp" x="${x - size / 2}" y="${y - size / 2}" width="${size}" height="${size}"/>`;
 
+// How far the middle of each drawing is from the middle of its picture, as a share of the picture: [right, down].
+const OFF_CENTER = { forward: [0, .045], back: [0, .045], portal: [.023, 0], star: [0, .025], trip: [.047, .072], wildcard: [.031, .076] };
+/** A tile drawing whose middle sits exactly on (x, y). */
+const centered = (name, x, y, size) => icon(name, x - OFF_CENTER[name][0] * size, y - OFF_CENTER[name][1] * size, size);
+/** Lettering centered on (x, y): a line's y is its foot, and capitals and digits are about .7 of their size tall. */
+const lettering = (text, x, y, size, kind = "") => `<text class="tile-num${kind}" x="${x}" y="${y + size * .35}">${text}</text>`;
+
 function tileMark(tile, x, y) {
   if (!tile) return "";
-  if (tile.kind === "warp") return `${icon("portal", x, y - 3, 72)}<text class="tile-num portal" x="${x}" y="${y + 5}">${tile.pair}</text><text class="tile-sub" x="${x}" y="${y + 43}">to ${tile.to}</text>`;
-  if (tile.kind === "trip") return icon("trip", x + 4, y + 6, 82);
-  if (tile.kind === "star") return `${icon("star", x, y + 4, 88)}<text class="tile-num" x="${x}" y="${y + 15}">${tile.amount}</text>`;
+  if (tile.kind === "warp") return `${centered("portal", x, y - 1, 92)}${lettering(tile.pair, x, y - 1, 28, " portal")}<text class="tile-sub" x="${x}" y="${y + 41}">to ${tile.to}</text>`;
+  if (tile.kind === "trip") return centered("trip", x, y + 2, 98);
+  if (tile.kind === "star") return `${centered("star", x, y, 94)}${lettering(tile.amount, x, y + 4, 26)}`;
   const forward = tile.amount > 0;
-  return `${icon(forward ? "forward" : "back", x, y + 8, 92)}<text class="tile-num" x="${x + (forward ? 6 : -6)}" y="${y + 15}">${forward ? "+" : "−"}${Math.abs(tile.amount)}</text>`;
+  // The speed lines belong to the drawing, so the arrow itself, and its number with it, sits a little ahead.
+  return `${centered(forward ? "forward" : "back", x, y, 106)}${lettering(`${forward ? "+" : "−"}${Math.abs(tile.amount)}`, x + (forward ? 8 : -8), y, 26)}`;
 }
 
 export function boardSvg(race) {
@@ -79,7 +87,7 @@ function tileLayer(race, tiles, wildcardWaiting) {
     // The first racer to move past this space turns over the surprise card.
     const [cx, cy] = centre(race.wildcardAfter);
     const free = !tiles[race.wildcardAfter];
-    marks += `${free ? icon("wildcard", cx, cy + 2, 78) : icon("wildcard", cx + 26, cy - 24, 44)}<g class="wildcard-mark" transform="translate(${cx} ${cy + 50})"><rect x="-46" y="-13" width="92" height="26" rx="13"/><text y="6">SURPRISE</text></g>`;
+    marks += `${free ? centered("wildcard", cx, cy + 3, 82) : icon("wildcard", cx + 26, cy - 24, 44)}<g class="wildcard-mark" transform="translate(${cx} ${cy + 50})"><rect x="-46" y="-13" width="92" height="26" rx="13"/><text y="6">SURPRISE</text></g>`;
   }
   return marks;
 }
