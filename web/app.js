@@ -5,7 +5,7 @@ import { hush, musicScene, play, setMusic, setMusicVolume, setSound, setSoundVol
 import { dieHtml, diceFaces, repaintDice, setDie, setDiceFaces, throwDice } from "./dice.js";
 import { api } from "./backend.js";
 import { sillyName } from "./names.js";
-import { banner, cameo, clearOver, clearStage, duel, duelWinner, flashPower, mountStage, onStage, showBeast, showGrid, showRacer, stageHtml, stagePaused, stageRoll, stageTap } from "./stage.js";
+import { banner, clearOver, clearStage, duel, duelWinner, mountStage, onStage, showBeast, showGrid, showRacer, stageHtml, stagePaused, stageRoll, stageTap } from "./stage.js";
 import { act as showMoment, actWords, centerAnimated, clearAct, duet, setCenter } from "./center.js";
 import { amount, cueEnd, POINT_POWERS, spaces } from "./cues.js";
 import { animate, setClock, timeline } from "./motion.js";
@@ -2954,7 +2954,7 @@ document.addEventListener("click", (event) => {
     if (input) state.name = input.value;
     state.shuffled = target.dataset.boards === "shuffled";
     store.set("rollandtroll-boards", target.dataset.boards);
-    sounds.click();
+    play("tap");
     redrawSetup();
     return app.querySelector(`[data-boards="${target.dataset.boards}"]`)?.focus();
   }
