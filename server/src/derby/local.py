@@ -109,7 +109,7 @@ class LocalMatch(Match):
 
     def save(self) -> dict[str, Any]:
         """The match as a recipe: how it was set up and every choice since. Small enough to store after each choice."""
-        return {"v": 1, "id": self.id, **self._recipe, "log": copy.deepcopy(self._log), "stands": self._stands()}
+        return {"v": 1, "id": self.id, **self._recipe, "asksLoneLeader": self.asks_lone_leader, "log": copy.deepcopy(self._log), "stands": self._stands()}
 
     def _stands(self) -> list[Any] | None:
         """Where the match stands, kept with a saved match. An update to the rules can make the same dice and choices
@@ -135,6 +135,7 @@ class LocalMatch(Match):
                     # Matches saved before boards could be shuffled, or racers left out, don't say.
                     shuffled=bool(saved.get("shuffled")), left_out=saved.get("leftOut") or [])
         match.id = str(saved["id"])
+        match.asks_lone_leader = bool(saved.get("asksLoneLeader", True))  # older saved matches don't say, and did ask
         for kind, value, player in saved["log"]:
             for _ in range(len(match.players) * 8):  # computer players draft one pick per look
                 if match.stage != "draft" or match.pending is not None:

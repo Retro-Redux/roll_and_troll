@@ -151,6 +151,8 @@ class HumanAgent(Agent):
         options = list(ctx.options)
         if not options:
             return None
+        if len(options) == 1 and ctx.source.name == "CopyLead" and not self.match.asks_lone_leader:
+            return options[0]  # Mirror has to copy the only racer in the lead: nothing to ask (N, 2027-01-02)
         choices = [{"id": str(index), **self.match.describe_option(option)} for index, option in enumerate(options)]
         if ctx.source.name not in MUST_CHOOSE:
             choices.append({"id": "pass", "label": "Pass"})
@@ -176,6 +178,9 @@ def check_left_out(cards: tuple[str, ...] | list[str], *, hosted: bool) -> tuple
 
 
 class Match:
+    # Matches saved before Mirror stopped being asked about a lone leader hold those answers, and go on being asked.
+    asks_lone_leader = False
+
     def __init__(self, human_name: str, opponents: int, seed: int | None = None, *, draft: bool = False,
                  cpu_delay: float = 0.0, racers: str = "base", tracks: str = "base",
                  stall_rounds: int = STALL_ROUNDS, friends: tuple[str, ...] | list[str] = (),
