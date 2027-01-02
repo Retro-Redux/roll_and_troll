@@ -5,6 +5,7 @@
 import { onChat, room, sayChat } from "./room.js";
 import { CHAT_LENGTH, chatParts, EMOJI } from "./emoji.js";
 import { PLAYER_COLORS } from "./board.js";
+import { play } from "./audio.js";
 
 const wide = matchMedia("(min-width: 981px)");   // below this the race screen is one column and the chat floats
 const roomy = matchMedia("(min-width: 601px)");   // from this width the lobby has the chat on the page itself
@@ -149,6 +150,7 @@ function heard(line) {
   const mine = line.name === room.players[room.you]?.name;
   if (stay || mine) toEnd();
   if (mine || layer.hidden) return;
+  play("chat");
   const seen = docked ? tab === "chat" : open && tab === "chat";
   if (seen) return;
   unread += 1;
