@@ -56,6 +56,25 @@ async function check(browser, screen) {
   });
   assert.equal(race.tall, screen.tall, `${screen.name}: the track is ${screen.tall ? "tall" : "wide"}`);
   assert.equal(race.spaces, 31, `${screen.name}: every space is drawn`);
+  // On every side of the board an arrow points at the next space its token moves to.
+  const wrong = await page.evaluate(async () => {
+    const { boardSvg } = await import(new URL("./board.js", document.baseURI).href);
+    const astray = [];
+    for (const amount of [2, -2]) {
+      const holder = document.createElement("div");
+      holder.innerHTML = boardSvg({ length: 30, tiles: Object.fromEntries(Array.from({ length: 29 }, (_, index) => [index + 1, { kind: "move", amount }])) });
+      const at = (position) => { const space = holder.querySelector(`[data-pos="${position}"]`); return [Number(space.getAttribute("x")), Number(space.getAttribute("y"))]; };
+      [...holder.querySelectorAll('.tile-icon')].forEach((arrow, index) => {
+        const position = index + 1, [x, y] = at(position), [nextX, nextY] = at(position + Math.sign(amount));
+        const turn = Number(/rotate\((-?\d+)\)/.exec(arrow.parentNode.getAttribute("transform") ?? "")?.[1] ?? (arrow.getAttribute("href").includes("back") ? 180 : 0));
+        const points = { 0: [1, 0], 90: [0, 1], "-90": [0, -1], 180: [-1, 0] }[turn];
+        if (points[0] !== Math.sign(nextX - x) || points[1] !== Math.sign(nextY - y)) astray.push(`${position} (${amount})`);
+      });
+      if (holder.querySelectorAll(".tile-icon").length !== 29) astray.push("missing arrows");
+    }
+    return astray;
+  });
+  assert.deepEqual(wrong, [], `${screen.name}: arrows point the way tokens move`);
   if (screen.touch && screen.tall) assert.ok(race.space >= 36, `${screen.name}: a space is ${race.space}px, big enough to tap`);
   assert.ok(race.boardBottom <= screen.height, `${screen.name}: the whole track is on the first screen`);
   // A plain Roll is always in reach. A long question with dice to pick from may run past a very short screen and scroll.
