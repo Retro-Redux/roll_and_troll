@@ -47,11 +47,11 @@ const approved={
  power:[1,2,3],trip:[1,3],'beast-chomp':1,'beast-growl':2,'knocked-out':2,pig:2,
  surprise:[1,2,3],finish:[1,2,3],point:1,grave:1,winner:[2,3],
  'dice-stop':3,'race-start':3,portal:1,'pushed-back':3,star:[1,2],showdown:2,
- 'crossed-out':2,'get-up':3,'beast-step':1,costume:1,'last-round':3,podium:3,rainbow:[1,2,3],chat:3
+ 'crossed-out':2,'get-up':3,'beast-step':3,costume:1,'last-round':3,podium:3,rainbow:[1,2,3],chat:3
 };
 const previous=load('picks',{});
 const defaults=Object.fromEntries(Object.entries(approved).map(([id,v])=>[id,Array.isArray(v)?'random':v]));
-const picks=load('picks-v3',{...load('picks-v2',{...Object.fromEntries(Object.entries(previous).filter(([id])=>['menu','race','party'].includes(id))),...defaults}),'beast-step':1}), levels=load('levels',{music:70,effects:80});
+const picks=load('picks-v4',{...load('picks-v3',{...load('picks-v2',{...Object.fromEntries(Object.entries(previous).filter(([id])=>['menu','race','party'].includes(id))),...defaults})}),'beast-step':3}), levels=load('levels',{music:70,effects:80});
 const legacy={tap:'click',card:'card','your-turn':'card',hurry:'card',notice:'card',joined:'card',hop:'step','beast-step':'step',land:'land',roll:'roll',power:'power',surprise:'power',trip:'trip',grave:'trip','beast-chomp':'chomp','beast-growl':'chomp','knocked-out':'out',pig:'oink',finish:'finish',winner:'finish',point:'point'};
 const names={menu:'Menu & lobby',race:'Race',party:'Final scores'};
 const title=id=>id.replaceAll('-',' ').replace(/^./,x=>x.toUpperCase());
@@ -162,7 +162,7 @@ function btn(parent,txt,fn,cls=''){
 }
 function mark(id,value){
  if(value==null)delete picks[id];else picks[id]=value;
- save('picks-v3',picks);$('textarea').hidden=true;
+ save('picks-v4',picks);$('textarea').hidden=true;
 }
 function choices(parent,id,opts){
  const s=el(parent,'select');s.setAttribute('aria-label','Pick for '+id);
