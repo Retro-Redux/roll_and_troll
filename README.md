@@ -70,7 +70,7 @@ The game remembers your whole career, glory and otherwise.
 - **A full match in minutes.** Draft a team of four, send one racer into each of four races, and score for finishing first or second.
 - **Two ways to play.** Take on one to five computer rivals with no mercy, or host a game for your friends.
 - **Two sets of 36 racers.** Play the first set, the wilder **Second Spin**, or shuffle all 72 together as **Full Troll**.
-- **Four tracks**: Sunny Sprint, Tangle Trail, Portal Parade and Wildcard Way, where 13 Surprise Cards turn the race upside down.
+- **Four tracks**: Sunny Sprint, Tangle Trail, Portal Parade and Wildcard Way, where 13 Surprise Cards turn the race upside down. Know them by heart? Shuffle the boards and the special spaces move every race.
 - **An illustrated manual** in the game, plus a gallery to meet every racer before you pick.
 - **Original art, music and sound** from start to finish line.
 - **Plays on a computer, tablet or phone**, right in the browser.

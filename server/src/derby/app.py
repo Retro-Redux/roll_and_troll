@@ -28,6 +28,7 @@ class NewMatch(BaseModel):
     draft: bool = False
     racers: Literal["base", "second", "both"] = "base"
     tracks: Literal["base", "second", "both"] = "base"
+    shuffled: bool = False
     rounds: int = Field(default=STALL_ROUNDS, ge=STALL_ROUNDS_RANGE[0], le=STALL_ROUNDS_RANGE[1])
 
 
@@ -99,12 +100,14 @@ def new_match(body: NewMatch) -> dict[str, Any]:
     if body.friends:
         with _turns:
             match = LocalMatch(body.name.strip(), body.opponents, draft=body.draft, racers=body.racers, tracks=body.tracks,
-                               stall_rounds=body.rounds, friends=[name.strip()[:24] for name in body.friends])
+                               stall_rounds=body.rounds, friends=[name.strip()[:24] for name in body.friends],
+                               shuffled=body.shuffled)
         matches[match.id] = match
         return match.view()
     match = Match(body.name.strip(), body.opponents, draft=body.draft, cpu_delay=0.7 if body.draft else 0.0,
                   racers=body.racers, tracks=body.tracks, stall_rounds=body.rounds,
-                  friends=[name.strip()[:24] for name in body.friends])
+                  friends=[name.strip()[:24] for name in body.friends],
+                  shuffled=body.shuffled)
     matches[match.id] = match
     match.start()
     return match.view()

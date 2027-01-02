@@ -105,9 +105,13 @@ async function check(browser, screen) {
 
   // Play on: the stage follows every turn and nothing breaks.
   const stars = new Set();
-  for (let look = 0; look < 200 && stars.size < 3; look += 1) {
-    stars.add(await page.locator(".onstage-name").first().textContent().catch(() => ""));
-    if (look % 4 === 0) await page.locator("#prompt button:not([disabled])").first().click({ timeout: 300 }).catch(() => {});
+  // Mirror copying Shadow can walk both of them to the finish one space at a time, asking Mirror at each step, before
+  // anyone else has a turn. Such a race is played out and the next one begun.
+  const next = page.locator(".podium-card button:not([hidden]), button.card.pick, #prompt button:not([disabled])");
+  for (let look = 0; look < (stars.size < 2 ? 600 : 200) && stars.size < 3; look += 1) {
+    stars.add(await page.locator(".onstage-name").first().textContent({ timeout: 300 }).catch(() => ""));
+    stars.delete("");
+    if (look % 4 === 0 || look >= 200) await next.first().click({ timeout: 300 }).catch(() => {});
     await page.waitForTimeout(150);
   }
   assert.ok(stars.size >= 2, `${screen.name}: other racers take the stage on their turns (${[...stars].join(", ")})`);

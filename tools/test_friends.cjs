@@ -114,6 +114,8 @@ async function step(page) {
   await host.waitForSelector("#qr svg path", { timeout: 15000 });
   assert.ok(await host.locator("#qr svg path").getAttribute("d").then((dots) => dots.length > 500), "the QR code is drawn");
   await host.click('[data-bots="2"]');
+  assert.equal(await host.locator('[data-boards="original"]').getAttribute("aria-pressed"), "true", "boards are not shuffled unless asked");
+  await host.click('[data-boards="shuffled"]');
   assert.equal(await host.locator(".lobby-players li.cpu").count(), 2);
   await shot(host, "lobby-alone");
 
@@ -131,7 +133,8 @@ async function step(page) {
   await host.waitForFunction(() => document.querySelectorAll(".lobby-players li.cpu").length === 1, null, { timeout: 15000 });
   await phone.waitForFunction(() => document.querySelectorAll(".lobby-players li.cpu").length === 1, null, { timeout: 15000 });
   assert.equal(await host.locator('[data-action="start"]').isDisabled(), false);
-  // Friends see every setting, also the round limit and the time to answer.
+  // Friends see every setting, also shuffled boards, the round limit and the time to answer.
+  assert.match(await phone.textContent(".lobby"), /on Sunny Sprint and Tangle Trail, with shuffled boards\./);
   assert.match(await phone.textContent(".lobby"), /A race is called after \d+ rounds\. Time to answer: 2 min\./);
   // A racer's picture as a face: the phone picks one, the host sees it and cannot take the same.
   await phone.click('[data-action="face-pick"]');

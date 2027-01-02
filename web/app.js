@@ -51,6 +51,7 @@ const state = {
   draft: store.get("rollandtroll-draft", "on") === "on",
   racers: store.get("rollandtroll-racers", "base"),
   tracks: store.get("rollandtroll-tracks", "base"),
+  shuffled: store.get("rollandtroll-boards", "original") === "shuffled",
   wildcards: [],
   board: null,
   beastAt: null,
@@ -508,6 +509,7 @@ function setupFields(people = 1) {
   const racerLabels = { base: GAME_NAME, second: SECOND_SET_NAME, both: MIX_NAME };
   const trackLabels = { base: "First two", second: SECOND_SET_NAME, both: "All four" };
   const trackNotes = { base: "Sunny Sprint, then Tangle Trail, then both again.", second: "Wildcard Way, then Portal Parade, then both again.", both: "One race on each of the four tracks." };
+  const boardNotes = { original: "Every space stays in its usual spot.", shuffled: "The special spaces move before every race." };
   const counts = room.role ? [0, 1, 2, 3, 4] : [1, 2, 3, 4, 5];
   const fits = (count) => count <= MAX_PLAYERS - people;
   const picked = room.role ? botCount(people) : cpuCount(people);
@@ -525,6 +527,10 @@ function setupFields(people = 1) {
       <div class="field"><span>Tracks</span>
         <div class="stepper" role="group" aria-label="Tracks">${SET_CHOICES.map((set) => `<button data-tracks="${set}" aria-pressed="${set === state.tracks}">${esc(trackLabels[set])}</button>`).join("")}</div>
         ${fieldNotes(trackNotes, state.tracks)}
+      </div>
+      <div class="field boards-field"><span>Shuffled boards</span>
+        <div class="stepper" role="group" aria-label="Shuffled boards"><button data-boards="original" aria-pressed="${!state.shuffled}">Off</button><button data-boards="shuffled" aria-pressed="${state.shuffled}">On</button></div>
+        ${fieldNotes(boardNotes, state.shuffled ? "shuffled" : "original")}
       </div>
       <div class="field"><span>Longest race, in rounds</span>
         <div class="stepper" role="group" aria-label="Longest race, in rounds">${ROUND_CHOICES.map((count) => `<button data-rounds="${count}" aria-pressed="${count === state.rounds}">${count}</button>`).join("")}</div>
@@ -1822,7 +1828,7 @@ async function startMatch() {
   const hosting = room.role === "host";
   const friends = hosting ? friendNames() : [];
   try {
-    state.view = await api("/api/match", { body: { name: (hosting ? room.players[0]?.name : state.name) || "Player", friends, opponents: hosting ? botCount(friends.length + 1) : cpuCount(), draft: state.draft, racers: state.racers, tracks: state.tracks, rounds: state.rounds } });
+    state.view = await api("/api/match", { body: { name: (hosting ? room.players[0]?.name : state.name) || "Player", friends, opponents: hosting ? botCount(friends.length + 1) : cpuCount(), draft: state.draft, racers: state.racers, tracks: state.tracks, shuffled: state.shuffled, rounds: state.rounds } });
     state.played = 0; state.shown = []; state.log = []; state.screen = ""; skipReveal = null;
     clearStage();
     if (hosting) roomPlaying(state.view.id); else { forgetSolo(); state.place = null; soloKeeps = true; keepSolo(); }
@@ -1834,7 +1840,7 @@ async function startMatch() {
 }
 
 // --- playing with friends: the lobby, joining by code, and what the room tells this screen -----------
-const matchChoices = () => ({ opponents: state.bots ?? 0, draft: state.draft, racers: state.racers, tracks: state.tracks, rounds: state.rounds, idle: idleChoice() });
+const matchChoices = () => ({ opponents: state.bots ?? 0, draft: state.draft, racers: state.racers, tracks: state.tracks, shuffled: state.shuffled, rounds: state.rounds, idle: idleChoice() });
 
 // How long someone whose game is open may sit on their turn before the game asks "Still there?" and then
 // plays for them. The host picks it; 0 is no limit.
@@ -2005,7 +2011,7 @@ function renderLobby() {
           <div class="stepper"><button data-action="idle-limit" aria-label="Time to answer: ${idleWords(idleChoice())}. Change">${idleWords(idleChoice())}</button></div></div>
         <button class="big-button" data-action="start"${friends ? "" : " disabled"}>Start the game</button>
         <p class="field-note lobby-warning">${friends ? "" : "The game can start once a friend has joined. To play against the computer alone, use Play on the main menu. "}The game runs on this device, so keep this page open and the screen on. If you drop out during a game, another player's device takes over. If none is ready, the game is saved here and waits for you.</p>`
-      : `<p class="lobby-how">${esc(setNames[choices.racers])} racers on ${esc(trackNames[choices.tracks])}. ${choices.draft ? "You draft your racers." : "Racers are dealt."} A race is called after ${Number(choices.rounds) || state.rounds} rounds. Time to answer: ${esc(idleWords(choices.idle)).toLowerCase()}.</p>
+      : `<p class="lobby-how">${esc(setNames[choices.racers])} racers on ${esc(trackNames[choices.tracks])}${choices.shuffled ? ", with shuffled boards" : ""}. ${choices.draft ? "You draft your racers." : "Racers are dealt."} A race is called after ${Number(choices.rounds) || state.rounds} rounds. Time to answer: ${esc(idleWords(choices.idle)).toLowerCase()}.</p>
         <p class="status waiting">Waiting for ${esc(people[0]?.name ?? "the host")} to start the game…</p>`}
       </div></div>
       ${state.error ? `<p class="error" role="alert">${esc(state.error)}</p>` : ""}
@@ -2635,6 +2641,15 @@ document.addEventListener("click", (event) => {
     play("tap");
     redrawSetup();
     return app.querySelector(`[data-${key}="${state[key]}"]`)?.focus();
+  }
+  if (target.dataset.boards) {
+    const input = document.getElementById("name");
+    if (input) state.name = input.value;
+    state.shuffled = target.dataset.boards === "shuffled";
+    store.set("rollandtroll-boards", target.dataset.boards);
+    play("tap");
+    redrawSetup();
+    return app.querySelector(`[data-boards="${target.dataset.boards}"]`)?.focus();
   }
   if (target.dataset.draft) {
     const input = document.getElementById("name");
