@@ -416,9 +416,13 @@ button.card:hover, button.card:focus-visible { transform: translateY(-10px) rota
 .menu-fields > :nth-child(3) { order: 3; } .menu-fields > :nth-child(4) { order: 1; } .menu-fields > :nth-child(5) { order: 2; } .menu-fields > :nth-child(-n+2) { order: 0; }
 .menu-fields .big-button { order: 4; align-self: end; width: 100%; }
 /* How racers are handed out also owns the empty cell beside Play, so a long note runs down into it. */
-.menu-fields > :nth-child(3) { grid-row: span 2; }
-.main-menu .menu-row { align-items: center; }
-@media (max-width: 760px) { .menu-fields { grid-template-columns: 1fr; } .menu-fields > * { order: 0 !important; grid-row: auto !important; } }
+.menu-fields > :nth-child(3) { grid-row: 3 / span 2; grid-column: 2; }
+/* Shuffled boards sits in the open spot beside Play, on one line. There is no room for its note there. */
+@media (min-width: 761px) {
+  .menu-fields > .boards-field { grid-row: 4; grid-column: 2; align-self: end; margin-bottom: 4px; grid-template-columns: 1fr 1fr; gap: 8px; align-items: center; }
+  .menu-fields > .boards-field .field-note { display: none; }
+}
+@media (max-width: 760px) { .menu-fields { grid-template-columns: 1fr; } .menu-fields > * { order: 0 !important; grid-row: auto !important; grid-column: auto !important; } }
 @media (max-height: 720px) and (min-width: 761px) { .main-menu .menu-logo img { height: 17vh; } .main-menu .field input, .main-menu .stepper button { min-height: 40px; } .main-menu .menu-panel { padding: 14px 20px; gap: 10px; } }
 /* The backdrop is pinned to the window, at its own proportions, so it never stretches when the page grows. */
 .race { background-attachment: fixed; }

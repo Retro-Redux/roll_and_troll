@@ -124,6 +124,7 @@ function pages(cast, wildcards) {
         <dt>Getting your racers</dt><dd><i>Draft them</i> to pick your own team, or <i>Quick deal</i> to be handed one.</dd>
         <dt>Racers</dt><dd>${esc(GAME_NAME)} for the first set, ${esc(SECOND_SET_NAME)} for the second, or ${esc(MIX_NAME)} for both shuffled together.</dd>
         <dt>Tracks</dt><dd>The first two tracks, the two ${esc(SECOND_SET_NAME)} tracks, or one race on each of the four.</dd>
+        <dt>Shuffled boards</dt><dd>Turn this on and the special spaces move to new spots before every race.</dd>
         <dt>Long races</dt><dd>How many rounds a race may run before it is called. ${STALL_ROUNDS} unless you change it.</dd>
       </dl>`,
     scene("setup")),
@@ -200,7 +201,7 @@ function pages(cast, wildcards) {
       <p>${esc(SECOND_SET_NAME)} is a second set of racers and two more tracks. Play it on its own or shuffle it into the first set.</p>
       <dl class="manual-terms stacked">
         <dt>${esc(TRACKS.portal)}</dt><dd>Six pairs of portals. Stopping on a portal warps you to its partner, forwards or backwards. Arriving by portal does not send you back.</dd>
-        <dt>${esc(TRACKS.wildcard)}</dt><dd>A plain track with one surprise. The first racer to move past space 13 turns over a surprise card, and its rule changes the rest of the race.</dd>
+        <dt>${esc(TRACKS.wildcard)}</dt><dd>A plain track with one surprise. The first racer to move past the surprise space turns over a surprise card, and its rule changes the rest of the race.</dd>
       </dl>
       <p>Points travel with your racers: powers that count or take a player's points use your score in the match so far.</p>`,
     scene("second")),

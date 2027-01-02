@@ -20,11 +20,12 @@ from magsim.core.agent import Agent
 from magsim.core.registry import RACER_ABILITIES
 from magsim.core.state import GameRules, GameState, LogContext, RacerState
 from magsim.engine import ENGINE_ID_COUNTER
-from magsim.engine.board import BOARD_DEFINITIONS, MoveDeltaTile, TripTile, VictoryPointTile, WarpTile
+from magsim.engine.board import BOARD_DEFINITIONS, Board, MoveDeltaTile, TripTile, VictoryPointTile, WarpTile
 from magsim.engine.flow import end_race, mark_finished, rank_reward
 from magsim.engine.game_engine import GameEngine
 
 from derby.cast import CAST, ENGINE_NAMES, card_id, display_name
+from derby.shuffle import lay_out, shuffle_plan
 
 # The name of the second set of racers and tracks, as players see it.
 SECOND_SET_NAME = "Second Spin"
@@ -159,11 +160,19 @@ class HumanAgent(Agent):
 class Match:
     def __init__(self, human_name: str, opponents: int, seed: int | None = None, *, draft: bool = False,
                  cpu_delay: float = 0.0, racers: str = "base", tracks: str = "base",
-                 stall_rounds: int = STALL_ROUNDS, friends: tuple[str, ...] | list[str] = ()) -> None:
+                 stall_rounds: int = STALL_ROUNDS, friends: tuple[str, ...] | list[str] = (),
+                 shuffled: bool = False) -> None:
         self.stall_rounds = max(STALL_ROUNDS_RANGE[0], min(STALL_ROUNDS_RANGE[1], int(stall_rounds)))
         self.racer_set = racers if racers in TRACK_PLANS else "base"
         self.track_set = tracks if tracks in TRACK_PLANS else "base"
         self.races = plan_races(self.track_set)
+        self.shuffled = shuffled
+        if shuffled:
+            # Every race gets its own shuffle. It has dice of its own, made from the match's seed, so a saved match
+            # comes back with the same boards, and everything else falls as it would without the shuffle.
+            places = random.Random(None if seed is None else f"boards {seed}")
+            for race in self.races:
+                race["plan"] = shuffle_plan(BOARD_DEFINITIONS[race["track"]](), places)
         self.deck = sorted(card for card, entry in CAST.items() if self.racer_set in ("both", entry["set"]))
         self._board_shown: dict[str, Any] = {}
         self._wildcards_shown = 0
@@ -449,6 +458,12 @@ class Match:
             self.status = "finished"
             self.lock.notify_all()
 
+    @staticmethod
+    def _board(race: dict[str, Any]) -> Board:
+        """A fresh board for this race, with its special spaces where this match has them."""
+        board = BOARD_DEFINITIONS[race["track"]]()
+        return lay_out(board, race["plan"]) if "plan" in race else board
+
     def _play_race(self, race_index: int) -> None:
         race = self.races[race_index]
         with self.lock:
@@ -476,7 +491,7 @@ class Match:
         cards = [card for _, card in seats]
         control = [player for player, _ in seats]
         racers = [RacerState(idx, CAST[card]["engine"]) for idx, card in enumerate(cards)]
-        board = BOARD_DEFINITIONS[race["track"]]()
+        board = self._board(race)
         state = GameState(racers, board=board, rules=GameRules(winner_vp=race["rewards"]))
         # A racer brings its player's points into the race: some powers count them or take them.
         for idx, player in enumerate(control):
@@ -1015,7 +1030,7 @@ class Match:
                 raise ValueError("That seat is not a person's.")
             self.touched = time.monotonic()
             race = self.races[min(self.race_index, len(self.races) - 1)]
-            board = BOARD_DEFINITIONS[race["track"]]()
+            board = self._board(race)
             tiles = self._tiles(board)
             me = self.players[viewer]
             return {
@@ -1028,7 +1043,7 @@ class Match:
                          "track": race["track"],
                          "rewards": list(race["rewards"]), "length": board.length, "tiles": tiles,
                          "secondCorner": board.second_turn, "wildcardAfter": board.twist_after_tile},
-                "sets": {"racers": self.racer_set, "tracks": self.track_set},
+                "sets": {"racers": self.racer_set, "tracks": self.track_set, "shuffled": self.shuffled},
                 "players": [{"id": p.id, "name": p.name, "human": p.human, "score": p.score,
                              "used": p.used if p.id == viewer else len(p.used), "lapDog": p.lap_dog,
                              "returning": list(p.returning)} for p in self.players],
