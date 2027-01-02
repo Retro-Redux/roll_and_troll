@@ -47,9 +47,13 @@ function tileMark(tile, x, y) {
   if (tile.kind === "warp") return filled("portal", x, y) + lettering(tile.pair, x, y, 38, " portal");
   if (tile.kind === "trip") return centered("trip", x + 2, y + 1, 115);
   if (tile.kind === "star") return `${centered("star", x, y, 105)}${lettering(tile.amount, x, y + 4, 26)}`;
-  const forward = tile.amount > 0, way = forward ? "forward" : "back";
+  const forward = tile.amount > 0;
+  // The arrow points the way a token leaves the space, which depends on the side of the board. The number stays
+  // upright, so an arrow standing up is a little thicker to hold it.
+  const [right, down] = tile.toward ?? [forward ? 1 : -1, 0];
+  const art = centered(right < 0 ? "back" : "forward", x, y, 106);
   // The speed lines belong to the drawing, so the arrow itself, and its number with it, sits a little ahead.
-  return `<rect x="${x - 45}" y="${y - 45}" width="90" height="90" rx="11" fill="${ARROW_FILL[way]}" pointer-events="none"/>${centered(way, x, y, 106)}${lettering(`${forward ? "+" : "−"}${Math.abs(tile.amount)}`, x + (forward ? 8 : -8), y, 26)}`;
+  return `<rect x="${x - 45}" y="${y - 45}" width="90" height="90" rx="11" fill="${ARROW_FILL[forward ? "forward" : "back"]}" pointer-events="none"/>${down ? `<g transform="translate(${x} ${y}) rotate(${down * 90}) scale(1 1.2) translate(${-x} ${-y})">${art}</g>` : art}${lettering(`${forward ? "+" : "−"}${Math.abs(tile.amount)}`, x + right * 8, y + down * 3, down ? 20 : 26, down ? " slim" : "")}`;
 }
 
 /** One space as the manual shows it: the same drawing and lettering as on the board, without a number. */
@@ -92,7 +96,11 @@ function tileLayer(race, tiles, wildcardWaiting) {
     }
     // The first racer to move past the surprise space turns over the surprise card. Its track has no other special spaces.
     if (!tile && wildcardWaiting && position === race.wildcardAfter) tile = { kind: "surprise" };
-    const light = ["warp", "surprise", "trip"].includes(tile?.kind);
+    if (tile?.kind === "move") {
+      const [nextCol, nextRow] = cellOf(position + Math.sign(tile.amount));
+      tile = { ...tile, toward: [nextCol - col, nextRow - row] };
+    }
+    const light = ["warp", "surprise", "trip", "move"].includes(tile?.kind);
     marks += tileMark(tile, x + 50, y + 50) + spaceNumber(position, x, y, light ? " light" : "");
   }
   return marks;
