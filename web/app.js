@@ -183,8 +183,11 @@ function drawLayer() {
   }
   layer.querySelector(".big-button, .chip-button")?.focus();
 }
-// Credits also closes on a click anywhere outside its window.
-layer.addEventListener("click", (event) => { if (event.target === layer && layerStack[layerStack.length - 1] === "credits") closeLayer(); });
+// Credits and the racer windows also close on a click anywhere outside. Questions and the game menu wait for a button.
+layer.addEventListener("click", (event) => {
+  const kind = layerStack[layerStack.length - 1] ?? "";
+  if (event.target === layer && /^(credits$|card:|space:|record:)/.test(kind)) closeLayer(/^(card|space):/.test(kind));
+});
 /** The other people who still have a seat in this room. */
 const othersInRoom = () => room.players.filter((player, seat) => seat !== room.you && !player.gone).map((player) => player.name);
 function openLayer(kind) { layerStack.push(kind); drawLayer(); }

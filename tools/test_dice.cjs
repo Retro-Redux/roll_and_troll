@@ -63,8 +63,10 @@ async function check(browser) {
   const several = await page.locator("#layer [data-inspect]").count();
   if (several) await page.locator("#layer [data-inspect]").first().click();
   await page.waitForSelector("#layer .inspect .card");
-  await page.keyboard.press("Escape");
-  if (several) await page.keyboard.press("Escape");
+  // A click on the card keeps it open and never tilts it. A click anywhere outside closes the window, list and all.
+  await page.locator("#layer .inspect .card").click();
+  assert.equal(await page.locator("#layer .inspect .card").evaluate((card) => `${getComputedStyle(card).transform} ${getComputedStyle(card).rotate}`), "none none", "the card stays straight under the pointer");
+  await page.mouse.click(4, 4);
   assert.equal(await page.locator("#layer").isHidden(), true);
   assert.equal(await page.locator("#prompt").innerHTML(), question);
 

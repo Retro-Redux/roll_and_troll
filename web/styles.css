@@ -382,8 +382,8 @@ button.card:hover, button.card:focus-visible { transform: translateY(-10px) rota
 .podium-points em { display: inline-flex; align-items: center; gap: 5px; }
 .podium-points .chip { width: 30px; }
 .tile-icon { pointer-events: none; }
-.tile-num { font-size: 22px; stroke: #fff7e0; stroke-width: 3px; paint-order: stroke fill; }
-.tile-num.portal { stroke: var(--ink); stroke-width: 4px; font-size: 24px; }
+.tile-num { font-size: 26px; stroke: #fff7e0; stroke-width: 3px; paint-order: stroke fill; }
+.tile-num.portal { stroke: var(--ink); stroke-width: 4px; font-size: 28px; }
 .tile-sub { fill: #fff; stroke: var(--ink); stroke-width: 3.5px; paint-order: stroke fill; font-size: 14px; }
 .tile-mark.start { fill: var(--ink); stroke: #fff7e0; stroke-width: 4px; }
 .tile-mark.finish { fill: var(--yellow); stroke: var(--ink); stroke-width: 4px; }

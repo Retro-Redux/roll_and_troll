@@ -214,7 +214,8 @@ async function page_(page, url, screen) {
   const record = await page.evaluate(() => { const sheet = document.querySelector(".racer-record"), box = sheet.getBoundingClientRect(), body = sheet.querySelector(".inspect-body"); return box.left >= 0 && box.right <= innerWidth && box.top >= 0 && box.bottom <= innerHeight && body.scrollWidth <= body.clientWidth + 1; });
   assert.ok(record, `${screen.name}: the racer's record fits`);
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/record-${screen.name}.png` });
-  await page.click('.racer-record [data-action="layer-back"]');
+  await page.mouse.click(2, 2);
+  assert.ok(await page.locator("[data-framed=hare]").isVisible() && !(await page.locator(".racer-record").count()), "a click outside a record returns to the wall");
   await page.click('[data-set="second"]');
   assert.equal(await page.locator("[data-wall=second] button:not(.none):visible").count(), 1);
   await page.keyboard.press("Escape");
