@@ -245,7 +245,7 @@ function inspectHtml(kind, back) {
       <div class="inspect-text"><h2>${esc(racer.name)}</h2>
         <p class="inspect-owner"><i style="background:${PLAYER_COLORS[seat.player]}"></i>${esc(player.name)}${isMe(player) ? " (you)" : ""} · ${livePoints(view, player)} pts${live ? ` · ${esc(seatStatus(live))}` : ""}</p>
         <p><b>${esc(racer.power)}.</b> ${esc(racer.summary)}</p><p>${esc(racer.details)}</p>
-        ${borrowedPowers(live).map((other) => `<p class="inspect-borrowed"><b>↳ ${esc(other.power)}</b>, from ${esc(other.name)}. ${esc(other.summary)}</p>`).join("")}</div></div></div>`;
+        ${borrowedPowers(live).map((other) => `<p class="inspect-borrowed"><b>${esc(other.power)}</b>, from ${esc(other.name)}. ${esc(other.summary)}</p>`).join("")}</div></div></div>`;
 }
 
 /** Open the card of the racer on a space; with several racers there, ask which one first. */
@@ -916,7 +916,7 @@ function renderLineup(view) {
     if (!held) line?.remove();
     else {
       if (!line) { line = document.createElement("small"); line.className = "borrowed"; row.querySelector(".seat-name").append(line); }
-      if (line.textContent !== `↳ ${held}`) { line.textContent = `↳ ${held}`; line.title = held; }
+      if (line.textContent !== held) line.textContent = line.title = held;
     }
   });
 }
