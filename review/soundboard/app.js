@@ -136,21 +136,38 @@ function fadeOut(seconds){
   const {s,g}=track,t=ctx.currentTime;
   g.gain.cancelScheduledValues(t);g.gain.setValueAtTime(g.gain.value,t);g.gain.linearRampToValueAtTime(0,t+seconds);s.stop(t+seconds);
  }
- track.button.classList.remove('active');track=null;
+ track.button.classList.remove('active');track.button.setAttribute('aria-pressed','false');track=null;
 }
-async function song(a,button,join=false){
+async function song(a,button,join=false,format='MP3 112'){
+
  unlock();const token=++epoch;
- const b=a&&await buffer('music/'+a.id+'-'+a.option+'.mp3');
+ let b;
+ if(a){
+  const prefix='music/'+a.id+'-'+a.option;
+  for(const key of cache.keys())if(key.startsWith('music/')&&!key.startsWith(prefix))cache.delete(key);
+  const path=prefix+(format==='MP3 112'?'.mp3':'-'+format.slice(-2)+'.opus');
+  if(!cache.has(path))report('Loading '+format+'…');
+  try{b=await buffer(path)}
+  catch(e){
+   if(token===epoch)report(format+' failed to load or decode. '+(format.startsWith('Opus')?'Try MP3.':'Try again.'));
+   return;
+  }
+ }
  if(token!==epoch)return;
- const duration=track?1:.04;fadeOut(duration);
+ const same=a&&track?.a===a;
+ const duration=same ? .025:track?1:.04;
+ const origin=same?track.origin:0;
+ fadeOut(duration);
  if(!a){oldTo(1,duration*1000);track={old:true,button}}
  else{
   const s=ctx.createBufferSource(),g=ctx.createGain(),t=ctx.currentTime;
   s.buffer=b;s.loop=true;s.loopStart=a.loopStart;s.loopEnd=a.loopEnd;
   s.connect(g).connect(music);g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(1,t+duration);
-  s.start(t,join?a.loopEnd-5:a.loopStart);track={s,g,button};
+  const pos=join?a.loopEnd-5:same?a.loopStart+(t-origin)%(a.loopEnd-a.loopStart):a.loopStart;
+  s.start(t,pos);track={s,g,button,a,origin:t-(pos-a.loopStart)};
+  button.setAttribute('aria-pressed','true');
  }
- button.classList.add('active');report((a?.title??'Current tune')+(join?' · join in 5s':''));
+ button.classList.add('active');report((a?a.title+' · '+format:'Current tune')+(join?' · join in 5s':''));
 }
 function stopMusic(){epoch++;fadeOut(.05);report('')}
 $('#stop').onclick=()=>{stopFx();stopMusic()};
@@ -206,14 +223,26 @@ if(!isMusic){
  for(const id of ids)s.add(new Option(title(id),id));
  btn(panel,'▶ Play pick',()=>play(s.value));
  btn(panel,'▶ Current tune',b=>song(null,b),'now');btn(panel,'Stop music',stopMusic);
+ el(list,'p','guide','Switch formats during playback to hear the same passage. Rates are in kbps. Hear the loop jumps to five seconds before the join.');
  for(const id in names){
   const card=el(list,'article');el(card,'h2','',names[id]).style.margin='0';
   for(const a of files(id)){
    const row=el(card,'div','song'),info=el(row,'div');
    el(info,'b','',a.option+' · '+a.title);
    el(info,'small','',a.tempo+' BPM · '+a.key+' · '+(a.loopEnd-a.loopStart).toFixed(1)+' s');
-   const b=btn(row,'▶ Play',b=>song(a,b),'hot');
-   btn(row,'Hear the loop',()=>song(a,b,true));btn(row,'Stop',stopMusic);
+   const group=el(row,'div','formats');
+   let chosen;
+   for(const [format,bytes] of Object.entries(a.sizes)){
+    const b=btn(group,format,()=>{chosen=b;return song(a,b,false,format)},'codec');
+    b.dataset.format=format;
+    b.setAttribute('aria-pressed','false');
+    b.setAttribute('aria-label',a.title+' '+format+' kbps');
+    el(b,'span','',Math.round(bytes/1000)+' KB');
+    chosen??=b;
+   }
+   const controls=el(row,'div','actions');
+   btn(controls,'Hear the loop',()=>song(a,chosen,true,chosen.dataset.format));
+   btn(controls,'Stop',stopMusic);
   }
   const p=el(card,'div','picks');
   if(id!=='race')choices(p,id,[1,2,3]);

@@ -620,7 +620,12 @@
     "tempo": 104,
     "key": "C major",
     "loopStart": 0.5,
-    "loopEnd": 55.88404166666667
+    "loopEnd": 55.88404166666667,
+    "sizes": {
+      "MP3 112": 790316,
+      "Opus 64": 458600,
+      "Opus 48": 345704
+    }
   },
   {
     "id": "menu",
@@ -631,7 +636,12 @@
     "tempo": 106,
     "key": "C major",
     "loopStart": 0.5,
-    "loopEnd": 54.83958333333333
+    "loopEnd": 54.83958333333333,
+    "sizes": {
+      "MP3 112": 775532,
+      "Opus 64": 450183,
+      "Opus 48": 339552
+    }
   },
   {
     "id": "menu",
@@ -642,7 +652,12 @@
     "tempo": 108,
     "key": "G major",
     "loopStart": 0.5,
-    "loopEnd": 53.832854166666664
+    "loopEnd": 53.832854166666664,
+    "sizes": {
+      "MP3 112": 761420,
+      "Opus 64": 441842,
+      "Opus 48": 332850
+    }
   },
   {
     "id": "race",
@@ -653,7 +668,12 @@
     "tempo": 116,
     "key": "F major",
     "loopStart": 0.5,
-    "loopEnd": 66.70460416666667
+    "loopEnd": 66.70460416666667,
+    "sizes": {
+      "MP3 112": 941852,
+      "Opus 64": 546603,
+      "Opus 48": 411945
+    }
   },
   {
     "id": "race",
@@ -664,7 +684,12 @@
     "tempo": 118,
     "key": "F major",
     "loopStart": 0.5,
-    "loopEnd": 65.5848125
+    "loopEnd": 65.5848125,
+    "sizes": {
+      "MP3 112": 926060,
+      "Opus 64": 537558,
+      "Opus 48": 404760
+    }
   },
   {
     "id": "race",
@@ -675,7 +700,12 @@
     "tempo": 120,
     "key": "C major",
     "loopStart": 0.5,
-    "loopEnd": 64.499875
+    "loopEnd": 64.499875,
+    "sizes": {
+      "MP3 112": 910940,
+      "Opus 64": 528725,
+      "Opus 48": 398399
+    }
   },
   {
     "id": "race",
@@ -686,7 +716,12 @@
     "tempo": 114,
     "key": "C major",
     "loopStart": 0.5,
-    "loopEnd": 67.86052083333334
+    "loopEnd": 67.86052083333334,
+    "sizes": {
+      "MP3 112": 957980,
+      "Opus 64": 556053,
+      "Opus 48": 419237
+    }
   },
   {
     "id": "party",
@@ -697,7 +732,12 @@
     "tempo": 112,
     "key": "A minor",
     "loopStart": 0.5,
-    "loopEnd": 34.7855625
+    "loopEnd": 34.7855625,
+    "sizes": {
+      "MP3 112": 494972,
+      "Opus 64": 287220,
+      "Opus 48": 216602
+    }
   },
   {
     "id": "party",
@@ -708,7 +748,12 @@
     "tempo": 116,
     "key": "C major",
     "loopStart": 0.5,
-    "loopEnd": 33.60097916666667
+    "loopEnd": 33.60097916666667,
+    "sizes": {
+      "MP3 112": 478172,
+      "Opus 64": 277515,
+      "Opus 48": 209221
+    }
   },
   {
     "id": "party",
@@ -719,6 +764,11 @@
     "tempo": 110,
     "key": "C major",
     "loopStart": 0.5,
-    "loopEnd": 35.40904166666667
+    "loopEnd": 35.40904166666667,
+    "sizes": {
+      "MP3 112": 503708,
+      "Opus 64": 292231,
+      "Opus 48": 220340
+    }
   }
 ]
