@@ -38,6 +38,13 @@ jobs:
           node-version: 22
       - run: npm install --no-save playwright peer
       - run: npx playwright install --with-deps ${{ matrix.browser }}
+      # Firefox keeps its audio clock standing still on a computer without a sound device, and the sound test needs it running.
+      - name: Give the computer a pretend sound device
+        run: |
+          sudo apt-get install -y -q pulseaudio
+          pulseaudio --start --exit-idle-time=-1
+          pactl load-module module-null-sink sink_name=pretend
+          pactl set-default-sink pretend
       - name: Start the game
         run: |
           cd server
