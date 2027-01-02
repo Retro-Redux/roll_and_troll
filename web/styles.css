@@ -810,7 +810,6 @@ button.onstage-art:focus-visible { rotate: 1deg; scale: 1.03; outline: none; }
 @media (hover: hover) { button.onstage-art:hover { rotate: 1deg; scale: 1.03; } }
 @media (hover: none) { button.onstage-art:focus-visible { rotate: -2.5deg; scale: 1; } }
 .onstage-art .portrait, .onstage-art img { display: block; width: 100%; height: 100%; }
-.onstage-star.beast .onstage-art { background: #fcefd1; }
 .onstage-info { position: relative; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: calc(var(--u) * 2.4); animation: stage-slide .4s ease-out; }
 .onstage-turn { padding: .16em .8em .2em; border: max(calc(var(--u) * 1.2), 2px) solid var(--ink); border-radius: 999px; background: var(--seat); color: var(--ink); font: 800 max(calc(var(--u) * 6.8), 11px)/1.1 var(--body); white-space: nowrap; }
 .onstage-name { max-width: 100%; overflow: hidden; color: var(--ink); font: 400 max(calc(var(--u) * 18), 16px)/1.05 var(--display); white-space: nowrap; text-overflow: ellipsis; text-shadow: .055em .06em 0 var(--seat); padding: 0 .1em .08em 0; }

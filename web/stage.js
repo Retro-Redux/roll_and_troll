@@ -38,8 +38,8 @@ function tick() {
   for (const sheet of document.querySelectorAll(".stage-sheet[data-ready]")) {
     // The racer whose turn it is is a still picture until asked. It moves for a moment after a roll, and
     // besides that under the pointer (or with keyboard focus on it), or on a touch screen while switched on by a tap.
-    const button = sheet.closest("button.onstage-art");
-    if (button && !(Date.now() < rollUntil || (touch.matches ? tapped : button.matches(":hover, :focus-visible")))) {
+    const spot = sheet.closest(".onstage-star .onstage-art");
+    if (spot && !(Date.now() < rollUntil || (touch.matches ? tapped : spot.matches(":hover, :focus-visible")))) {
       if (sheet.dataset.frame !== "0") { sheet.dataset.frame = 0; sheet.setAttribute("x", 0); sheet.setAttribute("y", 0); }
       continue;
     }
@@ -50,11 +50,6 @@ function tick() {
   }
 }
 
-// The Beast has only its round token so far. Shown from just inside the token's black ring, on the token's own cream,
-// it stands in the box like the racers do.
-const beastPicture = `<svg class="portrait" viewBox="64 68 152 152" aria-hidden="true"><clipPath id="beast-face"><circle cx="140" cy="144" r="73.8"/></clipPath>
-  <image href="assets/tiles/beast.webp" width="256" height="256" clip-path="url(#beast-face)"/></svg>`;
-
 function starHtml() {
   if (!star) return "";
   if (star.kind === "grid") {
@@ -63,7 +58,7 @@ function starHtml() {
   }
   if (star.kind === "beast") {
     return `<div class="onstage-star beast" style="--seat:#ff8a1f"><div class="onstage-glow"><i class="onstage-rays"></i></div>
-      <span class="onstage-art">${beastPicture}</span>
+      <span class="onstage-art">${art("beast")}</span>
       <div class="onstage-info"><span class="onstage-turn">After every turn</span><strong class="onstage-name">The Beast</strong>
         <p class="onstage-power"><b>Nobody owns it.</b> <span>It moves a die roll after every turn. Racers it passes are out of the race.</span></p></div></div>`;
   }

@@ -2935,6 +2935,7 @@ document.addEventListener("click", (event) => {
   // The racer on stage opens its card too.
   const starred = event.target.closest("[data-stage-card]");
   // With a mouse the racer on stage opens its card. On a touch screen a tap turns its animation on and off.
+  if (event.target.closest(".onstage-star.beast .onstage-art")) return void stageTap();   // it has no card to open
   if (starred) return stageTap() ? undefined : inspectRacer(Number(starred.dataset.stageCard));
   if (piece || space) {
     const position = space ? Number(space.dataset.pos) : state.shown.find((racer) => racer.idx === Number(piece.dataset.idx))?.pos;
