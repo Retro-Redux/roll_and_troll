@@ -187,8 +187,8 @@ function pages(cast, wildcards) {
     rules("track", "The track", `
       <p>The track runs once around the board from Start to Finish. Any number of racers can share a space. Some spaces do something when a racer stops on them. Passing over them does nothing.</p>
       <div class="manual-tiles">
-        <div>${tile({ kind: "move", amount: 2 }, "#3ecf6e")}<b>Arrow ahead</b><span>Move that many more spaces.</span></div>
-        <div>${tile({ kind: "move", amount: -2 }, "#ff8a1f")}<b>Arrow back</b><span>Move back that many spaces.</span></div>
+        <div>${tile({ kind: "move", amount: 2 })}<b>Arrow ahead</b><span>Move that many more spaces.</span></div>
+        <div>${tile({ kind: "move", amount: -2 })}<b>Arrow back</b><span>Move back that many spaces.</span></div>
         <div>${tile({ kind: "trip" }, "#19b5fe")}<b>Trip</b><span>You trip.</span></div>
         <div>${tile({ kind: "star", amount: 1 }, "#ff3d7f")}<b>Star</b><span>Gain that many points.</span></div>
         <div>${tile({ kind: "warp", pair: "A" })}<b>Portal</b><span>Warp to the portal with the same letter.</span></div>
