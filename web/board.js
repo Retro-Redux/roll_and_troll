@@ -8,6 +8,8 @@ const SHAPES = { wide: [13, 5], tall: [8, 10] };
 export let COLS = 13;
 export let ROWS = 5;
 export function setBoardShape(name) { [COLS, ROWS] = SHAPES[name] ?? SHAPES.wide; }
+/** The drawing's own size, in the units its pieces are placed in. */
+export const boardSize = () => [COLS * CELL, ROWS * CELL];
 export const PLAYER_COLORS = ["#ff3d7f", "#19b5fe", "#ffc914", "#3ecf6e", "#a45cff", "#ff8a1f"];
 const SPACE_COLORS = ["#ff5fa2", "#ffd23f", "#4cd187", "#4aa8ff", "#ff9140"];
 
@@ -20,7 +22,8 @@ export function cellOf(position) {
   return [0, bottom - (position - 2 * right - bottom)];
 }
 
-function centre(position) {
+/** The middle of a space, in the drawing's own units. */
+export function centre(position) {
   const [col, row] = cellOf(position);
   return [col * CELL + CELL / 2, row * CELL + CELL / 2];
 }
@@ -66,7 +69,7 @@ export function boardSvg(race) {
     const x = col * CELL, y = row * CELL;
     const tile = race.tiles[position];
     const fill = position === 0 ? "#fff7e0" : position === race.length ? "#1b1b2f" : SPACE_COLORS[(position - 1) % SPACE_COLORS.length];
-    spaces += `<rect class="space" data-pos="${position}" x="${x + 3}" y="${y + 3}" width="${CELL - 6}" height="${CELL - 6}" rx="14" fill="${fill}"/>`;
+    spaces += `<rect class="space${position === race.length ? " goal" : ""}" data-pos="${position}" x="${x + 3}" y="${y + 3}" width="${CELL - 6}" height="${CELL - 6}" rx="14" fill="${fill}"/>`;
     if (position === 0 || position === race.length) {
       const name = position === 0 ? "start" : "finish";
       spaces += `<g transform="translate(${x + 5} ${y + 5})" clip-path="url(#space-art)" pointer-events="none"><image href="assets/tiles/${name}.webp" width="90" height="90"/></g>
@@ -77,7 +80,7 @@ export function boardSvg(race) {
     <defs><clipPath id="token-circle"><circle r="44"/></clipPath><clipPath id="space-art"><rect width="90" height="90" rx="11"/></clipPath></defs>
     <rect class="board-base" x="0" y="0" width="${COLS * CELL}" height="${ROWS * CELL}" rx="26"/>
     <rect class="infield" x="${CELL + 6}" y="${CELL + 6}" width="${(COLS - 2) * CELL - 12}" height="${(ROWS - 2) * CELL - 12}" rx="20"/>
-    ${spaces}<g class="tile-layer">${tileLayer(race, race.tiles, race.wildcardAfter != null)}</g><g class="pieces"></g></svg>`;
+    ${spaces}<g class="tile-layer">${tileLayer(race, race.tiles, race.wildcardAfter != null)}</g><g class="under-effects"></g><g class="pieces"></g><g class="effects"><g class="pointers"></g><g class="marks"></g></g></svg>`;
 }
 
 /** Everything drawn on the spaces. Redrawn when a surprise card changes the track mid-race. */
@@ -116,7 +119,7 @@ export const BEAST = "beast";
 
 // How long a piece takes from one space to the next, in milliseconds: [normal speed, fast speed]. The footstep
 // sounds follow these too. The loose beast is slower and heavier than any racer.
-const STEP_MS = { racer: [150, 60], beast: [300, 150] };
+const STEP_MS = { racer: [190, 76], beast: [380, 152] };
 export const stepMs = (who, fast) => STEP_MS[who === BEAST ? "beast" : "racer"][fast ? 1 : 0];
 
 // The approved beast token (web/assets/tiles/beast.webp) has its round face a little off the middle of the
@@ -154,6 +157,12 @@ export function layoutPieces(racers, length, beast = null) {
   for (const [position, members] of groups) {
     const [cx, cy] = centre(position);
     const count = members.length;
+    if (count === 6 && position !== lair) {
+      const places = cy < CELL ? SIX_TOP : SIX;
+      const order = [...members].sort((one, two) => mine.has(two) - mine.has(one));
+      order.forEach((idx, slot) => placed.set(idx, { x: cx + places[slot][0], y: cy + places[slot][1], radius: 15.5, top: false }));
+      continue;
+    }
     // One racer fills the space. Two sit on a diagonal (lower left, upper right) so the space number stays
     // visible; a third takes the lower right and a fourth the upper left. A fifth sits on top in the middle,
     // and with six the fifth and sixth share a centred row on top of the other four.
@@ -175,6 +184,13 @@ export function layoutPieces(racers, length, beast = null) {
   }
   return placed;
 }
+
+// Where the players at this screen find their own racers: an arrow in the player's colour points at each.
+let mine = new Set();
+export function setMine(racers) { mine = new Set(racers); }
+// Six on one space stand in two rows of three. The place at the front in the middle has the clearest view of the arrow.
+const SIX = [[0, -15], [-30, -15], [30, -15], [-30, 20], [0, 20], [30, 20]];
+const SIX_TOP = [[0, 25], [-30, -10], [0, -10], [30, -10], [-30, 25], [30, 25]];
 
 /** Light up the space a piece is about to move to, or clear the light with `null`. */
 export function markSpace(svg, position) {
@@ -208,7 +224,7 @@ export function drawPieces(svg, racers, lineup, length, highlight, roll = null, 
     }
     // A trade hands the piece to another player, so its ring takes that player's colour.
     const owner = lineup.find((entry) => entry.idx === racer.idx)?.player ?? 0;
-    piece.querySelector(".piece-ring").setAttribute("fill", PLAYER_COLORS[owner]);
+    piece.querySelector(".piece-ring").setAttribute("fill", ringColour(owner));
     const spot = placed.get(racer.idx);
     piece.classList.toggle("gone", !spot);
     piece.classList.toggle("tripped", !!racer.tripped);
@@ -236,11 +252,52 @@ export function drawPieces(svg, racers, lineup, length, highlight, roll = null, 
     monster.querySelector(".piece-roll").textContent = roll && roll.racer === BEAST ? roll.text : "";
     monster.style.transform = `translate(${lair.x}px, ${lair.y}px) scale(${lair.radius / 50})`;
   }
+  drawPointer(svg);
   // Draw order: pieces sitting on top of a full space go above the others, and the moving piece above all.
   const order = (piece) => (piece.dataset.idx === BEAST ? 3 : roll && String(roll.racer) === piece.dataset.idx ? 2 : placed.get(piece.dataset.idx === BEAST ? BEAST : Number(piece.dataset.idx))?.top ? 1 : 0);
   const pieces = [...layer.children].filter((piece) => piece.dataset.idx != null);
   const sorted = pieces.slice().sort((one, two) => order(one) - order(two));
   if (sorted.some((piece, index) => piece !== pieces[index])) for (const piece of sorted) layer.appendChild(piece);
+}
+
+// A piece's ring is its player's colour, a little stronger than on the list so it reads at the size of a token.
+const RING = { "#ff3d7f": "#ff1374", "#19b5fe": "#008df4", "#ffc914": "#ffe400", "#3ecf6e": "#02b966", "#a45cff": "#783de2", "#ff8a1f": "#ff6900" };
+const ringColour = (player) => RING[PLAYER_COLORS[player]] ?? PLAYER_COLORS[player];
+/** Where a piece stands now, also in the middle of a move. */
+export function spotOf(piece) {
+  const [, x, y, size] = /translate\(([-\d.e]+)px, ([-\d.e]+)px\)(?:.*?scale\(([-\d.e]+))?/.exec(piece?.style.transform ?? "") ?? [];
+  return x == null ? null : { x: Number(x), y: Number(y), radius: Number(size ?? 1) * 50 };
+}
+
+// The racer you are about to roll for, if it is your roll now.
+let aimed = null;
+/** Put the bobbing arrow at your racer while it waits for your roll; null takes it away. */
+export function pointAt(svg, racer) {
+  aimed = racer;
+  if (svg) drawPointer(svg);
+}
+/** Along the top edge the arrow stands inside the board and points up, so it never leaves the board. */
+function drawPointer(svg) {
+  const layer = svg.querySelector(".pointers");
+  if (!layer) return;
+  const piece = aimed == null ? null : svg.querySelector(`.pieces .piece[data-idx="${aimed}"]`);
+  let pointer = layer.firstElementChild;
+  if (!piece || piece.classList.contains("gone")) { pointer?.remove(); return; }
+  if (!pointer) {
+    layer.innerHTML = `<g class="pointer"><g class="pointer-turn"><g class="bob"><path d="M-26 -5H-12V-26H12V-5H26L0 21Z"/></g></g></g>`;
+    pointer = layer.firstElementChild;
+  }
+  pointer.dataset.for = aimed;
+  pointer.querySelector("path").setAttribute("fill", piece.querySelector(".piece-ring").getAttribute("fill"));
+  const at = spotOf(piece);
+  if (!at) return;
+  const inside = at.y < CELL;
+  // Under Start are the prizes, so there the arrow stands in the corner of the infield and leans towards its racer.
+  const corner = inside && at.x < CELL;
+  const x = corner ? CELL + 34 : at.x, y = corner ? CELL + 34 : inside ? 134 : at.y - Math.max(15, at.radius) - 29;
+  pointer.style.transform = `translate(${x}px, ${y}px)`;
+  pointer.querySelector(".pointer-turn").style.transform = corner ? `rotate(${(Math.atan2(at.y - y, at.x - x) * 180) / Math.PI - 90}deg)` : "";
+  pointer.classList.toggle("inside", inside);
 }
 
 // --- mishaps -------------------------------------------------------------------------------------

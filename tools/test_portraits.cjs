@@ -67,7 +67,7 @@ async function check(browser) {
   }, ids);
   assert.deepEqual(drift, []);
   const first = cards.first();
-  await page.locator('[data-action="menu"]').focus();
+  await page.locator('[data-action="leave-edit"]').focus();   // the last button before the cards
   await page.keyboard.press("Tab");
   await first.locator(moving + "[x]").waitFor();
   const frames = await first.locator(moving).evaluate(async image => {

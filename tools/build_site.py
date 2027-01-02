@@ -89,6 +89,7 @@ def stamp(out: Path) -> None:
     later = [path for folder in ("audio/effects", "audio/music", "manual") for path in files if path.startswith(f"assets/{folder}/")]
     for which in ("base", "second"):
         later += [path for racer, entry in cast.items() if entry["set"] == which and (path := f"assets/racers/{racer}.webp") in files]
+    later += [path for path in ("assets/racers/beast.webp",) if path in files]   # the loose Beast, which is no racer
     worker = (out / "sw.js").read_text()
     for key, value in (("BUILD", json.dumps(build)), ("FILES", json.dumps(files, sort_keys=True)), ("LATER", json.dumps(later))):
         worker, count = re.subn(rf"/\*{key}\*/.*?/\*{key}\*/", lambda _: f"/*{key}*/{value}/*{key}*/", worker)

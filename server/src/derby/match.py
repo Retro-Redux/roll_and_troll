@@ -104,6 +104,7 @@ STATS = {entry["racer_name"]: entry for entry in json.loads(
     (Path(__file__).resolve().parents[1] / "magsim" / "data" / "racer_stats.json").read_text())}
 CPU_NAMES = ("Dot", "Fizz", "Moxie", "Pip", "Juno", "Tango", "Bix", "Olive", "Rex", "Wren")
 MAX_PLAYERS = 6
+MAX_LEFT_OUT = 6  # racers a host can leave out of a game with friends
 # Saying no to these is told by what happens next (the roll, the move), so no line of its own.
 QUIET_PASSES = frozenset({"LongLegs", "CheatahSleightOfPaw", "ShowOffGuysWatch", "MoleTunnel"})
 # Powers whose question must be answered with one of the options.
@@ -157,11 +158,28 @@ class HumanAgent(Agent):
         return None if answer == "pass" else options[int(answer)]
 
 
+def check_left_out(cards: tuple[str, ...] | list[str], *, hosted: bool) -> tuple[str, ...]:
+    """The host's list of racers to leave out of a game with friends, or an error the host can read."""
+    if not cards:
+        return ()
+    if not hosted:
+        raise ValueError("Racers can only be left out of a game with friends.")
+    if not isinstance(cards, (list, tuple)) or not all(isinstance(card, str) for card in cards):
+        raise ValueError("The list of racers to leave out cannot be read.")
+    if len(cards) > MAX_LEFT_OUT:
+        raise ValueError(f"At most {MAX_LEFT_OUT} racers can be left out.")
+    if len(set(cards)) != len(cards):
+        raise ValueError("A racer can only be left out once.")
+    if any(card not in CAST for card in cards):
+        raise ValueError("A racer on the list of racers to leave out is not in this game.")
+    return tuple(cards)
+
+
 class Match:
     def __init__(self, human_name: str, opponents: int, seed: int | None = None, *, draft: bool = False,
                  cpu_delay: float = 0.0, racers: str = "base", tracks: str = "base",
                  stall_rounds: int = STALL_ROUNDS, friends: tuple[str, ...] | list[str] = (),
-                 shuffled: bool = False) -> None:
+                 shuffled: bool = False, left_out: tuple[str, ...] | list[str] = ()) -> None:
         self.stall_rounds = max(STALL_ROUNDS_RANGE[0], min(STALL_ROUNDS_RANGE[1], int(stall_rounds)))
         self.racer_set = racers if racers in TRACK_PLANS else "base"
         self.track_set = tracks if tracks in TRACK_PLANS else "base"
@@ -173,7 +191,10 @@ class Match:
             places = random.Random(None if seed is None else f"boards {seed}")
             for race in self.races:
                 race["plan"] = shuffle_plan(BOARD_DEFINITIONS[race["track"]](), places)
-        self.deck = sorted(card for card, entry in CAST.items() if self.racer_set in ("both", entry["set"]))
+        # The racers the host leaves out are in nobody's hand, and no power that draws a racer can find them either.
+        self.left_out = check_left_out(left_out, hosted=bool(friends))
+        self.deck = sorted(card for card, entry in CAST.items()
+                           if self.racer_set in ("both", entry["set"]) and card not in self.left_out)
         self._board_shown: dict[str, Any] = {}
         self._wildcards_shown = 0
         self._out_by: dict[int, dict[str, Any]] = {}
@@ -736,7 +757,15 @@ class Match:
             "card": card_id(racer.name),
             "steed": any(modifier.name == "HogKnightHog" for modifier in racer.modifiers),
             "beast": "WeremouthRampage" in racer.abilities,
+            "has": Match._borrowed(racer),
         }
+
+    @staticmethod
+    def _borrowed(racer: Any) -> list[str]:
+        """The cards whose powers this racer has now besides its own: copied, stolen, drawn or picked ones."""
+        own = card_id(racer.name)
+        cards = (ABILITY_CARDS.get(ability.name) for ability in racer.active_abilities)
+        return list(dict.fromkeys(card for card in cards if card and card != own))
 
     @staticmethod
     def _tiles(board: Any) -> dict[int, dict[str, Any]]:
@@ -918,6 +947,13 @@ class Match:
             self._frame("wildcard", text=f"Surprise card: {title}. {rule}", force=True, title=title, rule=rule,
                         art=wildcard_art(name))
 
+    @staticmethod
+    def _cause(event: Any) -> dict[str, Any]:
+        """What moved or tripped a racer: the racer whose power it was (none for the racer's own roll, or a marked
+        space) and the power, so the screen shows it as one moment without reading the caption."""
+        source = str(event.source)
+        return {"by": event.responsible_racer_idx, "source": source, "card": ability_card(source)}
+
     def _on_event(self, engine: GameEngine, event: Any) -> None:
         if engine is not self.engine:
             return
@@ -940,14 +976,17 @@ class Match:
             text = f"{self._name(target)} rolls {die}." if die is not None else f"{self._name(target)} moves {final}."
             if die is not None and final != die:
                 text += f" Moves {final}."
+            # Who changed the number of spaces, and by how many, so the screen can show it on the racers involved.
+            mods = [{"by": mod.rolling_racer_idx, "delta": mod.delta} for mod in event.modifier_breakdown]
             self._frame("roll", text=text, force=True, racer=target, die=die, move=final,
-                        dice=list(event.dice_values))
+                        dice=list(event.dice_values), base=event.base_value, mods=mods)
         elif (kind in ("AbilityTriggeredEvent", "MainMoveSkippedEvent")
               and str(event.source) in ("PartyPooperNoiseComplaint", "DuelistDuel", "CheatahSleightOfPaw")):
             pass  # already told with the dice: the die thrown out, the two dice of the showdown
         elif kind == "AbilityTriggeredEvent":
             owner = event.responsible_racer_idx
-            power = CAST.get(card_id(engine.state.racers[owner].name), {}).get("power", "a power")
+            # A borrowed power goes by the name on the card it came from.
+            power = CAST.get(ability_card(str(event.source)) or card_id(engine.state.racers[owner].name), {}).get("power", "a power")
             text = f"{self._name(owner)} uses {power}."
             # A prediction is made out loud, so everyone at the table hears what it was.
             called = next((ability.prediction for ability in engine.state.racers[owner].active_abilities
@@ -958,14 +997,17 @@ class Match:
                 text = (f"{self._name(owner)} predicts it will win itself." if called.idx == owner
                         else f"{self._name(owner)} predicts {self._name(called.idx)} will win.")
             self._frame("power", text=text, force=True, racer=owner,
-                        target=event.target_racer_idx, source=str(event.source))
+                        target=event.target_racer_idx, source=str(event.source),
+                        card=ability_card(str(event.source)))
         elif kind in ("PostMoveEvent", "PostWarpEvent"):
-            self._frame("warp" if kind == "PostWarpEvent" else "move", racer=target,
+            self._frame("warp" if kind == "PostWarpEvent" else "move", racer=target, **self._cause(event),
+                        **{"from": event.start_tile, "to": event.end_tile},
                         text=f"{self._name(target)} {'warps' if kind == 'PostWarpEvent' else 'moves'}.")
         elif kind == "PostTripEvent":
             owner = str(self._control[target].id)
             self._trips[owner] = self._trips.get(owner, 0) + 1
-            self._frame("trip", text=f"{self._name(target)} trips!", force=True, racer=target)
+            self._frame("trip", text=f"{self._name(target)} trips!", force=True, racer=target,
+                        **self._cause(event))
         elif kind == "TripRecoveryEvent":
             self._frame("recover", text=f"{self._name(target)} gets back up{' and skips the move' if event.lost_main_move else ''}.", force=True, racer=target)
         elif kind == "MainMoveSkippedEvent":
@@ -1045,6 +1087,7 @@ class Match:
                          "secondCorner": board.second_turn, "wildcardAfter": board.twist_after_tile},
                 "sets": {"racers": self.racer_set, "tracks": self.track_set},
                 "shuffled": self.shuffled,
+                "leftOut": list(self.left_out),
                 "players": [{"id": p.id, "name": p.name, "human": p.human, "score": p.score,
                              "used": p.used if p.id == viewer else len(p.used), "lapDog": p.lap_dog,
                              "returning": list(p.returning)} for p in self.players],

@@ -22,6 +22,19 @@ async function open(browser, screen, reduced = false) {
   page.on("pageerror", (error) => errors.push(error.message));
   await page.addInitScript(() => {
     for (const [key, value] of [["sound", "off"], ["music", "off"], ["draft", "off"], ["speed", "fast"]]) localStorage.setItem(`rollandtroll-${key}`, value);
+    // The arrow at your own racer stands there while the game waits for your roll, and at no other moment.
+    window.arrow = { rolls: 0, wrong: [] };
+    let odd = 0;
+    const look = () => {
+      const roll = document.querySelector('#prompt [data-action="roll"]:not([disabled])'), pointer = document.querySelector(".board .pointer");
+      const busy = !document.querySelector("#prompt button:not([disabled])");
+      const wrong = roll ? !pointer || pointer.dataset.for !== document.querySelector(".board .piece.active")?.dataset.idx : busy && pointer;
+      odd = wrong ? odd + 1 : 0;
+      if (roll && pointer) window.arrow.rolls += 1;
+      if (odd === 3) window.arrow.wrong.push(`${roll ? "Roll" : "no question"}, arrow ${pointer?.dataset.for ?? "away"}: ${document.querySelector("#prompt")?.innerText}`);
+      requestAnimationFrame(look);
+    };
+    requestAnimationFrame(look);
   });
   await page.goto(process.argv[2]);
   await page.locator('[data-action="enter"]').press("Enter", { timeout: 120000 });
@@ -115,6 +128,9 @@ async function check(browser, screen) {
     await page.waitForTimeout(150);
   }
   assert.ok(stars.size >= 2, `${screen.name}: other racers take the stage on their turns (${[...stars].join(", ")})`);
+  const arrow = await page.evaluate(() => window.arrow);
+  assert.ok(arrow.rolls > 0, `${screen.name}: the arrow is at your racer while the game waits for your roll`);
+  assert.deepEqual(arrow.wrong, [], `${screen.name}: the arrow shows only on your roll`);
   assert.deepEqual(errors, [], `${screen.name}: no script errors`);
   await context.close();
 }
