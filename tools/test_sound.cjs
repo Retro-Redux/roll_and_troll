@@ -87,7 +87,7 @@ const heard = (page) => page.evaluate(() => window.rollandtrollHeard);
 const hears = (page, song) => page.waitForFunction((name) => window.rollandtrollHeard.some((each) => each.music === name), song, { timeout: 20000 });
 
 /** Plays one race and compares every sound with what the race's frames ask for. */
-async function race(browser) {
+async function race(browser, before = 0) {
   const page = await open(browser, { sound: "on", music: "off" });
   const frames = new Map(), asked = new Set();
   page.on("response", async (reply) => {
@@ -122,6 +122,12 @@ async function race(browser) {
     const gaps = (id) => sounds.filter((each) => each.effect === id).map((each, n, all) => n ? each.at - all[n - 1].at : Infinity).sort((a, b) => a - b);
     const middle = (id, most) => { const near = gaps(id).filter((gap) => gap < most); return near[Math.floor(near.length / 2)]; };
     const [racer, beast] = [middle("hop", 120), middle("beast-step", 300)];
+    if (beast == null) {
+      // It went one space at a time, stopping on someone at each, so there are no two steps in a row to measure: race again.
+      assert.ok(before < 5, "the Beast takes two steps in a row in one of six races");
+      await page.close();
+      return race(browser, before + 1);
+    }
     assert.ok(beast > racer * 1.7, `the Beast is slower than a racer: ${Math.round(beast)} and ${Math.round(racer)} ms a space`);
   }
   await page.close();
