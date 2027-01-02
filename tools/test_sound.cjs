@@ -89,7 +89,7 @@ async function race(browser) {
     assert.ok(beast > racer * 1.7, `the Beast is slower than a racer: ${Math.round(beast)} and ${Math.round(racer)} ms a space`);
   }
   await page.close();
-  return want;
+  return Object.fromEntries([...new Set(sounds.map((each) => each.effect))].sort().map((id) => [id, count(sounds, id)]));
 }
 
 /** The music of a match, and a browser that cannot read the songs. */
@@ -192,8 +192,8 @@ async function music(browser) {
   const [effects, songs] = [sizes("effects"), sizes("music")], total = (list) => list.reduce((sum, size) => sum + size, 0);
   assert.deepEqual([effects.length, total(effects), songs.length, total(songs)], [47, 439060, 8, 2659033], "the approved files and nothing else");
   const browser = await (browserName === "firefox" ? firefox.launch({ firefoxUserPrefs: { "media.autoplay.default": 0 } }) : chromium.launch());
-  const want = await race(browser);
+  const played = await race(browser);
   const joins = scene ? null : await music(browser);
   await browser.close();
-  console.log(`${browserName}: sounds passed`, JSON.stringify(want), joins ? `largest unpacked song ${Math.max(...Object.values(joins).map((each) => each.mb)).toFixed(1)} MB` : "");
+  console.log(`${browserName}: sounds passed`, JSON.stringify(played), joins ? `largest unpacked song ${Math.max(...Object.values(joins).map((each) => each.mb)).toFixed(1)} MB` : "");
 })().catch((error) => { console.error(error); process.exit(1); });
