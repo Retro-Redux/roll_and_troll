@@ -57,7 +57,23 @@ const names={menu:'Menu & lobby',race:'Race',party:'Final scores'};
 const title=id=>id.replaceAll('-',' ').replace(/^./,x=>x.toUpperCase());
 const data=await fetch('sounds.json').then(r=>r.json());
 const files=id=>data.filter(a=>a.id===id);
+const pools={menu:[1,2,3],race:[1,2,3],party:[1,2]};
 const cache=new Map();
+let repeatPath='',sequence=0,previewTimer;
+function cancelPreview(){
+ sequence++;clearTimeout(previewTimer);previewTimer=null;
+ const b=$('#preview');
+ if(b)b.textContent='▶ Play sequence';
+}
+function matchOrder(){
+ const pick=pool=>pool[Math.floor(Math.random()*pool.length)];
+ const race=pools.race.slice();
+ for(let i=race.length-1;i>0;i--){
+  const j=Math.floor(Math.random()*(i+1));
+  [race[i],race[j]]=[race[j],race[i]];
+ }
+ return [['menu',pick(pools.menu)],...race.map(n=>['race',n]),['race',pick(race.slice(0,2))],['party',pick(pools.party)]];
+}
 let ctx,fx,music,track,epoch=0,run=0,timers=[],nodes=[],oldFade,oldLevel=0;
 function unlock(){
  if(!ctx){
@@ -138,13 +154,14 @@ function fadeOut(seconds){
  }
  track.button.classList.remove('active');track.button.setAttribute('aria-pressed','false');track=null;
 }
-async function song(a,button,join=false,format='MP3 112'){
+async function song(a,button,join=false,format='MP3 112',auto=false){
+ if(!auto)cancelPreview();
 
  unlock();const token=++epoch;
  let b;
  if(a){
   const prefix='music/'+a.id+'-'+a.option;
-  for(const key of cache.keys())if(key.startsWith('music/')&&!key.startsWith(prefix))cache.delete(key);
+  for(const key of cache.keys())if(key.startsWith('music/')&&key!==repeatPath&&!key.startsWith(prefix))cache.delete(key);
   const path=prefix+(format==='MP3 112'?'.mp3':'-'+format.slice(-2)+'.opus');
   if(!cache.has(path))report('Loading '+format+'…');
   try{b=await buffer(path)}
@@ -169,7 +186,7 @@ async function song(a,button,join=false,format='MP3 112'){
  }
  button.classList.add('active');report((a?a.title+' · '+format:'Current tune')+(join?' · join in 5s':''));
 }
-function stopMusic(){epoch++;fadeOut(.05);report('')}
+function stopMusic(){cancelPreview();epoch++;fadeOut(.05);report('')}
 $('#stop').onclick=()=>{stopFx();stopMusic()};
 $('#turn').onclick=()=>play('turn').catch(fail);
 function fail(e){report('Audio unavailable. Tap to retry.');console.error(e)}
@@ -189,7 +206,7 @@ function choices(parent,id,opts){
 }
 $('#copy').onclick=async()=>{
  const box=$('textarea');box.hidden=false;
- box.value=Object.entries(picks).map(([k,v])=>k+': '+(v==='random'?'random '+approved[k].join(', '):v)).join('\n')||'No picks yet';
+ box.value=Object.entries(picks).filter(([id])=>!Object.hasOwn(pools,id)).map(([k,v])=>k+': '+(v==='random'?'random '+approved[k].join(', '):v)).concat(['Music: Opus 48 kbps','Lobby: random 1, 2, 3 once per match','Races: shuffle 1, 2, 3 then repeat race 1 or 2 at random','Final scores: random 1, 2 once per match']).join('\n');
  box.select();try{await navigator.clipboard.writeText(box.value);report('Picks copied')}catch{report('Select and copy the text below')}
 };
 const list=$('#list'),ids=Object.keys(moments);
@@ -223,6 +240,45 @@ if(!isMusic){
  for(const id of ids)s.add(new Option(title(id),id));
  btn(panel,'▶ Play pick',()=>play(s.value));
  btn(panel,'▶ Current tune',b=>song(null,b),'now');btn(panel,'Stop music',stopMusic);
+ const demo=el(list,'article','match');demo.id='shuffle';
+ const top=el(demo,'div','matchTop');
+ el(top,'h2','','Four-race shuffle');
+ btn(top,'Shuffle again',()=>deal(),'shuffle');
+ el(demo,'p','','Opus 48 kbps · Race 4 repeats the music from Race 1 or 2.');
+ const stops=el(demo,'div','stops');
+ const bottom=el(demo,'div','matchTop');
+ let stages=[];
+ const preview=btn(bottom,'▶ Play sequence',()=>{
+  if(preview.textContent.includes('Stop')){stopMusic();previewTimer=null;return}
+  cancelPreview();return advance(0,sequence)
+ },'hot');
+ preview.id='preview';
+ el(bottom,'small','','8 seconds per stop · Tap any stop to loop it.');
+ async function advance(i,token){
+  if(i===6){stopMusic();return}
+  preview.textContent='■ Stop sequence';
+  const {a,b}=stages[i];
+  await song(a,b,false,'Opus 48',true);
+  if(sequence!==token)return;
+  if(track?.button!==b){cancelPreview();return}
+  previewTimer=setTimeout(()=>advance(i+1,token).catch(fail),8000)
+ }
+ function deal(){
+  stopMusic();stops.replaceChildren();
+  const order=matchOrder();
+  repeatPath='music/race-'+order[4][1]+'-48.opus';
+  stages=order.map(([id,n],i)=>{
+   const a=files(id).find(f=>f.option===n);
+   const b=btn(stops,'',b=>song(a,b,false,'Opus 48'),'stage');
+   b.dataset.track=id+'-'+n;
+   el(b,'span','',i===0?'Lobby':i===5?'Final scores':'Race '+i);
+   el(b,'b','',n+' · '+a.title);
+   if(i===4)el(b,'small','','↻ Race '+order.findIndex(([k,m])=>k==='race'&&m===n));
+   return {a,b}
+  })
+ }
+ deal();
+ if(location.hash==='#shuffle')requestAnimationFrame(()=>demo.scrollIntoView({block:'center'}));
  el(list,'p','guide','Switch formats during playback to hear the same passage. Rates are in kbps. Hear the loop jumps to five seconds before the join.');
  for(const id in names){
   const card=el(list,'article');el(card,'h2','',names[id]).style.margin='0';
@@ -230,6 +286,8 @@ if(!isMusic){
    const row=el(card,'div','song'),info=el(row,'div');
    el(info,'b','',a.option+' · '+a.title);
    el(info,'small','',a.tempo+' BPM · '+a.key+' · '+(a.loopEnd-a.loopStart).toFixed(1)+' s');
+   if(pools[id].includes(a.option))el(info,'strong','approval','✓ Approved · Opus 48');
+   else el(info,'small','','Comparison only');
    const group=el(row,'div','formats');
    let chosen;
    for(const [format,bytes] of Object.entries(a.sizes)){
@@ -238,29 +296,11 @@ if(!isMusic){
     b.setAttribute('aria-pressed','false');
     b.setAttribute('aria-label',a.title+' '+format+' kbps');
     el(b,'span','',Math.round(bytes/1000)+' KB');
-    chosen??=b;
+    if(format==='Opus 48')chosen=b;
    }
    const controls=el(row,'div','actions');
    btn(controls,'Hear the loop',()=>song(a,chosen,true,chosen.dataset.format));
    btn(controls,'Stop',stopMusic);
-  }
-  const p=el(card,'div','picks');
-  if(id!=='race')choices(p,id,[1,2,3]);
-  else{
-   el(p,'b','','Pick up to two');
-   const options=[1,2,3,4,'none of these','no sound needed'];
-   function update(){
-    const v=picks.race||[];
-    [...p.querySelectorAll('button')].forEach((b,i)=>b.setAttribute('aria-pressed',v.includes(options[i])));
-   }
-   for(const n of options)btn(p,n,()=>{
-    let v=picks.race||[];
-    if(v.includes(n))v=v.filter(x=>x!==n);
-    else if(typeof n==='string')v=[n];
-    else if(v.length===2){report('Unmark a race pick first');return}
-    else v=[...v.filter(x=>typeof x==='number'),n];
-    mark(id,v.length?v:null);update()
-   });update();
   }
  }
 }
