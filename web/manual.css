@@ -99,9 +99,9 @@
 .manual-tiles > div { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto 1fr; column-gap: .8em; align-items: start; }
 .manual-tiles > div > b { align-self: end; color: var(--yellow); font-family: var(--display); font-size: 1.25em; font-weight: 400; line-height: 1.1; }
 .manual-tiles > div > span:last-child { font-size: .92em; line-height: 1.3; opacity: .9; }
+.manual-tile svg { display: block; width: 100%; height: 100%; border-radius: 11px; }
+.manual-tile rect { rx: 0; }
 .manual-tile { grid-row: 1 / 3; position: relative; display: grid; place-items: center; width: 5.6em; height: 5.6em; border: 3px solid var(--cream); border-radius: 14px; }
-.manual-tile img { width: 84%; height: 84%; }
-.manual-tile b { position: absolute; color: var(--ink); font-family: var(--display); font-size: 1.1em; }
 /* Surprise cards: big pictures three across, each with its name and rule under it, on a page that scrolls. */
 .manual-page.wilds { align-items: start; }
 .manual-wilds { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.4em 1.6em; padding-bottom: .8em; }

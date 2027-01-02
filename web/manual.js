@@ -1,6 +1,7 @@
 // The illustrated manual: How to play as a book of pages you flick through.
 // All wording is our own and describes how this game's engine resolves things.
 import { portrait } from "./portraits.js";
+import { tileFace } from "./board.js";
 import { GAME_NAME, MIX_NAME, SECOND_SET_NAME } from "./config.js";
 
 const esc = (text) => String(text).replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch]));
@@ -35,7 +36,7 @@ export const rainbow = (text) => {
   return `<span aria-hidden="true">${[...text].map((ch) => (ch === " " ? " " : `<i style="color:${COLOURS[step++ % COLOURS.length]}">${esc(ch)}</i>`)).join("")}</span><span class="manual-sr">${esc(text)}</span>`;
 };
 const name = (cast, id) => esc(cast[id]?.name ?? id);
-const tileIcon = (icon, fill, mark = "") => `<span class="manual-tile" style="background:${fill}"><img src="assets/tiles/${icon}.webp" alt="" />${mark ? `<b>${mark}</b>` : ""}</span>`;
+const tile = (shown, fill = "") => `<span class="manual-tile" style="background:${fill}">${tileFace(shown)}</span>`;
 const die = (face) => `<img class="manual-die" src="assets/dice/die-${face}.webp" alt="A die showing ${face}" />`;
 
 // The same test as the tall track and the tall surprise card (app.js, styles.css, manual.css).
@@ -186,12 +187,12 @@ function pages(cast, wildcards) {
     rules("track", "The track", `
       <p>The track runs once around the board from Start to Finish. Any number of racers can share a space. Some spaces do something when a racer stops on them. Passing over them does nothing.</p>
       <div class="manual-tiles">
-        <div>${tileIcon("forward", "#3ecf6e", "2")}<b>Arrow ahead</b><span>Move that many more spaces.</span></div>
-        <div>${tileIcon("back", "#ff8a1f", "2")}<b>Arrow back</b><span>Move back that many spaces.</span></div>
-        <div>${tileIcon("trip", "#19b5fe")}<b>Trip</b><span>You trip.</span></div>
-        <div>${tileIcon("star", "#ff3d7f", "1")}<b>Star</b><span>Gain that many points.</span></div>
-        <div>${tileIcon("portal", "#ffc914", "A")}<b>Portal</b><span>Warp to the portal with the same letter.</span></div>
-        <div>${tileIcon("wildcard", "#a45cff")}<b>Surprise card</b><span>The first racer past it turns one over.</span></div>
+        <div>${tile({ kind: "move", amount: 2 })}<b>Arrow ahead</b><span>Move that many more spaces.</span></div>
+        <div>${tile({ kind: "move", amount: -2 })}<b>Arrow back</b><span>Move back that many spaces.</span></div>
+        <div>${tile({ kind: "trip" }, "#19b5fe")}<b>Trip</b><span>You trip.</span></div>
+        <div>${tile({ kind: "star", amount: 1 }, "#ff3d7f")}<b>Star</b><span>Gain that many points.</span></div>
+        <div>${tile({ kind: "warp", pair: "A" })}<b>Portal</b><span>Warp to the portal with the same letter.</span></div>
+        <div>${tile({ kind: "surprise" })}<b>Surprise</b><span>The first racer past it turns over a surprise card.</span></div>
       </div>
       <p>${esc(TRACKS.sunny)} is a plain track. ${esc(TRACKS.tangle)} has the arrows, trips and stars. An arrow's move is a separate move, never part of your main move.</p>`),
 

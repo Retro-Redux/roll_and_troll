@@ -28,14 +28,32 @@ function centre(position) {
 // Icons are drawn art (web/assets/tiles); the numbers and letters on them are written by the game.
 const icon = (name, x, y, size) => `<image class="tile-icon" href="assets/tiles/${name}.webp" x="${x - size / 2}" y="${y - size / 2}" width="${size}" height="${size}"/>`;
 
+// How far the middle of each drawing is from the middle of its picture, as a share of the picture: [right, down].
+const OFF_CENTER = { forward: [0, .045], back: [0, .045], star: [0, .025], trip: [.047, .072] };
+/** A tile drawing whose middle sits exactly on (x, y). */
+const centered = (name, x, y, size) => icon(name, x - OFF_CENTER[name][0] * size, y - OFF_CENTER[name][1] * size, size);
+/** Lettering centered on (x, y): a line's y is its foot, and capitals and digits are about .7 of their size tall. */
+const lettering = (text, x, y, size, kind = "") => `<text class="tile-num${kind}" x="${x}" y="${y + size * .35}">${text}</text>`;
+
+/** A space that is its picture from edge to edge (portals, the surprise). */
+const filled = (name, x, y) => `<g transform="translate(${x - 45} ${y - 45})" clip-path="url(#space-art)" pointer-events="none"><image href="assets/tiles/${name}-space.webp" width="90" height="90"/></g>`;
+// Arrow spaces have a green and a red of their own, apart from the track's mint and pink (N, 2027-01-01).
+const ARROW_FILL = { forward: "#86c440", back: "#d6524a" };
+const spaceNumber = (position, x, y, kind = "") => `<text class="space-num${kind}" x="${x + 14}" y="${y + 26}">${position}</text>`;
+
 function tileMark(tile, x, y) {
   if (!tile) return "";
-  if (tile.kind === "warp") return `${icon("portal", x, y - 3, 72)}<text class="tile-num portal" x="${x}" y="${y + 5}">${tile.pair}</text><text class="tile-sub" x="${x}" y="${y + 43}">to ${tile.to}</text>`;
-  if (tile.kind === "trip") return icon("trip", x + 4, y + 6, 82);
-  if (tile.kind === "star") return `${icon("star", x, y + 4, 88)}<text class="tile-num" x="${x}" y="${y + 15}">${tile.amount}</text>`;
-  const forward = tile.amount > 0;
-  return `${icon(forward ? "forward" : "back", x, y + 8, 92)}<text class="tile-num" x="${x + (forward ? 6 : -6)}" y="${y + 15}">${forward ? "+" : "−"}${Math.abs(tile.amount)}</text>`;
+  if (tile.kind === "surprise") return filled("surprise", x, y);
+  if (tile.kind === "warp") return filled("portal", x, y) + lettering(tile.pair, x, y, 38, " portal");
+  if (tile.kind === "trip") return centered("trip", x + 2, y + 1, 115);
+  if (tile.kind === "star") return `${centered("star", x, y, 105)}${lettering(tile.amount, x, y + 4, 26)}`;
+  const forward = tile.amount > 0, way = forward ? "forward" : "back";
+  // The speed lines belong to the drawing, so the arrow itself, and its number with it, sits a little ahead.
+  return `<rect x="${x - 45}" y="${y - 45}" width="90" height="90" rx="11" fill="${ARROW_FILL[way]}" pointer-events="none"/>${centered(way, x, y, 106)}${lettering(`${forward ? "+" : "−"}${Math.abs(tile.amount)}`, x + (forward ? 8 : -8), y, 26)}`;
 }
+
+/** One space as the manual shows it: the same drawing and lettering as on the board, without a number. */
+export const tileFace = (tile) => `<svg viewBox="5 5 90 90" aria-hidden="true">${tileMark(tile, 50, 50)}</svg>`;
 
 export function boardSvg(race) {
   let spaces = "";
@@ -72,14 +90,10 @@ function tileLayer(race, tiles, wildcardWaiting) {
       if (!pairs.has(key)) pairs.set(key, String.fromCharCode(65 + pairs.size));
       tile = { ...tile, pair: pairs.get(key) };
     }
-    marks += `<text class="space-num" x="${x + 14}" y="${y + 26}">${position}</text>`;
-    if (tile) marks += tileMark(tile, x + 50, y + 50);
-  }
-  if (wildcardWaiting && race.wildcardAfter != null) {
-    // The first racer to move past this space turns over the surprise card.
-    const [cx, cy] = centre(race.wildcardAfter);
-    const free = !tiles[race.wildcardAfter];
-    marks += `${free ? icon("wildcard", cx, cy + 2, 78) : icon("wildcard", cx + 26, cy - 24, 44)}<g class="wildcard-mark" transform="translate(${cx} ${cy + 50})"><rect x="-46" y="-13" width="92" height="26" rx="13"/><text y="6">SURPRISE</text></g>`;
+    // The first racer to move past the surprise space turns over the surprise card. Its track has no other special spaces.
+    if (!tile && wildcardWaiting && position === race.wildcardAfter) tile = { kind: "surprise" };
+    const light = ["warp", "surprise", "trip"].includes(tile?.kind);
+    marks += tileMark(tile, x + 50, y + 50) + spaceNumber(position, x, y, light ? " light" : "");
   }
   return marks;
 }
