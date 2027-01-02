@@ -2076,6 +2076,8 @@ async function sync() {
       if (frame.kind === "turn" && !room.role) keepPlace(view, frame);
       // A power and everything it did play as one moment; anything else plays by itself.
       const end = cueEnd(view.frames, at), group = view.frames.slice(at, end);
+      // The rules may still be working: the rest of this moment can be in the next look, so it waits for it.
+      if (end === view.frames.length && view.status === "racing" && !view.pending) break;
       const power = group.some((each) => each.kind === "power") || (["move", "warp", "trip"].includes(frame.kind) && frame.by != null);
       // A move that cannot be shown must not stop the game: it is skipped, and the next one goes on from there.
       try {
